@@ -428,7 +428,10 @@ export class TeamEliminationRaceDirector {
                   lookZ,
                   (sz) => this.world.getTrailSpec(sz).centerX
                 );
-          r.lateralOffsetTarget = isl.x - spec.centerX;
+          r.lateralOffsetTarget =
+            this.world.currentBiome === 'SKYSCRAPER_RIG'
+              ? isl.x - spec.centerX + ((r.id.charCodeAt(0) % 3) - 1) * 11.2
+              : isl.x - spec.centerX;
         } else if (spec.splitFactor > 0.35) {
           const branchSign = r.id.charCodeAt(0) % 2 === 0 ? -1 : 1;
           r.lateralOffsetTarget = branchSign * spec.splitOffset + (this.rng() - 0.5) * 9.0;
@@ -456,7 +459,13 @@ export class TeamEliminationRaceDirector {
       r.position.z += vz * dt;
 
       // Sample ground + Static Crisscrossing Giant Root Bridges so AI cars also drive up onto giant roots!
-      let groundY = this.world.sampleHeightRaw(r.position.x, r.position.z).height;
+      const aiRefY =
+        this.world.currentBiome === 'SKYSCRAPER_RIG' ||
+        this.world.currentBiome === 'STRIP_MINE' ||
+        this.world.currentBiome === 'RUNAWAY_TRAINS'
+          ? r.position.y
+          : undefined;
+      let groundY = this.world.sampleHeightRaw(r.position.x, r.position.z, aiRefY).height;
       const rootDeckY = this.world.sampleCrisscrossRootDeck(
         r.position.x,
         r.position.z,

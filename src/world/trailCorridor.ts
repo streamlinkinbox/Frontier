@@ -252,16 +252,16 @@ export const BIOME_SPECS: Record<BiomeId, BiomeAtmosphereSpec> = {
   },
   SKYSCRAPER_RIG: {
     id: 'SKYSCRAPER_RIG',
-    title: 'SKYSCRAPER STEEL-FRAME RIG & SLEWING TOWER CRANES (70 FLOORS UP)',
-    subtitle: 'RED-IRON 68TH-70TH FLOORS · 60M TOWER CRANES · SWINGING I-BEAMS · HOISTS & SCAFFOLDS',
+    title: '5-LEVEL SKYSCRAPER STEEL-FRAME RIG, LIFTS & TOWER CRANES',
+    subtitle: '5 DRIVABLE LEVELS TO STREET GROUND · COLLAPSING SCAFFOLDS · LIFTS · SWINGING CRANE LOADS',
     fogColorHex: 0x58627a,
-    fogDensity: 0.0031,
+    fogDensity: 0.0028,
     skyHorizonRGB: [0.88, 0.56, 0.38],
     skyZenithRGB: [0.11, 0.21, 0.44],
     sunColorHex: 0xffd29e,
     sunIntensity: 3.1,
     hemiSkyHex: 0xd8c6de,
-    hemiGroundHex: 0x2c3446,
+    hemiGroundHex: 0x353b4a,
   },
 };
 
@@ -2181,8 +2181,9 @@ export class TrailCorridorWorld {
       forestFlankBlend = 0;
       outerHill = 0;
       rootMounds = 0;
-      // 350m vertigo void below the -32m billowing cloud-fog sea!
-      cliffRelief = -58.0;
+      // Level 1 (`y = 0.0m`) Continuous Drivable Metropolitan Street & Construction Yard Ground,
+      // rising gently onto a +0.65m sidewalk/plaza apron outside ±34m where skyline blocks stand!
+      cliffRelief = smoothstep(32.0, 38.0, absD) * 0.65;
     } else if (this.currentBiome === 'STRIP_MINE') {
       forestFlankBlend = 0;
       outerHill = 0;
@@ -2399,7 +2400,7 @@ export class TrailCorridorWorld {
           height = mineSample.height;
         }
       }
-      if (rec.skyscraperRigData && absD < 54.0) {
+      if (rec.skyscraperRigData && absD < 64.0) {
         const skySample = this.skyscraperRigBuilder.sampleLiveSkyscraperSurface(
           rec.skyscraperRigData,
           x,
@@ -3667,7 +3668,10 @@ export class TrailCorridorWorld {
         const patchVar = fbm2D(x * 0.08, z * 0.08, 2) * 0.1;
 
         if (biome === 'SKYSCRAPER_RIG') {
-          tmpColor.setHex(0x181e2c);
+          // Urban asphalt construction avenue (`±28m`) transitioning to poured concrete sidewalk & city plaza!
+          const plazaBlend = smoothstep(27.5, 34.0, absD);
+          tmpColor.setHex(0x252932).lerp(new THREE.Color(0x414650), plazaBlend);
+          tmpColor.offsetHSL(0, 0, patchVar * 0.25);
         } else if (biome === 'STRIP_MINE') {
           // Mineral turquoise pit-sump floor rising through terraced sun-bleached limestone & ochre bench cuts!
           const benchMask = smoothstep(-34.0, 2.0, s.height);

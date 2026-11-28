@@ -270,12 +270,20 @@ export class VehicleRigidBody {
       world.currentBiome === 'STRIP_MINE' ||
       world.currentBiome === 'SKYSCRAPER_RIG'
     ) {
-      const checkX = Math.abs(this.position.z - z) < 25 ? this.position.x : spawnX;
-      const checkGround = world.sampleTerrain(checkX, targetZ, undefined, 2.8);
+      const checkX =
+        Math.abs(this.position.z - z) < 25 &&
+        Math.abs(this.position.x - spawnX) < 26
+          ? this.position.x
+          : spawnX;
+      const refResetY =
+        world.currentBiome === 'SKYSCRAPER_RIG' && targetZ <= -38.0
+          ? Math.max(0.8, this.position.y)
+          : 2.8;
+      const checkGround = world.sampleTerrain(checkX, targetZ, undefined, refResetY);
       if (
         checkGround.height < -8.0 ||
         world.currentBiome === 'RUNAWAY_TRAINS' ||
-        world.currentBiome === 'SKYSCRAPER_RIG'
+        (world.currentBiome === 'SKYSCRAPER_RIG' && targetZ > -38.0)
       ) {
         const isl =
           world.currentBiome === 'SKYSCRAPER_RIG'

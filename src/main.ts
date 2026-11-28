@@ -470,13 +470,13 @@ class FrontierSimulationApp {
       this.audio.playTimberCrackSound();
     };
 
-    // Level [15] SKYSCRAPER STEEL-FRAME RIG FX callbacks!
+    // Level [15] 5-LEVEL SKYSCRAPER STEEL-FRAME RIG, LIFTS & CRANES FX callbacks!
     this.world.skyscraperRigBuilder.onBarrierSmash = (smashPos: THREE.Vector3) => {
       this.particles.emitVineSnapBurst(smashPos, true);
       this.particles.emitImpactDust(smashPos, 1.1);
       this.audio.playTimberCrackSound();
-      if (smashPos.distanceTo(this.camera.position) < 48) {
-        this.hud.showCallout('SMASHED PERIMETER SAFETY BARRIER · LAUNCHING ACROSS 350M STREET CHASM!');
+      if (smashPos.distanceTo(this.camera.position) < 52) {
+        this.hud.showCallout('SMASHED PERIMETER SAFETY BARRIER · LAUNCHING ACROSS STREET CHASM!');
       }
     };
     this.world.skyscraperRigBuilder.onScaffoldSnap = (snapPos: THREE.Vector3) => {
@@ -484,9 +484,34 @@ class FrontierSimulationApp {
       this.particles.emitImpactDust(snapPos, 1.35);
       this.audio.playTimberCrackSound();
       this.audio.playTimberSlamSound();
-      if (snapPos.distanceTo(this.camera.position) < 55) {
-        this.hud.showCallout('CANTILEVERED SCAFFOLDING SNAPPED AWAY BEHIND REAR TIRES!');
+      if (snapPos.distanceTo(this.camera.position) < 58) {
+        this.hud.showCallout('CANTILEVERED SCAFFOLD SNAPPED · DROPPING TO LOWER TIER / STREET GROUND!');
       }
+    };
+    this.world.skyscraperRigBuilder.onScaffoldCollapseStart = (collapsePos: THREE.Vector3) => {
+      this.particles.emitImpactDust(collapsePos, 1.2);
+      this.audio.playTimberCrackSound();
+      if (collapsePos.distanceTo(this.camera.position) < 56) {
+        this.hud.showCallout('SCAFFOLDING BUCKLING ONTO ROADWAY · SWERVE OR TAKE A LIFT!');
+      }
+    };
+    this.world.skyscraperRigBuilder.onScaffoldSlamPlayer = (slamPos: THREE.Vector3) => {
+      this.particles.emitVineSnapBurst(slamPos, true);
+      this.particles.emitImpactDust(slamPos, 1.55);
+      this.audio.playTimberSlamSound();
+      this.hud.showCallout('SLAMMED BY FALLING SCAFFOLDING · LANE BLOCKED BY WRECKAGE!');
+    };
+    this.world.skyscraperRigBuilder.onCraneLoadImpact = (hitPos: THREE.Vector3, archetype) => {
+      this.particles.emitVineSnapBurst(hitPos, true);
+      this.particles.emitImpactDust(hitPos, 1.35);
+      this.audio.playTimberSlamSound();
+      const loadLabel =
+        archetype === 'CONCRETE_KIBBLE_BUCKET'
+          ? 'SWINGING 4-TON CONCRETE BUCKET'
+          : archetype === 'GENERATOR_HVAC_SKID'
+          ? 'CRANE-SLUNG DIESEL GENERATOR SKID'
+          : 'SWINGING STEEL PIPE BUNDLE & HOOK';
+      this.hud.showCallout(`STRUCK BY ${loadLabel}!`);
     };
     this.world.skyscraperRigBuilder.onColumnImpact = (hitPos: THREE.Vector3) => {
       this.particles.emitImpactDust(hitPos, 1.05);
@@ -944,7 +969,7 @@ class FrontierSimulationApp {
         this.world.currentBiome === 'CARGO_MEGASHIPS'
           ? -10.5
           : this.world.currentBiome === 'SKYSCRAPER_RIG'
-          ? -12.0
+          ? -18.0
           : this.world.currentBiome === 'RUNAWAY_TRAINS' ||
             this.world.currentBiome === 'STRIP_MINE'
           ? -14.0
@@ -956,7 +981,7 @@ class FrontierSimulationApp {
           this.vehicle.resetAt(this.world, this.vehicle.position.z);
           this.hud.showCallout(
             this.world.currentBiome === 'SKYSCRAPER_RIG'
-              ? '70-STORY TOWER CRANE RESCUE · HOISTED ONTO 68TH-FLOOR RED-IRON DECK!'
+              ? 'TOWER CRANE RESCUE · RETURNED TO SKYSCRAPER CONSTRUCTION AVENUE!'
               : this.world.currentBiome === 'STRIP_MINE'
               ? 'OPEN-PIT SUMP RESCUE · HOISTED ONTO NEAREST QUARRY HAUL BENCH!'
               : this.world.currentBiome === 'RUNAWAY_TRAINS'

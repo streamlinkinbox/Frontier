@@ -142,7 +142,7 @@ export class ExpeditionHud {
         id: 'SKYSCRAPER_RIG',
         key: '`',
         name: 'SKYSCRAPER RIG',
-        sub: '70-Floor Red-Iron · 60m Cranes · Swinging Girders · Hoists',
+        sub: '5 Levels to Street Ground · Falling Scaffolds · Lifts · Crane Loads',
       },
     ];
 
@@ -476,22 +476,24 @@ export class ExpeditionHud {
     if (world.currentBiome === 'SKYSCRAPER_RIG') {
       const rigVel = new THREE.Vector3();
       const onMoving = world.sampleMovingDeckVelocity(focusPos.x, focusPos.z, rigVel);
-      if (sample.height < -10.0 && focusPos.y > -2.0) {
-        zoneName = '350M STREET-CHASM LEAP OVER CITY CLOUD DECK!';
-      } else if (sample.height < -10.0) {
-        zoneName = '350M METROPOLIS CLOUD-FOG ABYSS';
+      if (focusPos.y > sample.height + 3.8) {
+        zoneName = `SKYLINE CHASM JUMP (AIRBORNE +${focusPos.y.toFixed(1)}m OVER STREET GROUND)`;
       } else if (onMoving && Math.abs(rigVel.y) > 0.25) {
-        zoneName = `TWIN-MAST CONSTRUCTION HOIST (${rigVel.y > 0 ? 'ASCENDING ↑' : 'DESCENDING ↓'} · +${sample.height.toFixed(1)}m)`;
-      } else if (onMoving && sample.height > 4.6) {
-        zoneName = `60M SLEWING HAMMERHEAD CRANE JIB (+${sample.height.toFixed(1)}m · 69TH TIER)`;
-      } else if (onMoving) {
-        zoneName = `SWINGING CABLE-SLUNG I-BEAM BUNDLE (+${sample.height.toFixed(1)}m MID-AIR)`;
-      } else if (sample.height > 8.4) {
-        zoneName = `70TH FLOOR PENTHOUSE GIRDER DECK & CHASM RAMP (+${sample.height.toFixed(1)}m)`;
-      } else if (sample.height > 4.8) {
-        zoneName = `69TH FLOOR FORMWORK & CRANE COLLAR DECK (+${sample.height.toFixed(1)}m)`;
+        zoneName = `CONSTRUCTION LIFT (${rigVel.y > 0 ? 'ASCENDING ↑' : 'DESCENDING ↓'} · +${sample.height.toFixed(1)}m)`;
+      } else if (onMoving && sample.height > 14.5) {
+        zoneName = `LEVEL 4 · 60M SLEWING HAMMERHEAD CRANE JIB (+${sample.height.toFixed(1)}m)`;
+      } else if (onMoving && sample.height > 8.5) {
+        zoneName = `LEVEL 3 · SWINGING CABLE-SLUNG I-BEAM BRIDGE (+${sample.height.toFixed(1)}m)`;
+      } else if (sample.height > 19.5) {
+        zoneName = `LEVEL 5 · TOP HIGH-IRON ROOF & LAUNCH RAMP (+${sample.height.toFixed(1)}m)`;
+      } else if (sample.height > 14.0) {
+        zoneName = `LEVEL 4 · CRANE-COLLAR GIRDER DECK (+${sample.height.toFixed(1)}m)`;
+      } else if (sample.height > 8.5) {
+        zoneName = `LEVEL 3 · MID-FRAME RED-IRON DECK (+${sample.height.toFixed(1)}m)`;
+      } else if (sample.height > 2.8) {
+        zoneName = `LEVEL 2 · PODIUM GIRDER DECK (+${sample.height.toFixed(1)}m)`;
       } else {
-        zoneName = `68TH FLOOR RED-IRON H-COLUMN DECK (+${sample.height.toFixed(1)}m · 350M UP)`;
+        zoneName = `LEVEL 1 · DRIVABLE STREET & CONSTRUCTION GROUND (${sample.height.toFixed(1)}m · TAKE RAMPS OR LIFTS UP!)`;
       }
     } else if (world.currentBiome === 'STRIP_MINE') {
       const beltVel = new THREE.Vector3();
