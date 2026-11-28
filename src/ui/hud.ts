@@ -144,6 +144,18 @@ export class ExpeditionHud {
         name: 'SKYSCRAPER RIG',
         sub: '5 Levels to Street Ground · Falling Scaffolds · Lifts · Crane Loads',
       },
+      {
+        id: 'AVALANCHE_GALLERY',
+        key: ';',
+        name: 'AVALANCHE GALLERY',
+        sub: 'Snow-Shed Tunnels & Roofs · Powder-Slab Avalanches · Gondola Ferries',
+      },
+      {
+        id: 'SUBWAY_TBM_BORE',
+        key: "'",
+        name: 'SUBWAY TBM BORE',
+        sub: 'Stacked Metro Tubes · 14m TBM Cutterhead · 360° Erectors · Water Bursts',
+      },
     ];
 
     const levelChipsHtml = levels
@@ -443,7 +455,11 @@ export class ExpeditionHud {
     const spec = world.getTrailSpec(focusPos.z);
     const sample = world.sampleHeightRaw(focusPos.x, focusPos.z, focusPos.y);
     let zoneName =
-      world.currentBiome === 'SKYSCRAPER_RIG'
+      world.currentBiome === 'SUBWAY_TBM_BORE'
+        ? 'TWIN SUBWAY TUBES & 14M TBM BORE'
+        : world.currentBiome === 'AVALANCHE_GALLERY'
+        ? 'ALPINE SNOW-SHED GALLERY & GONDOLA GORGE'
+        : world.currentBiome === 'SKYSCRAPER_RIG'
         ? '70-STORY RED-IRON SKYSCRAPER RIG'
         : world.currentBiome === 'STRIP_MINE'
         ? 'OPEN-PIT LIMESTONE STRIP MINE'
@@ -473,7 +489,43 @@ export class ExpeditionHud {
         ? 'ASHEN DEADWOOD ROAD'
         : 'GIANT FOREST';
 
-    if (world.currentBiome === 'SKYSCRAPER_RIG') {
+    if (world.currentBiome === 'AVALANCHE_GALLERY') {
+      const gVel = new THREE.Vector3();
+      const onGondola = world.sampleMovingDeckVelocity(focusPos.x, focusPos.z, gVel);
+      if (onGondola) {
+        zoneName = `SWINGING AERIAL CABLE-CAR GONDOLA FERRY (${gVel.z < -0.2 ? 'CROSSING CHASM ↑' : gVel.z > 0.2 ? 'RETURNING ↓' : 'BOARDING AT RIM'})`;
+      } else if (sample.height < -10.0) {
+        zoneName = focusPos.y > 0.2 ? 'ALPINE GORGE CHASM JUMP!' : 'ALPINE GORGE ABYSS';
+      } else if (sample.height > 5.0) {
+        zoneName = `UPPER CONCRETE SNOW-SHED ROOF (+${sample.height.toFixed(1)}m · EXPOSED TO AVALANCHES!)`;
+      } else if (sample.mudiness > 0.38) {
+        zoneName = 'EXPOSED MOUNTAIN LEDGE · DEEP POWDER SNOWDRIFT (HIGH DRAG!)';
+      } else {
+        const relZ = ((-focusPos.z % 112) + 112) % 112;
+        zoneName =
+          relZ < 44.5 || focusPos.z > 0
+            ? 'CONCRETE SNOW-SHED GALLERY (SHIELDED FROM OVERHEAD AVALANCHES!)'
+            : 'EXPOSED CLIFFSIDE COULOIR LEDGE (WATCH FOR POWDER-SLAB BLASTS!)';
+      }
+    } else if (world.currentBiome === 'SUBWAY_TBM_BORE') {
+      const mVel = new THREE.Vector3();
+      const onTrain = world.sampleMovingDeckVelocity(focusPos.x, focusPos.z, mVel);
+      if (onTrain && sample.height > 1.2) {
+        zoneName = `NARROW-GAUGE TUNNEL MUCK-TRAIN ROOF (+${sample.height.toFixed(1)}m)`;
+      } else if (sample.height > 5.0) {
+        zoneName = `STACKED UPPER OUTBOUND TUBE & STATION MEZZANINE (+${sample.height.toFixed(1)}m)`;
+      } else if (sample.waterDepth > 0.04) {
+        zoneName = 'RUPTURED METRO WATER-MAIN FLOOD ZONE (RIDE JET UP TO +6.8M!)';
+      } else {
+        const relZ = ((-focusPos.z % 112) + 112) % 112;
+        zoneName =
+          relZ < 44.0 || focusPos.z > 0
+            ? 'CUT-AND-COVER METRO STATION CAVERN (ATRIUM GEYSER & ESCALATOR RAMP)'
+            : focusPos.x < 0
+            ? 'PORT INBOUND CIRCULAR METRO TUBE · USE CROSS-PASSAGES TO DODGE 14M TBM!'
+            : 'STARBOARD OUTBOUND CIRCULAR METRO TUBE · WATCH 360° RING-ERECTOR ARMS!';
+      }
+    } else if (world.currentBiome === 'SKYSCRAPER_RIG') {
       const rigVel = new THREE.Vector3();
       const onMoving = world.sampleMovingDeckVelocity(focusPos.x, focusPos.z, rigVel);
       if (focusPos.y > sample.height + 3.8) {

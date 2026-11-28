@@ -138,6 +138,22 @@ export class UnrealObserverCamera {
       );
       spawnX = sk.x;
       groundY = Math.max(sk.y, 2.8) + 7.2;
+    } else if (world.currentBiome === 'AVALANCHE_GALLERY') {
+      const av = world.avalancheGalleryBuilder.findNearestGallerySpawn(
+        spawnX,
+        z,
+        (sz) => world.getTrailSpec(sz).centerX
+      );
+      spawnX = av.x - 1.5;
+      groundY = 1.2;
+    } else if (world.currentBiome === 'SUBWAY_TBM_BORE') {
+      const sb = world.subwayTbmBuilder.findNearestSubwaySpawn(
+        spawnX,
+        z,
+        (sz) => world.getTrailSpec(sz).centerX
+      );
+      spawnX = sb.x;
+      groundY = 1.2;
     }
     this.position.set(spawnX, groundY + heightAboveGround, z);
     this.velocity.set(0, 0, 0);

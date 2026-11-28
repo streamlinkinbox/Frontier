@@ -18,6 +18,8 @@ import {
   UndergroundMarketBuilder,
   UndergroundMarketChunkData,
 } from './undergroundMarketSystem';
+import { AvalancheGalleryBuilder, AvalancheGalleryChunkData } from './avalancheGallerySystem';
+import { SubwayTbmBuilder, SubwayTbmChunkData } from './subwayTbmSystem';
 
 export type BiomeId =
   | 'FOREST'
@@ -34,7 +36,9 @@ export type BiomeId =
   | 'CARGO_MEGASHIPS'
   | 'RUNAWAY_TRAINS'
   | 'STRIP_MINE'
-  | 'SKYSCRAPER_RIG';
+  | 'SKYSCRAPER_RIG'
+  | 'AVALANCHE_GALLERY'
+  | 'SUBWAY_TBM_BORE';
 
 export type SurfaceType =
   | 'PACKED_DIRT'
@@ -263,6 +267,32 @@ export const BIOME_SPECS: Record<BiomeId, BiomeAtmosphereSpec> = {
     hemiSkyHex: 0xd8c6de,
     hemiGroundHex: 0x353b4a,
   },
+  AVALANCHE_GALLERY: {
+    id: 'AVALANCHE_GALLERY',
+    title: 'ALPINE AVALANCHE GALLERY & SWINGING GONDOLA GORGE',
+    subtitle: 'CONCRETE SNOW-SHED TUNNELS & ROOFS · LIVE POWDER-SLAB AVALANCHES · CABLE-CAR FERRIES',
+    fogColorHex: 0xcbe0f5,
+    fogDensity: 0.0038,
+    skyHorizonRGB: [0.82, 0.91, 0.99],
+    skyZenithRGB: [0.16, 0.42, 0.78],
+    sunColorHex: 0xfff6e5,
+    sunIntensity: 3.25,
+    hemiSkyHex: 0xd9ecff,
+    hemiGroundHex: 0x5c6f84,
+  },
+  SUBWAY_TBM_BORE: {
+    id: 'SUBWAY_TBM_BORE',
+    title: 'SUBWAY TUNNEL-BORING MACHINE & TWIN METRO TUBES',
+    subtitle: 'STACKED CIRCULAR TUBES & STATIONS · 14M ROTATING TBM · 360° ERECTOR ARMS · WATER BURSTS',
+    fogColorHex: 0x121b24,
+    fogDensity: 0.0068,
+    skyHorizonRGB: [0.07, 0.11, 0.15],
+    skyZenithRGB: [0.03, 0.05, 0.08],
+    sunColorHex: 0xffcc88,
+    sunIntensity: 1.85,
+    hemiSkyHex: 0x7fd8e8,
+    hemiGroundHex: 0x38322c,
+  },
 };
 
 export interface TrailPointSpec {
@@ -454,6 +484,8 @@ interface ChunkRecord {
   runawayTrainData?: RunawayTrainChunkData;
   stripMineData?: StripMineChunkData;
   skyscraperRigData?: SkyscraperRigChunkData;
+  avalancheGalleryData?: AvalancheGalleryChunkData;
+  subwayTbmData?: SubwayTbmChunkData;
 }
 
 // SPACIOUS OPEN-WORLD EXPEDITION DIMENSIONS (320m total width, 72m-108m wide open driving corridor!)
@@ -497,6 +529,8 @@ export class TrailCorridorWorld {
   public readonly runawayTrainBuilder: RunawayTrainBuilder;
   public readonly stripMineBuilder: StripMineBuilder;
   public readonly skyscraperRigBuilder: SkyscraperRigBuilder;
+  public readonly avalancheGalleryBuilder: AvalancheGalleryBuilder;
+  public readonly subwayTbmBuilder: SubwayTbmBuilder;
 
   private terrainMat: THREE.MeshStandardMaterial;
   private rockMat: THREE.MeshStandardMaterial;
@@ -556,6 +590,8 @@ export class TrailCorridorWorld {
     this.runawayTrainBuilder = new RunawayTrainBuilder(textures);
     this.stripMineBuilder = new StripMineBuilder(textures);
     this.skyscraperRigBuilder = new SkyscraperRigBuilder(textures);
+    this.avalancheGalleryBuilder = new AvalancheGalleryBuilder(textures);
+    this.subwayTbmBuilder = new SubwayTbmBuilder(textures);
 
     this.terrainMat = new THREE.MeshStandardMaterial({
       map: textures.terrainDetail.map,
@@ -855,6 +891,10 @@ export class TrailCorridorWorld {
     this.group.add(this.stripMineBuilder.atmosphereFxGroup);
     this.skyscraperRigBuilder.atmosphereFxGroup.visible = false;
     this.group.add(this.skyscraperRigBuilder.atmosphereFxGroup);
+    this.avalancheGalleryBuilder.atmosphereFxGroup.visible = false;
+    this.group.add(this.avalancheGalleryBuilder.atmosphereFxGroup);
+    this.subwayTbmBuilder.atmosphereFxGroup.visible = false;
+    this.group.add(this.subwayTbmBuilder.atmosphereFxGroup);
   }
 
   public getActiveCarnivorousBogChunks(): CarnivorousBogChunkData[] {
@@ -893,6 +933,8 @@ export class TrailCorridorWorld {
     this.runawayTrainBuilder.atmosphereFxGroup.visible = biome === 'RUNAWAY_TRAINS';
     this.stripMineBuilder.atmosphereFxGroup.visible = biome === 'STRIP_MINE';
     this.skyscraperRigBuilder.atmosphereFxGroup.visible = biome === 'SKYSCRAPER_RIG';
+    this.avalancheGalleryBuilder.atmosphereFxGroup.visible = biome === 'AVALANCHE_GALLERY';
+    this.subwayTbmBuilder.atmosphereFxGroup.visible = biome === 'SUBWAY_TBM_BORE';
     this.resetAround(startZ);
   }
 
@@ -1918,6 +1960,13 @@ export class TrailCorridorWorld {
     const calcCenter = (zf: number): number => {
       const d = Math.max(0, -zf);
       const fade = smoothstep(8, 55, d);
+      if (this.currentBiome === 'SUBWAY_TBM_BORE') {
+        return 0; // Laser-guided straight TBM metro tunnel alignment across chunks!
+      }
+      if (this.currentBiome === 'AVALANCHE_GALLERY') {
+        // Gentle long-radius alpine cliffside sweep so gondola ferries align cleanly across chasms!
+        return Math.sin(zf * 0.0038) * 7.5 * fade;
+      }
       if (this.currentBiome === 'UNDERGROUND_MARKET') {
         // Winding subterranean bazaar alleys with pronounced S-curves & sharper corner elbows!
         const bendA = Math.sin(zf * 0.019) * 19.5;
@@ -1951,7 +2000,9 @@ export class TrailCorridorWorld {
       this.currentBiome === 'CARGO_MEGASHIPS' ||
       this.currentBiome === 'RUNAWAY_TRAINS' ||
       this.currentBiome === 'STRIP_MINE' ||
-      this.currentBiome === 'SKYSCRAPER_RIG'
+      this.currentBiome === 'SKYSCRAPER_RIG' ||
+      this.currentBiome === 'AVALANCHE_GALLERY' ||
+      this.currentBiome === 'SUBWAY_TBM_BORE'
         ? 0 // Level datum!
         : this.currentBiome === 'SINGULARITY'
         ? 38.0 +
@@ -2009,6 +2060,10 @@ export class TrailCorridorWorld {
     const baseHalfWidth =
       this.currentBiome === 'UNDERGROUND_MARKET'
         ? sampleUndergroundMarketHalfWidth(Math.max(0, -z), CHUNK_LENGTH)
+        : this.currentBiome === 'AVALANCHE_GALLERY'
+        ? 24.0
+        : this.currentBiome === 'SUBWAY_TBM_BORE'
+        ? 36.0
         : this.currentBiome === 'RUNAWAY_TRAINS'
         ? 34.0
         : this.currentBiome === 'STRIP_MINE' || this.currentBiome === 'SKYSCRAPER_RIG'
@@ -2051,7 +2106,9 @@ export class TrailCorridorWorld {
           this.currentBiome === 'CARGO_MEGASHIPS' ||
           this.currentBiome === 'RUNAWAY_TRAINS' ||
           this.currentBiome === 'STRIP_MINE' ||
-          this.currentBiome === 'SKYSCRAPER_RIG'
+          this.currentBiome === 'SKYSCRAPER_RIG' ||
+          this.currentBiome === 'AVALANCHE_GALLERY' ||
+          this.currentBiome === 'SUBWAY_TBM_BORE'
         ? 0
         : smoothstep(0.54, 0.82, mudNoise)) * introFade;
 
@@ -2133,7 +2190,9 @@ export class TrailCorridorWorld {
       this.currentBiome === 'CARGO_MEGASHIPS' ||
       this.currentBiome === 'RUNAWAY_TRAINS' ||
       this.currentBiome === 'STRIP_MINE' ||
-      this.currentBiome === 'SKYSCRAPER_RIG'
+      this.currentBiome === 'SKYSCRAPER_RIG' ||
+      this.currentBiome === 'AVALANCHE_GALLERY' ||
+      this.currentBiome === 'SUBWAY_TBM_BORE'
         ? 0
         : d * bankSlope * smoothstep(hw * 1.35, hw * 0.25, absD);
 
@@ -2159,7 +2218,9 @@ export class TrailCorridorWorld {
       this.currentBiome === 'CARGO_MEGASHIPS' ||
       this.currentBiome === 'RUNAWAY_TRAINS' ||
       this.currentBiome === 'STRIP_MINE' ||
-      this.currentBiome === 'SKYSCRAPER_RIG'
+      this.currentBiome === 'SKYSCRAPER_RIG' ||
+      this.currentBiome === 'AVALANCHE_GALLERY' ||
+      this.currentBiome === 'SUBWAY_TBM_BORE'
         ? 0.0 // Precision-machined brass cogwheels, welded steel ship decks, railcar roofs, Bagger-288 & Q-decks!
         : this.currentBiome === 'UNDERGROUND_MARKET'
         ? 0.004 // Smooth tiled subterranean concourse floor!
@@ -2177,7 +2238,22 @@ export class TrailCorridorWorld {
       fbm2D(x * 0.045, z * 0.045, 3) * (2.4 * forestFlankBlend) +
       ridge2D(x * 0.075, z * 0.075, 2) * (1.4 * forestFlankBlend);
 
-    if (this.currentBiome === 'SKYSCRAPER_RIG') {
+    if (this.currentBiome === 'SUBWAY_TBM_BORE') {
+      forestFlankBlend = 0;
+      outerHill = 0;
+      rootMounds = 0;
+      // Subterranean bedrock below the `0.0m` concrete metro invert (`-2.5m` inside ±20m, rising outside)
+      cliffRelief = -2.5 + smoothstep(20.0, 26.0, absD) * 21.0;
+    } else if (this.currentBiome === 'AVALANCHE_GALLERY') {
+      forestFlankBlend = 0;
+      outerHill = 0;
+      rootMounds = 0;
+      // Sheer `-44.0m` Alpine Gorge on `-X` & across the driving chasms (`d < +11.2m`),
+      // rising steeply on `+X` (`d > +12.0m`) into `+62m` snow-covered granite mountain couloir cliffs!
+      const mountainRise = smoothstep(11.8, 48.0, d) * (104.0 + ridge2D(x * 0.045, z * 0.045, 3) * 14.0);
+      const farGorgeWall = smoothstep(-58.0, -118.0, d) * (82.0 + ridge2D(x * 0.05, z * 0.05, 2) * 12.0);
+      cliffRelief = -44.0 + mountainRise + farGorgeWall;
+    } else if (this.currentBiome === 'SKYSCRAPER_RIG') {
       forestFlankBlend = 0;
       outerHill = 0;
       rootMounds = 0;
@@ -2291,7 +2367,7 @@ export class TrailCorridorWorld {
       }
     }
 
-    const localMud = clamp(
+    let localMud = clamp(
       spec.mudPatch *
         smoothstep(branchHalfWidth * 0.9, 0.0, distFromBranch) *
         smoothstep(0.32, 0.75, fbm2D(x * 0.11 + 5.1, z * 0.11, 2) * 0.5 + 0.5) +
@@ -2411,6 +2487,30 @@ export class TrailCorridorWorld {
           height = skySample.height;
         }
       }
+      if (rec.avalancheGalleryData && absD < 26.0) {
+        const avSample = this.avalancheGalleryBuilder.sampleLiveAvalancheSurface(
+          rec.avalancheGalleryData,
+          x,
+          z,
+          referenceY
+        );
+        if (avSample.active && avSample.height > height) {
+          height = avSample.height;
+          if (avSample.mudiness > localMud) localMud = avSample.mudiness;
+        }
+      }
+      if (rec.subwayTbmData && absD < 24.0) {
+        const subSample = this.subwayTbmBuilder.sampleLiveSubwaySurface(
+          rec.subwayTbmData,
+          x,
+          z,
+          referenceY
+        );
+        if (subSample.active && subSample.height > height) {
+          height = subSample.height;
+          if (subSample.waterDepth > waterDepth) waterDepth = subSample.waterDepth;
+        }
+      }
       for (const p of rec.puddles) {
         const nx = (x - p.x) / p.radiusX;
         const nz = (z - p.z) / p.radiusZ;
@@ -2428,7 +2528,9 @@ export class TrailCorridorWorld {
       this.currentBiome === 'CARGO_MEGASHIPS' ||
       this.currentBiome === 'RUNAWAY_TRAINS' ||
       this.currentBiome === 'STRIP_MINE' ||
-      this.currentBiome === 'SKYSCRAPER_RIG'
+      this.currentBiome === 'SKYSCRAPER_RIG' ||
+      this.currentBiome === 'AVALANCHE_GALLERY' ||
+      this.currentBiome === 'SUBWAY_TBM_BORE'
         ? 'STEEL_DECK'
         : this.currentBiome === 'CLOCKWORK_FOUNDRY'
         ? 'BRASS_GEAR'
@@ -2464,6 +2566,8 @@ export class TrailCorridorWorld {
       this.currentBiome !== 'RUNAWAY_TRAINS' &&
       this.currentBiome !== 'STRIP_MINE' &&
       this.currentBiome !== 'SKYSCRAPER_RIG' &&
+      this.currentBiome !== 'AVALANCHE_GALLERY' &&
+      this.currentBiome !== 'SUBWAY_TBM_BORE' &&
       (absD > hw + 18.0 || medianIslandBump > 0.8)
     ) {
       surface = 'MOSS_ROCK';
@@ -2480,8 +2584,11 @@ export class TrailCorridorWorld {
       this.currentBiome !== 'RUNAWAY_TRAINS' &&
       this.currentBiome !== 'STRIP_MINE' &&
       this.currentBiome !== 'SKYSCRAPER_RIG' &&
+      this.currentBiome !== 'SUBWAY_TBM_BORE' &&
       localMud > 0.36
     ) {
+      // Note: `AVALANCHE_GALLERY` intentionally enters here when `localMud > 0.36` so deep
+      // avalanche snowdrifts apply heavy high-drag powder bogging (`WET_MUD` drag profile)!
       surface = 'WET_MUD';
     } else if (
       this.currentBiome !== 'DESERT' &&
@@ -2495,6 +2602,8 @@ export class TrailCorridorWorld {
       this.currentBiome !== 'RUNAWAY_TRAINS' &&
       this.currentBiome !== 'STRIP_MINE' &&
       this.currentBiome !== 'SKYSCRAPER_RIG' &&
+      this.currentBiome !== 'AVALANCHE_GALLERY' &&
+      this.currentBiome !== 'SUBWAY_TBM_BORE' &&
       distFromBranch > branchHalfWidth * 0.78
     ) {
       surface = 'LOOSE_VERGE';
@@ -2623,7 +2732,9 @@ export class TrailCorridorWorld {
       this.currentBiome !== 'CARGO_MEGASHIPS' &&
       this.currentBiome !== 'RUNAWAY_TRAINS' &&
       this.currentBiome !== 'STRIP_MINE' &&
-      this.currentBiome !== 'SKYSCRAPER_RIG'
+      this.currentBiome !== 'SKYSCRAPER_RIG' &&
+      this.currentBiome !== 'AVALANCHE_GALLERY' &&
+      this.currentBiome !== 'SUBWAY_TBM_BORE'
     ) {
       return false;
     }
@@ -2685,6 +2796,30 @@ export class TrailCorridorWorld {
           return true;
         }
       }
+      if (rec?.avalancheGalleryData) {
+        if (
+          this.avalancheGalleryBuilder.sampleSurfaceVelocityInChunk(
+            rec.avalancheGalleryData,
+            x,
+            z,
+            outVel
+          )
+        ) {
+          return true;
+        }
+      }
+      if (rec?.subwayTbmData) {
+        if (
+          this.subwayTbmBuilder.sampleSurfaceVelocityInChunk(
+            rec.subwayTbmData,
+            x,
+            z,
+            outVel
+          )
+        ) {
+          return true;
+        }
+      }
     }
     return false;
   }
@@ -2707,7 +2842,9 @@ export class TrailCorridorWorld {
         this.currentBiome !== 'CARGO_MEGASHIPS' &&
         this.currentBiome !== 'RUNAWAY_TRAINS' &&
         this.currentBiome !== 'STRIP_MINE' &&
-        this.currentBiome !== 'SKYSCRAPER_RIG') ||
+        this.currentBiome !== 'SKYSCRAPER_RIG' &&
+        this.currentBiome !== 'AVALANCHE_GALLERY' &&
+        this.currentBiome !== 'SUBWAY_TBM_BORE') ||
       passiveObserver
     ) {
       return;
@@ -2774,6 +2911,25 @@ export class TrailCorridorWorld {
           angularVel,
           passiveObserver,
           onImpact
+        );
+      }
+      if (rec?.avalancheGalleryData) {
+        this.avalancheGalleryBuilder.resolveCollisionsInChunk(
+          rec.avalancheGalleryData,
+          carPos,
+          linearVel,
+          passiveObserver,
+          onImpact ? (spd) => onImpact(spd * 0.12, carPos) : null
+        );
+      }
+      if (rec?.subwayTbmData) {
+        this.subwayTbmBuilder.resolveCollisionsInChunk(
+          rec.subwayTbmData,
+          carPos,
+          linearVel,
+          angularVel,
+          passiveObserver,
+          onImpact ? (spd) => onImpact(spd * 0.12, carPos) : null
         );
       }
     }
@@ -3179,6 +3335,18 @@ export class TrailCorridorWorld {
           passiveObserver
         );
       }
+      // 18. ALPINE AVALANCHE GALLERY & GONDOLA GORGE: Snow-Sheds, Powder-Slab Avalanches & Swinging Ferries!
+      if (rec.avalancheGalleryData) {
+        this.avalancheGalleryBuilder.updateAvalancheChunk(
+          rec.avalancheGalleryData,
+          elapsedTime,
+          dt
+        );
+      }
+      // 19. SUBWAY TBM & TWIN METRO TUBES: 14m Cutterheads, 360° Erector Arms, Muck-Trains & Water Bursts!
+      if (rec.subwayTbmData) {
+        this.subwayTbmBuilder.updateSubwayChunk(rec.subwayTbmData, elapsedTime, dt);
+      }
     }
 
     this.singularityBuilder.stepGlobalStormFx(
@@ -3251,6 +3419,12 @@ export class TrailCorridorWorld {
       elapsedTime,
       dt
     );
+    if (this.currentBiome === 'AVALANCHE_GALLERY') {
+      this.avalancheGalleryBuilder.updateAtmosphereFx(playerPos, elapsedTime, dt);
+    }
+    if (this.currentBiome === 'SUBWAY_TBM_BORE') {
+      this.subwayTbmBuilder.updateAtmosphereFx(playerPos, elapsedTime, dt);
+    }
   }
 
   /**
@@ -3271,10 +3445,41 @@ export class TrailCorridorWorld {
   }
 
   /**
-   * Returns lateral/swirl wind force if inside a Desert Dust Devil vortex!
+   * Returns 240Hz environmental force: Desert Dust Devils, Exposed Powder-Slab Avalanche Blasts,
+   * OR High-Pressure Subway Water-Main Geyser Launches!
    */
   public sampleDustDevilForce(pos: THREE.Vector3, outForce: THREE.Vector3): boolean {
     outForce.set(0, 0, 0);
+    if (this.currentBiome === 'AVALANCHE_GALLERY') {
+      const cIdx = Math.floor(-pos.z / CHUNK_LENGTH);
+      for (let ci = cIdx - 1; ci <= cIdx + 1; ci++) {
+        const rec = this.activeChunks.get(ci);
+        if (
+          rec?.avalancheGalleryData &&
+          this.avalancheGalleryBuilder.sampleAvalancheBlastForceInChunk(
+            rec.avalancheGalleryData,
+            pos,
+            outForce
+          )
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
+    if (this.currentBiome === 'SUBWAY_TBM_BORE') {
+      const cIdx = Math.floor(-pos.z / CHUNK_LENGTH);
+      for (let ci = cIdx - 1; ci <= cIdx + 1; ci++) {
+        const rec = this.activeChunks.get(ci);
+        if (
+          rec?.subwayTbmData &&
+          this.subwayTbmBuilder.sampleWaterMainForceInChunk(rec.subwayTbmData, pos, outForce)
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
     if (this.currentBiome !== 'DESERT' && this.currentBiome !== 'SINGULARITY') return false;
     for (const rec of this.activeChunks.values()) {
       for (const dd of rec.dustDevils) {
@@ -3429,6 +3634,10 @@ export class TrailCorridorWorld {
         ? 84623
         : biome === 'SKYSCRAPER_RIG'
         ? 96217
+        : biome === 'AVALANCHE_GALLERY'
+        ? 51487
+        : biome === 'SUBWAY_TBM_BORE'
+        ? 67349
         : 0;
     const rng = mulberry32(((chunkIndex + 4096 + biomeSalt) * 2654435761) >>> 0);
     const isSafeZone = (z: number) => Math.abs(z) < 28;
@@ -3461,7 +3670,9 @@ export class TrailCorridorWorld {
       biome !== 'CARGO_MEGASHIPS' &&
       biome !== 'RUNAWAY_TRAINS' &&
       biome !== 'STRIP_MINE' &&
-      biome !== 'SKYSCRAPER_RIG'
+      biome !== 'SKYSCRAPER_RIG' &&
+      biome !== 'AVALANCHE_GALLERY' &&
+      biome !== 'SUBWAY_TBM_BORE'
     ) {
       if (biome === 'SINGULARITY') {
         // Glowing turquoise mineral salt-brine pools in wide plateau hollows & deep canyon floor!
@@ -3667,7 +3878,16 @@ export class TrailCorridorWorld {
         const outerMask = smoothstep(hw + 8.0, hw + 55.0, absD);
         const patchVar = fbm2D(x * 0.08, z * 0.08, 2) * 0.1;
 
-        if (biome === 'SKYSCRAPER_RIG') {
+        if (biome === 'SUBWAY_TBM_BORE') {
+          tmpColor.setHex(0x141920);
+        } else if (biome === 'AVALANCHE_GALLERY') {
+          // Deep snow-blanketed alpine gorge floor (`-44m`) rising into snow-streaked granite cliffs (`+62m`)!
+          const rockMask = smoothstep(-10.0, 26.0, s.height);
+          const snowCrest = smoothstep(32.0, 52.0, s.height);
+          tmpColor.setHex(0xdcebf8).lerp(new THREE.Color(0x5d6775), rockMask * 0.72);
+          tmpColor.lerp(new THREE.Color(0xf4f9ff), snowCrest);
+          tmpColor.offsetHSL(0, 0, patchVar * 0.3);
+        } else if (biome === 'SKYSCRAPER_RIG') {
           // Urban asphalt construction avenue (`±28m`) transitioning to poured concrete sidewalk & city plaza!
           const plazaBlend = smoothstep(27.5, 34.0, absD);
           tmpColor.setHex(0x252932).lerp(new THREE.Color(0x414650), plazaBlend);
@@ -4139,6 +4359,20 @@ export class TrailCorridorWorld {
         (z) => this.getTrailSpec(z).centerX,
         obstacles
       );
+    } else if (biome === 'AVALANCHE_GALLERY') {
+      chunkRecord.avalancheGalleryData = this.avalancheGalleryBuilder.populateAvalancheChunk(
+        chunkGroup,
+        chunkIndex,
+        CHUNK_LENGTH,
+        (z) => this.getTrailSpec(z).centerX
+      );
+    } else if (biome === 'SUBWAY_TBM_BORE') {
+      chunkRecord.subwayTbmData = this.subwayTbmBuilder.populateSubwayChunk(
+        chunkGroup,
+        chunkIndex,
+        CHUNK_LENGTH,
+        (z) => this.getTrailSpec(z).centerX
+      );
     }
 
     // F. GIANT DRIVE-THROUGH HOLLOW FALLEN LOG TUNNEL (Forest!)
@@ -4258,7 +4492,9 @@ export class TrailCorridorWorld {
       biome === 'CLOCKWORK_FOUNDRY' ||
       biome === 'CARGO_MEGASHIPS' ||
       biome === 'STRIP_MINE' ||
-      biome === 'SKYSCRAPER_RIG'
+      biome === 'SKYSCRAPER_RIG' ||
+      biome === 'AVALANCHE_GALLERY' ||
+      biome === 'SUBWAY_TBM_BORE'
         ? 0
         : biome === 'RUNAWAY_TRAINS'
         ? 16
@@ -4357,7 +4593,9 @@ export class TrailCorridorWorld {
       biome === 'CARGO_MEGASHIPS' ||
       biome === 'RUNAWAY_TRAINS' ||
       biome === 'STRIP_MINE' ||
-      biome === 'SKYSCRAPER_RIG'
+      biome === 'SKYSCRAPER_RIG' ||
+      biome === 'AVALANCHE_GALLERY' ||
+      biome === 'SUBWAY_TBM_BORE'
         ? 0
         : biome === 'SINGULARITY'
         ? 2
@@ -4517,7 +4755,9 @@ export class TrailCorridorWorld {
           biome === 'CARGO_MEGASHIPS' ||
           biome === 'RUNAWAY_TRAINS' ||
           biome === 'STRIP_MINE' ||
-          biome === 'SKYSCRAPER_RIG'
+          biome === 'SKYSCRAPER_RIG' ||
+          biome === 'AVALANCHE_GALLERY' ||
+          biome === 'SUBWAY_TBM_BORE'
         ? 0
         : biome === 'CARNIVOROUS_BOG'
         ? 45

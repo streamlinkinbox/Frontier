@@ -211,6 +211,8 @@ export class TeamEliminationRaceDirector {
     if (this.regionIndex === 12) return 'RUNAWAY_TRAINS';
     if (this.regionIndex === 13) return 'STRIP_MINE';
     if (this.regionIndex === 14) return 'SKYSCRAPER_RIG';
+    if (this.regionIndex === 15) return 'AVALANCHE_GALLERY';
+    if (this.regionIndex === 16) return 'SUBWAY_TBM_BORE';
     const all: BiomeId[] = [
       'FOREST',
       'SWAMP',
@@ -227,6 +229,8 @@ export class TeamEliminationRaceDirector {
       'RUNAWAY_TRAINS',
       'STRIP_MINE',
       'SKYSCRAPER_RIG',
+      'AVALANCHE_GALLERY',
+      'SUBWAY_TBM_BORE',
     ];
     const candidates = all.filter((b) => b !== this.world.currentBiome);
     return candidates[Math.floor(this.rng() * candidates.length)];
@@ -389,11 +393,25 @@ export class TeamEliminationRaceDirector {
           this.world.currentBiome === 'CARGO_MEGASHIPS' ||
           this.world.currentBiome === 'RUNAWAY_TRAINS' ||
           this.world.currentBiome === 'STRIP_MINE' ||
-          this.world.currentBiome === 'SKYSCRAPER_RIG'
+          this.world.currentBiome === 'SKYSCRAPER_RIG' ||
+          this.world.currentBiome === 'AVALANCHE_GALLERY' ||
+          this.world.currentBiome === 'SUBWAY_TBM_BORE'
         ) {
           const lookZ = r.position.z - 28.0;
           const isl =
-            this.world.currentBiome === 'SKYSCRAPER_RIG'
+            this.world.currentBiome === 'SUBWAY_TBM_BORE'
+              ? this.world.subwayTbmBuilder.findNearestSubwaySpawn(
+                  r.position.x,
+                  lookZ,
+                  (sz) => this.world.getTrailSpec(sz).centerX
+                )
+              : this.world.currentBiome === 'AVALANCHE_GALLERY'
+              ? this.world.avalancheGalleryBuilder.findNearestGallerySpawn(
+                  r.position.x,
+                  lookZ,
+                  (sz) => this.world.getTrailSpec(sz).centerX
+                )
+              : this.world.currentBiome === 'SKYSCRAPER_RIG'
               ? this.world.skyscraperRigBuilder.findNearestSkyscraperSpawn(
                   r.position.x,
                   lookZ,
@@ -431,6 +449,8 @@ export class TeamEliminationRaceDirector {
           r.lateralOffsetTarget =
             this.world.currentBiome === 'SKYSCRAPER_RIG'
               ? isl.x - spec.centerX + ((r.id.charCodeAt(0) % 3) - 1) * 11.2
+              : this.world.currentBiome === 'AVALANCHE_GALLERY'
+              ? (r.id.charCodeAt(0) % 2 === 0 ? -4.8 : 4.8)
               : isl.x - spec.centerX;
         } else if (spec.splitFactor > 0.35) {
           const branchSign = r.id.charCodeAt(0) % 2 === 0 ? -1 : 1;
@@ -461,11 +481,16 @@ export class TeamEliminationRaceDirector {
       // Sample ground + Static Crisscrossing Giant Root Bridges so AI cars also drive up onto giant roots!
       const aiRefY =
         this.world.currentBiome === 'SKYSCRAPER_RIG' ||
+        this.world.currentBiome === 'AVALANCHE_GALLERY' ||
+        this.world.currentBiome === 'SUBWAY_TBM_BORE' ||
         this.world.currentBiome === 'STRIP_MINE' ||
         this.world.currentBiome === 'RUNAWAY_TRAINS'
           ? r.position.y
           : undefined;
       let groundY = this.world.sampleHeightRaw(r.position.x, r.position.z, aiRefY).height;
+      if (this.world.currentBiome === 'AVALANCHE_GALLERY' && groundY < -10.0) {
+        groundY = 1.8; // AI cars jump cleanly across alpine chasms!
+      }
       const rootDeckY = this.world.sampleCrisscrossRootDeck(
         r.position.x,
         r.position.z,

@@ -34,6 +34,8 @@ const BIOME_ORDER: BiomeId[] = [
   'RUNAWAY_TRAINS',
   'STRIP_MINE',
   'SKYSCRAPER_RIG',
+  'AVALANCHE_GALLERY',
+  'SUBWAY_TBM_BORE',
 ];
 const LEVEL_PORTAL_Z = -860;
 
@@ -518,8 +520,39 @@ class FrontierSimulationApp {
       this.audio.playTimberSlamSound();
     };
 
-    // Boot into Level [15] Skyscraper Steel-Frame Rig & Slewing Tower Cranes (70 Floors Up)!
-    this.loadBiomeLevel('SKYSCRAPER_RIG', true);
+    // Level [16] Alpine Avalanche Gallery & Gondola Gorge Callouts & FX
+    this.world.avalancheGalleryBuilder.onAvalancheSurgeStart = (avPos: THREE.Vector3) => {
+      if (avPos.distanceTo(this.camera.position) < 92) {
+        this.audio.playTimberSlamSound();
+        this.hud.showCallout('POWDER-SLAB AVALANCHE ROARING OVERHEAD · TAKE COVER IN SNOW-SHED!');
+      }
+    };
+    this.world.avalancheGalleryBuilder.onAvalancheBlastHit = (hitPos: THREE.Vector3) => {
+      this.particles.emitIceShatterBurst(hitPos, 26);
+      this.audio.playTimberSlamSound();
+      this.hud.showCallout('CAUGHT IN EXPOSED AVALANCHE BLAST · STEER INTO MOUNTAIN!');
+    };
+
+    // Level [17] Subway Tunnel-Boring Machine & Twin Metro Tubes Callouts & FX
+    this.world.subwayTbmBuilder.onTbmCutterImpact = (hitPos: THREE.Vector3) => {
+      this.particles.emitVineSnapBurst(hitPos, true);
+      this.particles.emitImpactDust(hitPos, 1.6);
+      this.audio.playTimberSlamSound();
+      this.hud.showCallout('CLIPPED 14M ROTATING TBM CUTTERHEAD · TAKE CROSS-PASSAGE OR GANTRY RAMP!');
+    };
+    this.world.subwayTbmBuilder.onSegmentErectorImpact = (hitPos: THREE.Vector3) => {
+      this.particles.emitVineSnapBurst(hitPos, true);
+      this.particles.emitImpactDust(hitPos, 1.35);
+      this.audio.playTimberSlamSound();
+      this.hud.showCallout('STRUCK BY 360° RING-ERECTOR CONCRETE SEGMENT!');
+    };
+    this.world.subwayTbmBuilder.onWaterMainBurstHit = (hitPos: THREE.Vector3) => {
+      this.particles.emitIceShatterBurst(hitPos, 30);
+      this.hud.showCallout('HIGH-PRESSURE WATER-MAIN BURST · HYDRO-LAUNCHING UPWARD!');
+    };
+
+    // Boot into Level [16] Alpine Avalanche Gallery & Gondola Gorge!
+    this.loadBiomeLevel('AVALANCHE_GALLERY', true);
 
     this.bindInputEvents();
     window.addEventListener('resize', () => this.onResize());
@@ -565,7 +598,11 @@ class FrontierSimulationApp {
     this.unrealCam.placeAtCourseZ(
       this.world,
       -3,
-      biome === 'UNDERGROUND_MARKET' ? 3.8 : 6.2
+      biome === 'UNDERGROUND_MARKET'
+        ? 3.8
+        : biome === 'AVALANCHE_GALLERY' || biome === 'SUBWAY_TBM_BORE'
+        ? 4.2
+        : 6.2
     );
     this.snapDriveCameraImmediate();
     this.portalWarpCooldown = 1.5;
@@ -600,7 +637,12 @@ class FrontierSimulationApp {
       this.unrealCam.placeAtCourseZ(
         this.world,
         targetZ,
-        this.world.currentBiome === 'UNDERGROUND_MARKET' ? 4.0 : 8.5
+        this.world.currentBiome === 'UNDERGROUND_MARKET'
+          ? 4.0
+          : this.world.currentBiome === 'AVALANCHE_GALLERY' ||
+            this.world.currentBiome === 'SUBWAY_TBM_BORE'
+          ? 4.4
+          : 8.5
       );
     } else {
       this.vehicle.resetAt(this.world, targetZ);
@@ -619,7 +661,11 @@ class FrontierSimulationApp {
     const targetZ = this.unrealCam.position.z + horizFwd.z * 11.0;
 
     this.world.getNearbyRootBridges(targetZ - 35, targetZ + 35, this.nearbyRootBridgesCache);
-    let groundY = this.world.sampleHeightRaw(targetX, targetZ).height;
+    let groundY = this.world.sampleHeightRaw(
+      targetX,
+      targetZ,
+      this.unrealCam.position.y + 1.0
+    ).height;
     const rootY = this.world.sampleCrisscrossRootDeck(
       targetX,
       targetZ,
@@ -710,8 +756,12 @@ class FrontierSimulationApp {
         this.loadBiomeLevel('RUNAWAY_TRAINS');
       } else if (code === 'BracketRight') {
         this.loadBiomeLevel('STRIP_MINE');
-      } else if (code === 'Backquote' || code === 'Semicolon' || code === 'Quote') {
+      } else if (code === 'Backquote') {
         this.loadBiomeLevel('SKYSCRAPER_RIG');
+      } else if (code === 'Semicolon') {
+        this.loadBiomeLevel('AVALANCHE_GALLERY');
+      } else if (code === 'Quote' || code === 'Slash') {
+        this.loadBiomeLevel('SUBWAY_TBM_BORE');
       } else if (code === 'KeyP') {
         this.cycleNextBiomeLevel();
       } else if (code === 'KeyR' && this.exploreMode === 'PEACEFUL_DRIVE') {
@@ -820,18 +870,37 @@ class FrontierSimulationApp {
       }
 
       const inLog = this.vehicle.isInsideHollowLog;
-      const distBack = inLog ? 5.8 : 7.9;
-      const heightUp = inLog ? 1.85 : 2.85;
+      const inSubway = this.world.currentBiome === 'SUBWAY_TBM_BORE';
+      const distBack = inLog ? 5.8 : inSubway ? 6.8 : 7.9;
+      const heightUp = inLog ? 1.85 : inSubway ? 2.45 : 2.85;
 
       this._desiredCamPos.copy(this.vehicle.position).addScaledVector(this._camFwd, -distBack);
       this._desiredCamPos.y = this.vehicle.position.y + heightUp;
 
       const camGround = this.world.sampleHeightRaw(
         this._desiredCamPos.x,
-        this._desiredCamPos.z
+        this._desiredCamPos.z,
+        this._desiredCamPos.y
       ).height;
       if (this.world.currentBiome === 'UNDERGROUND_MARKET') {
         this._desiredCamPos.y = clamp(this._desiredCamPos.y, 1.5, 6.9);
+      } else if (this.world.currentBiome === 'SUBWAY_TBM_BORE') {
+        const ceilingY = this.vehicle.position.y > 5.0 ? 15.8 : 11.8;
+        this._desiredCamPos.y = clamp(
+          Math.max(this._desiredCamPos.y, camGround + 1.35),
+          0.9,
+          ceilingY
+        );
+      } else if (
+        this.world.currentBiome === 'AVALANCHE_GALLERY' &&
+        this.vehicle.position.y < 4.5 &&
+        this.world.sampleHeightRaw(this._desiredCamPos.x, this._desiredCamPos.z, 9.0).height > 5.5
+      ) {
+        this._desiredCamPos.y = clamp(
+          Math.max(this._desiredCamPos.y, camGround + 1.35),
+          0.9,
+          5.75
+        );
       } else {
         this._desiredCamPos.y = Math.max(this._desiredCamPos.y, camGround + 1.45);
       }
@@ -962,12 +1031,18 @@ class FrontierSimulationApp {
         this.world.currentBiome === 'CARGO_MEGASHIPS' ||
         this.world.currentBiome === 'RUNAWAY_TRAINS' ||
         this.world.currentBiome === 'STRIP_MINE' ||
-        this.world.currentBiome === 'SKYSCRAPER_RIG')
+        this.world.currentBiome === 'SKYSCRAPER_RIG' ||
+        this.world.currentBiome === 'AVALANCHE_GALLERY' ||
+        this.world.currentBiome === 'SUBWAY_TBM_BORE')
     ) {
       const cliffSpec = this.world.getTrailSpec(this.vehicle.position.z);
       const rescueThresholdY =
         this.world.currentBiome === 'CARGO_MEGASHIPS'
           ? -10.5
+          : this.world.currentBiome === 'SUBWAY_TBM_BORE'
+          ? -12.0
+          : this.world.currentBiome === 'AVALANCHE_GALLERY'
+          ? -20.0
           : this.world.currentBiome === 'SKYSCRAPER_RIG'
           ? -18.0
           : this.world.currentBiome === 'RUNAWAY_TRAINS' ||
@@ -980,7 +1055,11 @@ class FrontierSimulationApp {
           this.cliffFallTimer = 0;
           this.vehicle.resetAt(this.world, this.vehicle.position.z);
           this.hud.showCallout(
-            this.world.currentBiome === 'SKYSCRAPER_RIG'
+            this.world.currentBiome === 'SUBWAY_TBM_BORE'
+              ? 'SUBWAY DRAINAGE SUMP RESCUE · RETURNED TO NEAREST METRO STATION OR BORE!'
+              : this.world.currentBiome === 'AVALANCHE_GALLERY'
+              ? 'ALPINE GORGE HELI-HOIST RESCUE · RETURNED TO SNOW-SHED GALLERY!'
+              : this.world.currentBiome === 'SKYSCRAPER_RIG'
               ? 'TOWER CRANE RESCUE · RETURNED TO SKYSCRAPER CONSTRUCTION AVENUE!'
               : this.world.currentBiome === 'STRIP_MINE'
               ? 'OPEN-PIT SUMP RESCUE · HOISTED ONTO NEAREST QUARRY HAUL BENCH!'

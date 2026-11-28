@@ -268,7 +268,9 @@ export class VehicleRigidBody {
       world.currentBiome === 'CARGO_MEGASHIPS' ||
       world.currentBiome === 'RUNAWAY_TRAINS' ||
       world.currentBiome === 'STRIP_MINE' ||
-      world.currentBiome === 'SKYSCRAPER_RIG'
+      world.currentBiome === 'SKYSCRAPER_RIG' ||
+      world.currentBiome === 'AVALANCHE_GALLERY' ||
+      world.currentBiome === 'SUBWAY_TBM_BORE'
     ) {
       const checkX =
         Math.abs(this.position.z - z) < 25 &&
@@ -276,17 +278,33 @@ export class VehicleRigidBody {
           ? this.position.x
           : spawnX;
       const refResetY =
-        world.currentBiome === 'SKYSCRAPER_RIG' && targetZ <= -38.0
+        (world.currentBiome === 'SKYSCRAPER_RIG' ||
+          world.currentBiome === 'AVALANCHE_GALLERY' ||
+          world.currentBiome === 'SUBWAY_TBM_BORE') &&
+        targetZ <= -38.0
           ? Math.max(0.8, this.position.y)
           : 2.8;
       const checkGround = world.sampleTerrain(checkX, targetZ, undefined, refResetY);
       if (
         checkGround.height < -8.0 ||
         world.currentBiome === 'RUNAWAY_TRAINS' ||
+        world.currentBiome === 'SUBWAY_TBM_BORE' ||
         (world.currentBiome === 'SKYSCRAPER_RIG' && targetZ > -38.0)
       ) {
         const isl =
-          world.currentBiome === 'SKYSCRAPER_RIG'
+          world.currentBiome === 'SUBWAY_TBM_BORE'
+            ? world.subwayTbmBuilder.findNearestSubwaySpawn(
+                checkX,
+                targetZ,
+                (sz) => world.getTrailSpec(sz).centerX
+              )
+            : world.currentBiome === 'AVALANCHE_GALLERY'
+            ? world.avalancheGalleryBuilder.findNearestGallerySpawn(
+                checkX,
+                targetZ,
+                (sz) => world.getTrailSpec(sz).centerX
+              )
+            : world.currentBiome === 'SKYSCRAPER_RIG'
             ? world.skyscraperRigBuilder.findNearestSkyscraperSpawn(
                 checkX,
                 targetZ,
@@ -802,7 +820,8 @@ export class VehicleRigidBody {
       this._wheelRight.crossVectors(this._wheelFwd, w.contactNormalWorld).normalize();
 
       const deckLong = onMovingDeck ? this._deckVel.dot(this._wheelFwd) : 0;
-      const isCleatedConveyor = onMovingDeck && this._deckVel.lengthSq() > 90.0;
+      const isCleatedConveyor =
+        world.currentBiome === 'STRIP_MINE' && onMovingDeck && this._deckVel.lengthSq() > 90.0;
       // On high-speed cleated mining conveyor belts (±14 m/s), rubber V-cleats physically entrain
       // the tires while letting drivetrain torque stack ON TOP of the belt's carry velocity!
       const vLong = isCleatedConveyor
