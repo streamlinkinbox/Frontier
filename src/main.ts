@@ -33,6 +33,7 @@ const BIOME_ORDER: BiomeId[] = [
   'CARGO_MEGASHIPS',
   'RUNAWAY_TRAINS',
   'STRIP_MINE',
+  'SKYSCRAPER_RIG',
 ];
 const LEVEL_PORTAL_Z = -860;
 
@@ -469,8 +470,31 @@ class FrontierSimulationApp {
       this.audio.playTimberCrackSound();
     };
 
-    // Boot into Level [14] Open-Pit Strip Mine & Colossal Bucket-Wheel Excavators with Unreal Free-Fly Camera!
-    this.loadBiomeLevel('STRIP_MINE', true);
+    // Level [15] SKYSCRAPER STEEL-FRAME RIG FX callbacks!
+    this.world.skyscraperRigBuilder.onBarrierSmash = (smashPos: THREE.Vector3) => {
+      this.particles.emitVineSnapBurst(smashPos, true);
+      this.particles.emitImpactDust(smashPos, 1.1);
+      this.audio.playTimberCrackSound();
+      if (smashPos.distanceTo(this.camera.position) < 48) {
+        this.hud.showCallout('SMASHED PERIMETER SAFETY BARRIER · LAUNCHING ACROSS 350M STREET CHASM!');
+      }
+    };
+    this.world.skyscraperRigBuilder.onScaffoldSnap = (snapPos: THREE.Vector3) => {
+      this.particles.emitVineSnapBurst(snapPos, true);
+      this.particles.emitImpactDust(snapPos, 1.35);
+      this.audio.playTimberCrackSound();
+      this.audio.playTimberSlamSound();
+      if (snapPos.distanceTo(this.camera.position) < 55) {
+        this.hud.showCallout('CANTILEVERED SCAFFOLDING SNAPPED AWAY BEHIND REAR TIRES!');
+      }
+    };
+    this.world.skyscraperRigBuilder.onColumnImpact = (hitPos: THREE.Vector3) => {
+      this.particles.emitImpactDust(hitPos, 1.05);
+      this.audio.playTimberSlamSound();
+    };
+
+    // Boot into Level [15] Skyscraper Steel-Frame Rig & Slewing Tower Cranes (70 Floors Up)!
+    this.loadBiomeLevel('SKYSCRAPER_RIG', true);
 
     this.bindInputEvents();
     window.addEventListener('resize', () => this.onResize());
@@ -659,8 +683,10 @@ class FrontierSimulationApp {
         this.loadBiomeLevel('CARGO_MEGASHIPS');
       } else if (code === 'Backslash' || code === 'BracketLeft') {
         this.loadBiomeLevel('RUNAWAY_TRAINS');
-      } else if (code === 'BracketRight' || code === 'Backquote') {
+      } else if (code === 'BracketRight') {
         this.loadBiomeLevel('STRIP_MINE');
+      } else if (code === 'Backquote' || code === 'Semicolon' || code === 'Quote') {
+        this.loadBiomeLevel('SKYSCRAPER_RIG');
       } else if (code === 'KeyP') {
         this.cycleNextBiomeLevel();
       } else if (code === 'KeyR' && this.exploreMode === 'PEACEFUL_DRIVE') {
@@ -910,12 +936,15 @@ class FrontierSimulationApp {
         this.world.currentBiome === 'CLOCKWORK_FOUNDRY' ||
         this.world.currentBiome === 'CARGO_MEGASHIPS' ||
         this.world.currentBiome === 'RUNAWAY_TRAINS' ||
-        this.world.currentBiome === 'STRIP_MINE')
+        this.world.currentBiome === 'STRIP_MINE' ||
+        this.world.currentBiome === 'SKYSCRAPER_RIG')
     ) {
       const cliffSpec = this.world.getTrailSpec(this.vehicle.position.z);
       const rescueThresholdY =
         this.world.currentBiome === 'CARGO_MEGASHIPS'
           ? -10.5
+          : this.world.currentBiome === 'SKYSCRAPER_RIG'
+          ? -12.0
           : this.world.currentBiome === 'RUNAWAY_TRAINS' ||
             this.world.currentBiome === 'STRIP_MINE'
           ? -14.0
@@ -926,7 +955,9 @@ class FrontierSimulationApp {
           this.cliffFallTimer = 0;
           this.vehicle.resetAt(this.world, this.vehicle.position.z);
           this.hud.showCallout(
-            this.world.currentBiome === 'STRIP_MINE'
+            this.world.currentBiome === 'SKYSCRAPER_RIG'
+              ? '70-STORY TOWER CRANE RESCUE · HOISTED ONTO 68TH-FLOOR RED-IRON DECK!'
+              : this.world.currentBiome === 'STRIP_MINE'
               ? 'OPEN-PIT SUMP RESCUE · HOISTED ONTO NEAREST QUARRY HAUL BENCH!'
               : this.world.currentBiome === 'RUNAWAY_TRAINS'
               ? 'TRESTLE GORGE RESCUE · HOISTED ONTO NEAREST RUNAWAY TRAIN!'

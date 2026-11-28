@@ -267,13 +267,24 @@ export class VehicleRigidBody {
       world.currentBiome === 'CLOCKWORK_FOUNDRY' ||
       world.currentBiome === 'CARGO_MEGASHIPS' ||
       world.currentBiome === 'RUNAWAY_TRAINS' ||
-      world.currentBiome === 'STRIP_MINE'
+      world.currentBiome === 'STRIP_MINE' ||
+      world.currentBiome === 'SKYSCRAPER_RIG'
     ) {
       const checkX = Math.abs(this.position.z - z) < 25 ? this.position.x : spawnX;
-      const checkGround = world.sampleTerrain(checkX, targetZ);
-      if (checkGround.height < -8.0 || world.currentBiome === 'RUNAWAY_TRAINS') {
+      const checkGround = world.sampleTerrain(checkX, targetZ, undefined, 2.8);
+      if (
+        checkGround.height < -8.0 ||
+        world.currentBiome === 'RUNAWAY_TRAINS' ||
+        world.currentBiome === 'SKYSCRAPER_RIG'
+      ) {
         const isl =
-          world.currentBiome === 'STRIP_MINE'
+          world.currentBiome === 'SKYSCRAPER_RIG'
+            ? world.skyscraperRigBuilder.findNearestSkyscraperSpawn(
+                checkX,
+                targetZ,
+                (sz) => world.getTrailSpec(sz).centerX
+              )
+            : world.currentBiome === 'STRIP_MINE'
             ? world.stripMineBuilder.findNearestQuarrySpawn(
                 checkX,
                 targetZ,

@@ -6,6 +6,7 @@ import { CanyonBridgeChunkData, CanyonRopeBridgeBuilder } from './canyonRopeBrid
 import { CargoMegashipBuilder, CargoMegashipChunkData } from './cargoMegashipSystem';
 import { ClockworkChunkData, ClockworkFoundryBuilder } from './clockworkFoundrySystem';
 import { RunawayTrainBuilder, RunawayTrainChunkData } from './runawayTrainSystem';
+import { SkyscraperRigBuilder, SkyscraperRigChunkData } from './skyscraperRigSystem';
 import { StripMineBuilder, StripMineChunkData } from './stripMineSystem';
 import { DeadwoodBuilder, DeadwoodChunkData } from './deadwoodSystem';
 import { DesertVillageBuilder, DesertVillageChunkData } from './desertVillage';
@@ -32,7 +33,8 @@ export type BiomeId =
   | 'CLOCKWORK_FOUNDRY'
   | 'CARGO_MEGASHIPS'
   | 'RUNAWAY_TRAINS'
-  | 'STRIP_MINE';
+  | 'STRIP_MINE'
+  | 'SKYSCRAPER_RIG';
 
 export type SurfaceType =
   | 'PACKED_DIRT'
@@ -248,6 +250,19 @@ export const BIOME_SPECS: Record<BiomeId, BiomeAtmosphereSpec> = {
     hemiSkyHex: 0xf2dfbe,
     hemiGroundHex: 0x5c4f3d,
   },
+  SKYSCRAPER_RIG: {
+    id: 'SKYSCRAPER_RIG',
+    title: 'SKYSCRAPER STEEL-FRAME RIG & SLEWING TOWER CRANES (70 FLOORS UP)',
+    subtitle: 'RED-IRON 68TH-70TH FLOORS · 60M TOWER CRANES · SWINGING I-BEAMS · HOISTS & SCAFFOLDS',
+    fogColorHex: 0x58627a,
+    fogDensity: 0.0031,
+    skyHorizonRGB: [0.88, 0.56, 0.38],
+    skyZenithRGB: [0.11, 0.21, 0.44],
+    sunColorHex: 0xffd29e,
+    sunIntensity: 3.1,
+    hemiSkyHex: 0xd8c6de,
+    hemiGroundHex: 0x2c3446,
+  },
 };
 
 export interface TrailPointSpec {
@@ -438,6 +453,7 @@ interface ChunkRecord {
   cargoMegashipData?: CargoMegashipChunkData;
   runawayTrainData?: RunawayTrainChunkData;
   stripMineData?: StripMineChunkData;
+  skyscraperRigData?: SkyscraperRigChunkData;
 }
 
 // SPACIOUS OPEN-WORLD EXPEDITION DIMENSIONS (320m total width, 72m-108m wide open driving corridor!)
@@ -480,6 +496,7 @@ export class TrailCorridorWorld {
   public readonly cargoMegashipBuilder: CargoMegashipBuilder;
   public readonly runawayTrainBuilder: RunawayTrainBuilder;
   public readonly stripMineBuilder: StripMineBuilder;
+  public readonly skyscraperRigBuilder: SkyscraperRigBuilder;
 
   private terrainMat: THREE.MeshStandardMaterial;
   private rockMat: THREE.MeshStandardMaterial;
@@ -538,6 +555,7 @@ export class TrailCorridorWorld {
     this.cargoMegashipBuilder = new CargoMegashipBuilder(textures);
     this.runawayTrainBuilder = new RunawayTrainBuilder(textures);
     this.stripMineBuilder = new StripMineBuilder(textures);
+    this.skyscraperRigBuilder = new SkyscraperRigBuilder(textures);
 
     this.terrainMat = new THREE.MeshStandardMaterial({
       map: textures.terrainDetail.map,
@@ -835,6 +853,8 @@ export class TrailCorridorWorld {
     this.group.add(this.runawayTrainBuilder.atmosphereFxGroup);
     this.stripMineBuilder.atmosphereFxGroup.visible = false;
     this.group.add(this.stripMineBuilder.atmosphereFxGroup);
+    this.skyscraperRigBuilder.atmosphereFxGroup.visible = false;
+    this.group.add(this.skyscraperRigBuilder.atmosphereFxGroup);
   }
 
   public getActiveCarnivorousBogChunks(): CarnivorousBogChunkData[] {
@@ -872,6 +892,7 @@ export class TrailCorridorWorld {
     this.cargoMegashipBuilder.atmosphereFxGroup.visible = biome === 'CARGO_MEGASHIPS';
     this.runawayTrainBuilder.atmosphereFxGroup.visible = biome === 'RUNAWAY_TRAINS';
     this.stripMineBuilder.atmosphereFxGroup.visible = biome === 'STRIP_MINE';
+    this.skyscraperRigBuilder.atmosphereFxGroup.visible = biome === 'SKYSCRAPER_RIG';
     this.resetAround(startZ);
   }
 
@@ -1929,7 +1950,8 @@ export class TrailCorridorWorld {
       this.currentBiome === 'CLOCKWORK_FOUNDRY' ||
       this.currentBiome === 'CARGO_MEGASHIPS' ||
       this.currentBiome === 'RUNAWAY_TRAINS' ||
-      this.currentBiome === 'STRIP_MINE'
+      this.currentBiome === 'STRIP_MINE' ||
+      this.currentBiome === 'SKYSCRAPER_RIG'
         ? 0 // Level datum!
         : this.currentBiome === 'SINGULARITY'
         ? 38.0 +
@@ -1989,8 +2011,8 @@ export class TrailCorridorWorld {
         ? sampleUndergroundMarketHalfWidth(Math.max(0, -z), CHUNK_LENGTH)
         : this.currentBiome === 'RUNAWAY_TRAINS'
         ? 34.0
-        : this.currentBiome === 'STRIP_MINE'
-        ? 42.0
+        : this.currentBiome === 'STRIP_MINE' || this.currentBiome === 'SKYSCRAPER_RIG'
+        ? 44.0
         : this.currentBiome === 'CANYON_BRIDGES' ||
           this.currentBiome === 'CLOCKWORK_FOUNDRY' ||
           this.currentBiome === 'CARGO_MEGASHIPS'
@@ -2028,7 +2050,8 @@ export class TrailCorridorWorld {
           this.currentBiome === 'CLOCKWORK_FOUNDRY' ||
           this.currentBiome === 'CARGO_MEGASHIPS' ||
           this.currentBiome === 'RUNAWAY_TRAINS' ||
-          this.currentBiome === 'STRIP_MINE'
+          this.currentBiome === 'STRIP_MINE' ||
+          this.currentBiome === 'SKYSCRAPER_RIG'
         ? 0
         : smoothstep(0.54, 0.82, mudNoise)) * introFade;
 
@@ -2109,7 +2132,8 @@ export class TrailCorridorWorld {
       this.currentBiome === 'CLOCKWORK_FOUNDRY' ||
       this.currentBiome === 'CARGO_MEGASHIPS' ||
       this.currentBiome === 'RUNAWAY_TRAINS' ||
-      this.currentBiome === 'STRIP_MINE'
+      this.currentBiome === 'STRIP_MINE' ||
+      this.currentBiome === 'SKYSCRAPER_RIG'
         ? 0
         : d * bankSlope * smoothstep(hw * 1.35, hw * 0.25, absD);
 
@@ -2134,8 +2158,9 @@ export class TrailCorridorWorld {
       this.currentBiome === 'CLOCKWORK_FOUNDRY' ||
       this.currentBiome === 'CARGO_MEGASHIPS' ||
       this.currentBiome === 'RUNAWAY_TRAINS' ||
-      this.currentBiome === 'STRIP_MINE'
-        ? 0.0 // Precision-machined brass cogwheels, welded steel ship decks, railcar roofs & Bagger-288 quarry decks!
+      this.currentBiome === 'STRIP_MINE' ||
+      this.currentBiome === 'SKYSCRAPER_RIG'
+        ? 0.0 // Precision-machined brass cogwheels, welded steel ship decks, railcar roofs, Bagger-288 & Q-decks!
         : this.currentBiome === 'UNDERGROUND_MARKET'
         ? 0.004 // Smooth tiled subterranean concourse floor!
         : this.currentBiome === 'GLACIAL_ICE'
@@ -2152,7 +2177,13 @@ export class TrailCorridorWorld {
       fbm2D(x * 0.045, z * 0.045, 3) * (2.4 * forestFlankBlend) +
       ridge2D(x * 0.075, z * 0.075, 2) * (1.4 * forestFlankBlend);
 
-    if (this.currentBiome === 'STRIP_MINE') {
+    if (this.currentBiome === 'SKYSCRAPER_RIG') {
+      forestFlankBlend = 0;
+      outerHill = 0;
+      rootMounds = 0;
+      // 350m vertigo void below the -32m billowing cloud-fog sea!
+      cliffRelief = -58.0;
+    } else if (this.currentBiome === 'STRIP_MINE') {
       forestFlankBlend = 0;
       outerHill = 0;
       rootMounds = 0;
@@ -2368,6 +2399,17 @@ export class TrailCorridorWorld {
           height = mineSample.height;
         }
       }
+      if (rec.skyscraperRigData && absD < 54.0) {
+        const skySample = this.skyscraperRigBuilder.sampleLiveSkyscraperSurface(
+          rec.skyscraperRigData,
+          x,
+          z,
+          referenceY
+        );
+        if (skySample.active && skySample.height > height) {
+          height = skySample.height;
+        }
+      }
       for (const p of rec.puddles) {
         const nx = (x - p.x) / p.radiusX;
         const nz = (z - p.z) / p.radiusZ;
@@ -2384,7 +2426,8 @@ export class TrailCorridorWorld {
     let surface: SurfaceType =
       this.currentBiome === 'CARGO_MEGASHIPS' ||
       this.currentBiome === 'RUNAWAY_TRAINS' ||
-      this.currentBiome === 'STRIP_MINE'
+      this.currentBiome === 'STRIP_MINE' ||
+      this.currentBiome === 'SKYSCRAPER_RIG'
         ? 'STEEL_DECK'
         : this.currentBiome === 'CLOCKWORK_FOUNDRY'
         ? 'BRASS_GEAR'
@@ -2419,6 +2462,7 @@ export class TrailCorridorWorld {
       this.currentBiome !== 'CARGO_MEGASHIPS' &&
       this.currentBiome !== 'RUNAWAY_TRAINS' &&
       this.currentBiome !== 'STRIP_MINE' &&
+      this.currentBiome !== 'SKYSCRAPER_RIG' &&
       (absD > hw + 18.0 || medianIslandBump > 0.8)
     ) {
       surface = 'MOSS_ROCK';
@@ -2434,6 +2478,7 @@ export class TrailCorridorWorld {
       this.currentBiome !== 'CARGO_MEGASHIPS' &&
       this.currentBiome !== 'RUNAWAY_TRAINS' &&
       this.currentBiome !== 'STRIP_MINE' &&
+      this.currentBiome !== 'SKYSCRAPER_RIG' &&
       localMud > 0.36
     ) {
       surface = 'WET_MUD';
@@ -2448,6 +2493,7 @@ export class TrailCorridorWorld {
       this.currentBiome !== 'CARGO_MEGASHIPS' &&
       this.currentBiome !== 'RUNAWAY_TRAINS' &&
       this.currentBiome !== 'STRIP_MINE' &&
+      this.currentBiome !== 'SKYSCRAPER_RIG' &&
       distFromBranch > branchHalfWidth * 0.78
     ) {
       surface = 'LOOSE_VERGE';
@@ -2575,7 +2621,8 @@ export class TrailCorridorWorld {
       this.currentBiome !== 'CLOCKWORK_FOUNDRY' &&
       this.currentBiome !== 'CARGO_MEGASHIPS' &&
       this.currentBiome !== 'RUNAWAY_TRAINS' &&
-      this.currentBiome !== 'STRIP_MINE'
+      this.currentBiome !== 'STRIP_MINE' &&
+      this.currentBiome !== 'SKYSCRAPER_RIG'
     ) {
       return false;
     }
@@ -2625,6 +2672,18 @@ export class TrailCorridorWorld {
           return true;
         }
       }
+      if (rec?.skyscraperRigData) {
+        if (
+          this.skyscraperRigBuilder.sampleSurfaceVelocityInChunk(
+            rec.skyscraperRigData,
+            x,
+            z,
+            outVel
+          )
+        ) {
+          return true;
+        }
+      }
     }
     return false;
   }
@@ -2646,7 +2705,8 @@ export class TrailCorridorWorld {
       (this.currentBiome !== 'CLOCKWORK_FOUNDRY' &&
         this.currentBiome !== 'CARGO_MEGASHIPS' &&
         this.currentBiome !== 'RUNAWAY_TRAINS' &&
-        this.currentBiome !== 'STRIP_MINE') ||
+        this.currentBiome !== 'STRIP_MINE' &&
+        this.currentBiome !== 'SKYSCRAPER_RIG') ||
       passiveObserver
     ) {
       return;
@@ -2694,6 +2754,18 @@ export class TrailCorridorWorld {
       if (rec?.stripMineData) {
         this.stripMineBuilder.resolveStripMineCollisionsInChunk(
           rec.stripMineData,
+          carPos,
+          forwardWorld,
+          rightWorld,
+          linearVel,
+          angularVel,
+          passiveObserver,
+          onImpact
+        );
+      }
+      if (rec?.skyscraperRigData) {
+        this.skyscraperRigBuilder.resolveSkyscraperCollisionsInChunk(
+          rec.skyscraperRigData,
           carPos,
           forwardWorld,
           rightWorld,
@@ -3096,6 +3168,16 @@ export class TrailCorridorWorld {
           (z) => this.getTrailSpec(z).centerX
         );
       }
+      // 17. SKYSCRAPER STEEL-FRAME RIG: Slewing 60m Cranes, Swinging I-Beam Bundles, Hoists & Breakaway Scaffolds!
+      if (rec.skyscraperRigData) {
+        this.skyscraperRigBuilder.stepChunkHazards(
+          rec.skyscraperRigData,
+          dt,
+          elapsedTime,
+          vehiclePos,
+          passiveObserver
+        );
+      }
     }
 
     this.singularityBuilder.stepGlobalStormFx(
@@ -3158,6 +3240,12 @@ export class TrailCorridorWorld {
     );
     this.stripMineBuilder.stepGlobalStripMineAtmosphere(
       this.currentBiome === 'STRIP_MINE',
+      playerPos,
+      elapsedTime,
+      dt
+    );
+    this.skyscraperRigBuilder.stepGlobalSkyscraperAtmosphere(
+      this.currentBiome === 'SKYSCRAPER_RIG',
       playerPos,
       elapsedTime,
       dt
@@ -3338,6 +3426,8 @@ export class TrailCorridorWorld {
         ? 73189
         : biome === 'STRIP_MINE'
         ? 84623
+        : biome === 'SKYSCRAPER_RIG'
+        ? 96217
         : 0;
     const rng = mulberry32(((chunkIndex + 4096 + biomeSalt) * 2654435761) >>> 0);
     const isSafeZone = (z: number) => Math.abs(z) < 28;
@@ -3369,7 +3459,8 @@ export class TrailCorridorWorld {
       biome !== 'CLOCKWORK_FOUNDRY' &&
       biome !== 'CARGO_MEGASHIPS' &&
       biome !== 'RUNAWAY_TRAINS' &&
-      biome !== 'STRIP_MINE'
+      biome !== 'STRIP_MINE' &&
+      biome !== 'SKYSCRAPER_RIG'
     ) {
       if (biome === 'SINGULARITY') {
         // Glowing turquoise mineral salt-brine pools in wide plateau hollows & deep canyon floor!
@@ -3575,7 +3666,9 @@ export class TrailCorridorWorld {
         const outerMask = smoothstep(hw + 8.0, hw + 55.0, absD);
         const patchVar = fbm2D(x * 0.08, z * 0.08, 2) * 0.1;
 
-        if (biome === 'STRIP_MINE') {
+        if (biome === 'SKYSCRAPER_RIG') {
+          tmpColor.setHex(0x181e2c);
+        } else if (biome === 'STRIP_MINE') {
           // Mineral turquoise pit-sump floor rising through terraced sun-bleached limestone & ochre bench cuts!
           const benchMask = smoothstep(-34.0, 2.0, s.height);
           const strataStep = Math.sin(s.height * 0.53) * 0.5 + 0.5;
@@ -4033,6 +4126,15 @@ export class TrailCorridorWorld {
         (z) => this.getTrailSpec(z).centerX,
         obstacles
       );
+    } else if (biome === 'SKYSCRAPER_RIG') {
+      chunkRecord.skyscraperRigData = this.skyscraperRigBuilder.populateSkyscraperChunk(
+        chunkGroup,
+        chunkIndex,
+        zStart,
+        CHUNK_LENGTH,
+        (z) => this.getTrailSpec(z).centerX,
+        obstacles
+      );
     }
 
     // F. GIANT DRIVE-THROUGH HOLLOW FALLEN LOG TUNNEL (Forest!)
@@ -4151,7 +4253,8 @@ export class TrailCorridorWorld {
       biome === 'CANYON_BRIDGES' ||
       biome === 'CLOCKWORK_FOUNDRY' ||
       biome === 'CARGO_MEGASHIPS' ||
-      biome === 'STRIP_MINE'
+      biome === 'STRIP_MINE' ||
+      biome === 'SKYSCRAPER_RIG'
         ? 0
         : biome === 'RUNAWAY_TRAINS'
         ? 16
@@ -4249,7 +4352,8 @@ export class TrailCorridorWorld {
       biome === 'CLOCKWORK_FOUNDRY' ||
       biome === 'CARGO_MEGASHIPS' ||
       biome === 'RUNAWAY_TRAINS' ||
-      biome === 'STRIP_MINE'
+      biome === 'STRIP_MINE' ||
+      biome === 'SKYSCRAPER_RIG'
         ? 0
         : biome === 'SINGULARITY'
         ? 2
@@ -4408,7 +4512,8 @@ export class TrailCorridorWorld {
           biome === 'CLOCKWORK_FOUNDRY' ||
           biome === 'CARGO_MEGASHIPS' ||
           biome === 'RUNAWAY_TRAINS' ||
-          biome === 'STRIP_MINE'
+          biome === 'STRIP_MINE' ||
+          biome === 'SKYSCRAPER_RIG'
         ? 0
         : biome === 'CARNIVOROUS_BOG'
         ? 45

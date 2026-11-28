@@ -130,6 +130,14 @@ export class UnrealObserverCamera {
       );
       spawnX = q.x;
       groundY = Math.max(q.y, 2.8) + 6.5;
+    } else if (world.currentBiome === 'SKYSCRAPER_RIG') {
+      const sk = world.skyscraperRigBuilder.findNearestSkyscraperSpawn(
+        spawnX,
+        z,
+        (sz) => world.getTrailSpec(sz).centerX
+      );
+      spawnX = sk.x;
+      groundY = Math.max(sk.y, 2.8) + 7.2;
     }
     this.position.set(spawnX, groundY + heightAboveGround, z);
     this.velocity.set(0, 0, 0);

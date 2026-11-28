@@ -210,6 +210,7 @@ export class TeamEliminationRaceDirector {
     if (this.regionIndex === 11) return 'CARGO_MEGASHIPS';
     if (this.regionIndex === 12) return 'RUNAWAY_TRAINS';
     if (this.regionIndex === 13) return 'STRIP_MINE';
+    if (this.regionIndex === 14) return 'SKYSCRAPER_RIG';
     const all: BiomeId[] = [
       'FOREST',
       'SWAMP',
@@ -225,6 +226,7 @@ export class TeamEliminationRaceDirector {
       'CARGO_MEGASHIPS',
       'RUNAWAY_TRAINS',
       'STRIP_MINE',
+      'SKYSCRAPER_RIG',
     ];
     const candidates = all.filter((b) => b !== this.world.currentBiome);
     return candidates[Math.floor(this.rng() * candidates.length)];
@@ -386,11 +388,18 @@ export class TeamEliminationRaceDirector {
           this.world.currentBiome === 'CLOCKWORK_FOUNDRY' ||
           this.world.currentBiome === 'CARGO_MEGASHIPS' ||
           this.world.currentBiome === 'RUNAWAY_TRAINS' ||
-          this.world.currentBiome === 'STRIP_MINE'
+          this.world.currentBiome === 'STRIP_MINE' ||
+          this.world.currentBiome === 'SKYSCRAPER_RIG'
         ) {
           const lookZ = r.position.z - 28.0;
           const isl =
-            this.world.currentBiome === 'STRIP_MINE'
+            this.world.currentBiome === 'SKYSCRAPER_RIG'
+              ? this.world.skyscraperRigBuilder.findNearestSkyscraperSpawn(
+                  r.position.x,
+                  lookZ,
+                  (sz) => this.world.getTrailSpec(sz).centerX
+                )
+              : this.world.currentBiome === 'STRIP_MINE'
               ? this.world.stripMineBuilder.findNearestQuarrySpawn(
                   r.position.x,
                   lookZ,

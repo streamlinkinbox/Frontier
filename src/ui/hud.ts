@@ -138,6 +138,12 @@ export class ExpeditionHud {
         name: 'STRIP MINE',
         sub: '90m Bagger-288 Slewing Booms · ±14 m/s Conveyors · 400t Haul Trucks',
       },
+      {
+        id: 'SKYSCRAPER_RIG',
+        key: '`',
+        name: 'SKYSCRAPER RIG',
+        sub: '70-Floor Red-Iron · 60m Cranes · Swinging Girders · Hoists',
+      },
     ];
 
     const levelChipsHtml = levels
@@ -437,7 +443,9 @@ export class ExpeditionHud {
     const spec = world.getTrailSpec(focusPos.z);
     const sample = world.sampleHeightRaw(focusPos.x, focusPos.z, focusPos.y);
     let zoneName =
-      world.currentBiome === 'STRIP_MINE'
+      world.currentBiome === 'SKYSCRAPER_RIG'
+        ? '70-STORY RED-IRON SKYSCRAPER RIG'
+        : world.currentBiome === 'STRIP_MINE'
         ? 'OPEN-PIT LIMESTONE STRIP MINE'
         : world.currentBiome === 'RUNAWAY_TRAINS'
         ? 'RUNAWAY ARMORED FREIGHT TRAIN'
@@ -465,7 +473,27 @@ export class ExpeditionHud {
         ? 'ASHEN DEADWOOD ROAD'
         : 'GIANT FOREST';
 
-    if (world.currentBiome === 'STRIP_MINE') {
+    if (world.currentBiome === 'SKYSCRAPER_RIG') {
+      const rigVel = new THREE.Vector3();
+      const onMoving = world.sampleMovingDeckVelocity(focusPos.x, focusPos.z, rigVel);
+      if (sample.height < -10.0 && focusPos.y > -2.0) {
+        zoneName = '350M STREET-CHASM LEAP OVER CITY CLOUD DECK!';
+      } else if (sample.height < -10.0) {
+        zoneName = '350M METROPOLIS CLOUD-FOG ABYSS';
+      } else if (onMoving && Math.abs(rigVel.y) > 0.25) {
+        zoneName = `TWIN-MAST CONSTRUCTION HOIST (${rigVel.y > 0 ? 'ASCENDING ↑' : 'DESCENDING ↓'} · +${sample.height.toFixed(1)}m)`;
+      } else if (onMoving && sample.height > 4.6) {
+        zoneName = `60M SLEWING HAMMERHEAD CRANE JIB (+${sample.height.toFixed(1)}m · 69TH TIER)`;
+      } else if (onMoving) {
+        zoneName = `SWINGING CABLE-SLUNG I-BEAM BUNDLE (+${sample.height.toFixed(1)}m MID-AIR)`;
+      } else if (sample.height > 8.4) {
+        zoneName = `70TH FLOOR PENTHOUSE GIRDER DECK & CHASM RAMP (+${sample.height.toFixed(1)}m)`;
+      } else if (sample.height > 4.8) {
+        zoneName = `69TH FLOOR FORMWORK & CRANE COLLAR DECK (+${sample.height.toFixed(1)}m)`;
+      } else {
+        zoneName = `68TH FLOOR RED-IRON H-COLUMN DECK (+${sample.height.toFixed(1)}m · 350M UP)`;
+      }
+    } else if (world.currentBiome === 'STRIP_MINE') {
       const beltVel = new THREE.Vector3();
       const onMoving = world.sampleMovingDeckVelocity(focusPos.x, focusPos.z, beltVel);
       const moveSpeed = beltVel.length();
