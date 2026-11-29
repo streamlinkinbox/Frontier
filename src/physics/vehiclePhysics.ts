@@ -270,7 +270,8 @@ export class VehicleRigidBody {
       world.currentBiome === 'STRIP_MINE' ||
       world.currentBiome === 'SKYSCRAPER_RIG' ||
       world.currentBiome === 'AVALANCHE_GALLERY' ||
-      world.currentBiome === 'SUBWAY_TBM_BORE'
+      world.currentBiome === 'SUBWAY_TBM_BORE' ||
+      world.currentBiome === 'DYNAMITE_CLIFFSIDE'
     ) {
       const checkX =
         Math.abs(this.position.z - z) < 25 &&
@@ -280,7 +281,8 @@ export class VehicleRigidBody {
       const refResetY =
         (world.currentBiome === 'SKYSCRAPER_RIG' ||
           world.currentBiome === 'AVALANCHE_GALLERY' ||
-          world.currentBiome === 'SUBWAY_TBM_BORE') &&
+          world.currentBiome === 'SUBWAY_TBM_BORE' ||
+          world.currentBiome === 'DYNAMITE_CLIFFSIDE') &&
         targetZ <= -38.0
           ? Math.max(0.8, this.position.y)
           : 2.8;
@@ -289,10 +291,17 @@ export class VehicleRigidBody {
         checkGround.height < -8.0 ||
         world.currentBiome === 'RUNAWAY_TRAINS' ||
         world.currentBiome === 'SUBWAY_TBM_BORE' ||
+        world.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
         (world.currentBiome === 'SKYSCRAPER_RIG' && targetZ > -38.0)
       ) {
         const isl =
-          world.currentBiome === 'SUBWAY_TBM_BORE'
+          world.currentBiome === 'DYNAMITE_CLIFFSIDE'
+            ? world.dynamiteCliffsideBuilder.findNearestCliffsideSpawn(
+                checkX,
+                targetZ,
+                (sz) => world.getTrailSpec(sz).centerX
+              )
+            : world.currentBiome === 'SUBWAY_TBM_BORE'
             ? world.subwayTbmBuilder.findNearestSubwaySpawn(
                 checkX,
                 targetZ,

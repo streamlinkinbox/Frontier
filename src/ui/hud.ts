@@ -156,6 +156,12 @@ export class ExpeditionHud {
         name: 'SUBWAY TBM BORE',
         sub: 'Stacked Metro Tubes · 14m TBM Cutterhead · 360° Erectors · Water Bursts',
       },
+      {
+        id: 'DYNAMITE_CLIFFSIDE',
+        key: '.',
+        name: 'DYNAMITE CLIFF',
+        sub: 'Sequential Cliff Blasts & Sirens · 6-Ton Boulders · Bailey Bridges & Dozers',
+      },
     ];
 
     const levelChipsHtml = levels
@@ -455,7 +461,9 @@ export class ExpeditionHud {
     const spec = world.getTrailSpec(focusPos.z);
     const sample = world.sampleHeightRaw(focusPos.x, focusPos.z, focusPos.y);
     let zoneName =
-      world.currentBiome === 'SUBWAY_TBM_BORE'
+      world.currentBiome === 'DYNAMITE_CLIFFSIDE'
+        ? world.getDynamiteCliffsideHudStatus(focusPos.x, focusPos.y, focusPos.z)
+        : world.currentBiome === 'SUBWAY_TBM_BORE'
         ? 'TWIN SUBWAY TUBES & 14M TBM BORE'
         : world.currentBiome === 'AVALANCHE_GALLERY'
         ? 'ALPINE SNOW-SHED GALLERY & GONDOLA GORGE'

@@ -20,6 +20,10 @@ import {
 } from './undergroundMarketSystem';
 import { AvalancheGalleryBuilder, AvalancheGalleryChunkData } from './avalancheGallerySystem';
 import { SubwayTbmBuilder, SubwayTbmChunkData } from './subwayTbmSystem';
+import {
+  DynamiteCliffsideBuilder,
+  DynamiteCliffsideChunkData,
+} from './dynamiteCliffsideSystem';
 
 export type BiomeId =
   | 'FOREST'
@@ -38,7 +42,8 @@ export type BiomeId =
   | 'STRIP_MINE'
   | 'SKYSCRAPER_RIG'
   | 'AVALANCHE_GALLERY'
-  | 'SUBWAY_TBM_BORE';
+  | 'SUBWAY_TBM_BORE'
+  | 'DYNAMITE_CLIFFSIDE';
 
 export type SurfaceType =
   | 'PACKED_DIRT'
@@ -293,6 +298,19 @@ export const BIOME_SPECS: Record<BiomeId, BiomeAtmosphereSpec> = {
     hemiSkyHex: 0x7fd8e8,
     hemiGroundHex: 0x38322c,
   },
+  DYNAMITE_CLIFFSIDE: {
+    id: 'DYNAMITE_CLIFFSIDE',
+    title: 'CLIFFSIDE DETONATION ROAD & BOULDER-SLIDE BENCHES',
+    subtitle: 'TIMED ANFO BLAST CHARGES & SIRENS · BLOWN CLIFF SHELVES · 6-TON BOULDERS · BAILEY BRIDGES & DOZERS',
+    fogColorHex: 0xdca078,
+    fogDensity: 0.0029,
+    skyHorizonRGB: [0.92, 0.64, 0.44],
+    skyZenithRGB: [0.22, 0.48, 0.78],
+    sunColorHex: 0xffe2b0,
+    sunIntensity: 3.35,
+    hemiSkyHex: 0xf4d8bc,
+    hemiGroundHex: 0x6e432e,
+  },
 };
 
 export interface TrailPointSpec {
@@ -486,6 +504,7 @@ interface ChunkRecord {
   skyscraperRigData?: SkyscraperRigChunkData;
   avalancheGalleryData?: AvalancheGalleryChunkData;
   subwayTbmData?: SubwayTbmChunkData;
+  dynamiteCliffsideData?: DynamiteCliffsideChunkData;
 }
 
 // SPACIOUS OPEN-WORLD EXPEDITION DIMENSIONS (320m total width, 72m-108m wide open driving corridor!)
@@ -531,6 +550,7 @@ export class TrailCorridorWorld {
   public readonly skyscraperRigBuilder: SkyscraperRigBuilder;
   public readonly avalancheGalleryBuilder: AvalancheGalleryBuilder;
   public readonly subwayTbmBuilder: SubwayTbmBuilder;
+  public readonly dynamiteCliffsideBuilder: DynamiteCliffsideBuilder;
 
   private terrainMat: THREE.MeshStandardMaterial;
   private rockMat: THREE.MeshStandardMaterial;
@@ -592,6 +612,7 @@ export class TrailCorridorWorld {
     this.skyscraperRigBuilder = new SkyscraperRigBuilder(textures);
     this.avalancheGalleryBuilder = new AvalancheGalleryBuilder(textures);
     this.subwayTbmBuilder = new SubwayTbmBuilder(textures);
+    this.dynamiteCliffsideBuilder = new DynamiteCliffsideBuilder(textures);
 
     this.terrainMat = new THREE.MeshStandardMaterial({
       map: textures.terrainDetail.map,
@@ -895,6 +916,19 @@ export class TrailCorridorWorld {
     this.group.add(this.avalancheGalleryBuilder.atmosphereFxGroup);
     this.subwayTbmBuilder.atmosphereFxGroup.visible = false;
     this.group.add(this.subwayTbmBuilder.atmosphereFxGroup);
+    this.dynamiteCliffsideBuilder.atmosphereFxGroup.visible = false;
+    this.group.add(this.dynamiteCliffsideBuilder.atmosphereFxGroup);
+  }
+
+  public getDynamiteCliffsideHudStatus(x: number, y: number, z: number): string {
+    const cIdx = Math.floor(-z / CHUNK_LENGTH);
+    const rec = this.activeChunks.get(cIdx);
+    return this.dynamiteCliffsideBuilder.sampleHudZoneStatus(
+      rec?.dynamiteCliffsideData,
+      x,
+      y,
+      z
+    );
   }
 
   public getActiveCarnivorousBogChunks(): CarnivorousBogChunkData[] {
@@ -935,6 +969,10 @@ export class TrailCorridorWorld {
     this.skyscraperRigBuilder.atmosphereFxGroup.visible = biome === 'SKYSCRAPER_RIG';
     this.avalancheGalleryBuilder.atmosphereFxGroup.visible = biome === 'AVALANCHE_GALLERY';
     this.subwayTbmBuilder.atmosphereFxGroup.visible = biome === 'SUBWAY_TBM_BORE';
+    this.dynamiteCliffsideBuilder.atmosphereFxGroup.visible = biome === 'DYNAMITE_CLIFFSIDE';
+    if (biome === 'DYNAMITE_CLIFFSIDE') {
+      this.dynamiteCliffsideBuilder.resetState();
+    }
     this.resetAround(startZ);
   }
 
@@ -1960,8 +1998,8 @@ export class TrailCorridorWorld {
     const calcCenter = (zf: number): number => {
       const d = Math.max(0, -zf);
       const fade = smoothstep(8, 55, d);
-      if (this.currentBiome === 'SUBWAY_TBM_BORE') {
-        return 0; // Laser-guided straight TBM metro tunnel alignment across chunks!
+      if (this.currentBiome === 'SUBWAY_TBM_BORE' || this.currentBiome === 'DYNAMITE_CLIFFSIDE') {
+        return 0; // Aligned straight metro bores & stepped cliffside haul benches across chunk boundaries!
       }
       if (this.currentBiome === 'AVALANCHE_GALLERY') {
         // Gentle long-radius alpine cliffside sweep so gondola ferries align cleanly across chasms!
@@ -2002,7 +2040,8 @@ export class TrailCorridorWorld {
       this.currentBiome === 'STRIP_MINE' ||
       this.currentBiome === 'SKYSCRAPER_RIG' ||
       this.currentBiome === 'AVALANCHE_GALLERY' ||
-      this.currentBiome === 'SUBWAY_TBM_BORE'
+      this.currentBiome === 'SUBWAY_TBM_BORE' ||
+      this.currentBiome === 'DYNAMITE_CLIFFSIDE'
         ? 0 // Level datum!
         : this.currentBiome === 'SINGULARITY'
         ? 38.0 +
@@ -2062,6 +2101,8 @@ export class TrailCorridorWorld {
         ? sampleUndergroundMarketHalfWidth(Math.max(0, -z), CHUNK_LENGTH)
         : this.currentBiome === 'AVALANCHE_GALLERY'
         ? 24.0
+        : this.currentBiome === 'DYNAMITE_CLIFFSIDE'
+        ? 28.0
         : this.currentBiome === 'SUBWAY_TBM_BORE'
         ? 36.0
         : this.currentBiome === 'RUNAWAY_TRAINS'
@@ -2108,7 +2149,8 @@ export class TrailCorridorWorld {
           this.currentBiome === 'STRIP_MINE' ||
           this.currentBiome === 'SKYSCRAPER_RIG' ||
           this.currentBiome === 'AVALANCHE_GALLERY' ||
-          this.currentBiome === 'SUBWAY_TBM_BORE'
+          this.currentBiome === 'SUBWAY_TBM_BORE' ||
+          this.currentBiome === 'DYNAMITE_CLIFFSIDE'
         ? 0
         : smoothstep(0.54, 0.82, mudNoise)) * introFade;
 
@@ -2192,7 +2234,8 @@ export class TrailCorridorWorld {
       this.currentBiome === 'STRIP_MINE' ||
       this.currentBiome === 'SKYSCRAPER_RIG' ||
       this.currentBiome === 'AVALANCHE_GALLERY' ||
-      this.currentBiome === 'SUBWAY_TBM_BORE'
+      this.currentBiome === 'SUBWAY_TBM_BORE' ||
+      this.currentBiome === 'DYNAMITE_CLIFFSIDE'
         ? 0
         : d * bankSlope * smoothstep(hw * 1.35, hw * 0.25, absD);
 
@@ -2220,7 +2263,8 @@ export class TrailCorridorWorld {
       this.currentBiome === 'STRIP_MINE' ||
       this.currentBiome === 'SKYSCRAPER_RIG' ||
       this.currentBiome === 'AVALANCHE_GALLERY' ||
-      this.currentBiome === 'SUBWAY_TBM_BORE'
+      this.currentBiome === 'SUBWAY_TBM_BORE' ||
+      this.currentBiome === 'DYNAMITE_CLIFFSIDE'
         ? 0.0 // Precision-machined brass cogwheels, welded steel ship decks, railcar roofs, Bagger-288 & Q-decks!
         : this.currentBiome === 'UNDERGROUND_MARKET'
         ? 0.004 // Smooth tiled subterranean concourse floor!
@@ -2238,7 +2282,17 @@ export class TrailCorridorWorld {
       fbm2D(x * 0.045, z * 0.045, 3) * (2.4 * forestFlankBlend) +
       ridge2D(x * 0.075, z * 0.075, 2) * (1.4 * forestFlankBlend);
 
-    if (this.currentBiome === 'SUBWAY_TBM_BORE') {
+    if (this.currentBiome === 'DYNAMITE_CLIFFSIDE') {
+      forestFlankBlend = 0;
+      outerHill = 0;
+      rootMounds = 0;
+      // Sheer `-46.0m` Canyon River Gorge on `-X` (`d < +11.6m`), rising steeply into `+74m` red-basalt cliff wall on `+X`!
+      const cliffWallRise =
+        smoothstep(11.6, 42.0, d) * (112.0 + ridge2D(x * 0.05, z * 0.05, 3) * 16.0);
+      const farMesaWall =
+        smoothstep(-62.0, -124.0, d) * (90.0 + ridge2D(x * 0.045, z * 0.045, 2) * 14.0);
+      cliffRelief = -46.0 + cliffWallRise + farMesaWall;
+    } else if (this.currentBiome === 'SUBWAY_TBM_BORE') {
       forestFlankBlend = 0;
       outerHill = 0;
       rootMounds = 0;
@@ -2511,6 +2565,18 @@ export class TrailCorridorWorld {
           if (subSample.waterDepth > waterDepth) waterDepth = subSample.waterDepth;
         }
       }
+      if (rec.dynamiteCliffsideData && absD < 26.0) {
+        const dynSample = this.dynamiteCliffsideBuilder.sampleLiveCliffsideSurface(
+          rec.dynamiteCliffsideData,
+          x,
+          z,
+          referenceY
+        );
+        if (dynSample.active && dynSample.height > height) {
+          height = dynSample.height;
+          if (dynSample.mudiness > localMud) localMud = dynSample.mudiness;
+        }
+      }
       for (const p of rec.puddles) {
         const nx = (x - p.x) / p.radiusX;
         const nz = (z - p.z) / p.radiusZ;
@@ -2532,6 +2598,8 @@ export class TrailCorridorWorld {
       this.currentBiome === 'AVALANCHE_GALLERY' ||
       this.currentBiome === 'SUBWAY_TBM_BORE'
         ? 'STEEL_DECK'
+        : this.currentBiome === 'DYNAMITE_CLIFFSIDE'
+        ? 'PACKED_DIRT'
         : this.currentBiome === 'CLOCKWORK_FOUNDRY'
         ? 'BRASS_GEAR'
         : this.currentBiome === 'CANYON_BRIDGES'
@@ -2734,7 +2802,8 @@ export class TrailCorridorWorld {
       this.currentBiome !== 'STRIP_MINE' &&
       this.currentBiome !== 'SKYSCRAPER_RIG' &&
       this.currentBiome !== 'AVALANCHE_GALLERY' &&
-      this.currentBiome !== 'SUBWAY_TBM_BORE'
+      this.currentBiome !== 'SUBWAY_TBM_BORE' &&
+      this.currentBiome !== 'DYNAMITE_CLIFFSIDE'
     ) {
       return false;
     }
@@ -2820,6 +2889,18 @@ export class TrailCorridorWorld {
           return true;
         }
       }
+      if (rec?.dynamiteCliffsideData) {
+        if (
+          this.dynamiteCliffsideBuilder.sampleSurfaceVelocityInChunk(
+            rec.dynamiteCliffsideData,
+            x,
+            z,
+            outVel
+          )
+        ) {
+          return true;
+        }
+      }
     }
     return false;
   }
@@ -2844,7 +2925,8 @@ export class TrailCorridorWorld {
         this.currentBiome !== 'STRIP_MINE' &&
         this.currentBiome !== 'SKYSCRAPER_RIG' &&
         this.currentBiome !== 'AVALANCHE_GALLERY' &&
-        this.currentBiome !== 'SUBWAY_TBM_BORE') ||
+        this.currentBiome !== 'SUBWAY_TBM_BORE' &&
+        this.currentBiome !== 'DYNAMITE_CLIFFSIDE') ||
       passiveObserver
     ) {
       return;
@@ -2928,6 +3010,15 @@ export class TrailCorridorWorld {
           carPos,
           linearVel,
           angularVel,
+          passiveObserver,
+          onImpact ? (spd) => onImpact(spd * 0.12, carPos) : null
+        );
+      }
+      if (rec?.dynamiteCliffsideData) {
+        this.dynamiteCliffsideBuilder.resolveCollisionsInChunk(
+          rec.dynamiteCliffsideData,
+          carPos,
+          linearVel,
           passiveObserver,
           onImpact ? (spd) => onImpact(spd * 0.12, carPos) : null
         );
@@ -3347,6 +3438,14 @@ export class TrailCorridorWorld {
       if (rec.subwayTbmData) {
         this.subwayTbmBuilder.updateSubwayChunk(rec.subwayTbmData, elapsedTime, dt);
       }
+      // 20. CLIFFSIDE DETONATION ROAD & BOULDER-SLIDE BENCHES: Sirens, ANFO Blasts, Bailey Bridges & 6-Ton Boulders!
+      if (rec.dynamiteCliffsideData) {
+        this.dynamiteCliffsideBuilder.updateCliffsideChunk(
+          rec.dynamiteCliffsideData,
+          elapsedTime,
+          dt
+        );
+      }
     }
 
     this.singularityBuilder.stepGlobalStormFx(
@@ -3425,6 +3524,9 @@ export class TrailCorridorWorld {
     if (this.currentBiome === 'SUBWAY_TBM_BORE') {
       this.subwayTbmBuilder.updateAtmosphereFx(playerPos, elapsedTime, dt);
     }
+    if (this.currentBiome === 'DYNAMITE_CLIFFSIDE') {
+      this.dynamiteCliffsideBuilder.updateAtmosphereFx(playerPos, elapsedTime, dt);
+    }
   }
 
   /**
@@ -3446,10 +3548,27 @@ export class TrailCorridorWorld {
 
   /**
    * Returns 240Hz environmental force: Desert Dust Devils, Exposed Powder-Slab Avalanche Blasts,
-   * OR High-Pressure Subway Water-Main Geyser Launches!
+   * High-Pressure Subway Water-Main Geyser Launches, OR Sequential Dynamite Cliff Blast Shockwaves!
    */
   public sampleDustDevilForce(pos: THREE.Vector3, outForce: THREE.Vector3): boolean {
     outForce.set(0, 0, 0);
+    if (this.currentBiome === 'DYNAMITE_CLIFFSIDE') {
+      const cIdx = Math.floor(-pos.z / CHUNK_LENGTH);
+      for (let ci = cIdx - 1; ci <= cIdx + 1; ci++) {
+        const rec = this.activeChunks.get(ci);
+        if (
+          rec?.dynamiteCliffsideData &&
+          this.dynamiteCliffsideBuilder.sampleBlastShockwaveForceInChunk(
+            rec.dynamiteCliffsideData,
+            pos,
+            outForce
+          )
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
     if (this.currentBiome === 'AVALANCHE_GALLERY') {
       const cIdx = Math.floor(-pos.z / CHUNK_LENGTH);
       for (let ci = cIdx - 1; ci <= cIdx + 1; ci++) {
@@ -3638,6 +3757,8 @@ export class TrailCorridorWorld {
         ? 51487
         : biome === 'SUBWAY_TBM_BORE'
         ? 67349
+        : biome === 'DYNAMITE_CLIFFSIDE'
+        ? 79411
         : 0;
     const rng = mulberry32(((chunkIndex + 4096 + biomeSalt) * 2654435761) >>> 0);
     const isSafeZone = (z: number) => Math.abs(z) < 28;
@@ -3672,7 +3793,8 @@ export class TrailCorridorWorld {
       biome !== 'STRIP_MINE' &&
       biome !== 'SKYSCRAPER_RIG' &&
       biome !== 'AVALANCHE_GALLERY' &&
-      biome !== 'SUBWAY_TBM_BORE'
+      biome !== 'SUBWAY_TBM_BORE' &&
+      biome !== 'DYNAMITE_CLIFFSIDE'
     ) {
       if (biome === 'SINGULARITY') {
         // Glowing turquoise mineral salt-brine pools in wide plateau hollows & deep canyon floor!
@@ -3878,7 +4000,14 @@ export class TrailCorridorWorld {
         const outerMask = smoothstep(hw + 8.0, hw + 55.0, absD);
         const patchVar = fbm2D(x * 0.08, z * 0.08, 2) * 0.1;
 
-        if (biome === 'SUBWAY_TBM_BORE') {
+        if (biome === 'DYNAMITE_CLIFFSIDE') {
+          // Sun-baked red-ochre canyon cliff strata (`+74m`) plunging into mineral canyon gorge (`-46m`)!
+          const cliffMask = smoothstep(-28.0, 12.0, s.height);
+          const strataBand = Math.sin(s.height * 0.42) * 0.5 + 0.5;
+          tmpColor.setHex(0x284d52).lerp(new THREE.Color(0xa65838), cliffMask);
+          tmpColor.lerp(new THREE.Color(0xd28b58), cliffMask * strataBand * 0.45);
+          tmpColor.offsetHSL(0, 0, patchVar * 0.35);
+        } else if (biome === 'SUBWAY_TBM_BORE') {
           tmpColor.setHex(0x141920);
         } else if (biome === 'AVALANCHE_GALLERY') {
           // Deep snow-blanketed alpine gorge floor (`-44m`) rising into snow-streaked granite cliffs (`+62m`)!
@@ -4373,6 +4502,13 @@ export class TrailCorridorWorld {
         CHUNK_LENGTH,
         (z) => this.getTrailSpec(z).centerX
       );
+    } else if (biome === 'DYNAMITE_CLIFFSIDE') {
+      chunkRecord.dynamiteCliffsideData = this.dynamiteCliffsideBuilder.populateCliffsideChunk(
+        chunkGroup,
+        chunkIndex,
+        CHUNK_LENGTH,
+        (z) => this.getTrailSpec(z).centerX
+      );
     }
 
     // F. GIANT DRIVE-THROUGH HOLLOW FALLEN LOG TUNNEL (Forest!)
@@ -4494,7 +4630,8 @@ export class TrailCorridorWorld {
       biome === 'STRIP_MINE' ||
       biome === 'SKYSCRAPER_RIG' ||
       biome === 'AVALANCHE_GALLERY' ||
-      biome === 'SUBWAY_TBM_BORE'
+      biome === 'SUBWAY_TBM_BORE' ||
+      biome === 'DYNAMITE_CLIFFSIDE'
         ? 0
         : biome === 'RUNAWAY_TRAINS'
         ? 16
@@ -4595,7 +4732,8 @@ export class TrailCorridorWorld {
       biome === 'STRIP_MINE' ||
       biome === 'SKYSCRAPER_RIG' ||
       biome === 'AVALANCHE_GALLERY' ||
-      biome === 'SUBWAY_TBM_BORE'
+      biome === 'SUBWAY_TBM_BORE' ||
+      biome === 'DYNAMITE_CLIFFSIDE'
         ? 0
         : biome === 'SINGULARITY'
         ? 2
@@ -4757,7 +4895,8 @@ export class TrailCorridorWorld {
           biome === 'STRIP_MINE' ||
           biome === 'SKYSCRAPER_RIG' ||
           biome === 'AVALANCHE_GALLERY' ||
-          biome === 'SUBWAY_TBM_BORE'
+          biome === 'SUBWAY_TBM_BORE' ||
+          biome === 'DYNAMITE_CLIFFSIDE'
         ? 0
         : biome === 'CARNIVOROUS_BOG'
         ? 45

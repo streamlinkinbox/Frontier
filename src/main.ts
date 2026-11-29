@@ -36,6 +36,7 @@ const BIOME_ORDER: BiomeId[] = [
   'SKYSCRAPER_RIG',
   'AVALANCHE_GALLERY',
   'SUBWAY_TBM_BORE',
+  'DYNAMITE_CLIFFSIDE',
 ];
 const LEVEL_PORTAL_Z = -860;
 
@@ -551,8 +552,51 @@ class FrontierSimulationApp {
       this.hud.showCallout('HIGH-PRESSURE WATER-MAIN BURST · HYDRO-LAUNCHING UPWARD!');
     };
 
-    // Boot into Level [16] Alpine Avalanche Gallery & Gondola Gorge!
-    this.loadBiomeLevel('AVALANCHE_GALLERY', true);
+    // Level [18] Cliffside Detonation Road & Boulder-Slide Benches Callouts & FX
+    this.world.dynamiteCliffsideBuilder.onWarningSirenStart = (sirenPos: THREE.Vector3) => {
+      if (sirenPos.distanceTo(this.camera.position) < 95) {
+        this.audio.playTimberCrackSound();
+        this.hud.showCallout(
+          'BLASTING SIRENS SOUNDING · CLEAR OUTER SHELF FOR DOZER LANE OR SWITCHBACK!'
+        );
+      }
+    };
+    this.world.dynamiteCliffsideBuilder.onCliffChargeDetonate = (
+      blastPos: THREE.Vector3,
+      chargeIndex: number
+    ) => {
+      if (blastPos.distanceTo(this.camera.position) < 105) {
+        this.particles.emitTimberSlamShockwave(blastPos);
+        this.particles.emitVineSnapBurst(blastPos, true);
+        this.particles.emitImpactDust(blastPos, 1.65);
+        this.audio.playThunderStrikeSound(0.82 + chargeIndex * 0.06);
+        this.audio.playTimberSlamSound();
+      }
+      if (chargeIndex === 2 && blastPos.distanceTo(this.camera.position) < 75) {
+        this.hud.showCallout(
+          'OUTER CLIFF SHELF BLOWN AWAY · STEEL BAILEY BRIDGE LAUNCHING ACROSS CHASM!'
+        );
+      }
+    };
+    this.world.dynamiteCliffsideBuilder.onBlastShockwaveHit = (carPos: THREE.Vector3) => {
+      this.particles.emitImpactDust(carPos, 1.5);
+      this.hud.showCallout('CAUGHT IN ANFO CLIFF-BLAST SHOCKWAVE!');
+    };
+    this.world.dynamiteCliffsideBuilder.onBoulderAvalancheImpact = (hitPos: THREE.Vector3) => {
+      this.particles.emitVineSnapBurst(hitPos, true);
+      this.particles.emitImpactDust(hitPos, 1.55);
+      this.audio.playTimberSlamSound();
+      this.hud.showCallout('SLAMMED BY 6-TON TUMBLING CLIFF BOULDER!');
+    };
+    this.world.dynamiteCliffsideBuilder.onDozerBladeImpact = (hitPos: THREE.Vector3) => {
+      this.particles.emitVineSnapBurst(hitPos, true);
+      this.particles.emitImpactDust(hitPos, 1.25);
+      this.audio.playTimberSlamSound();
+      this.hud.showCallout('HIT ARMORED D9 BULLDOZER BLADE · USE REAR RAMP OR BAILEY BRIDGE!');
+    };
+
+    // Boot into Level [18] Cliffside Detonation Road & Boulder-Slide Benches!
+    this.loadBiomeLevel('DYNAMITE_CLIFFSIDE', true);
 
     this.bindInputEvents();
     window.addEventListener('resize', () => this.onResize());
@@ -594,16 +638,9 @@ class FrontierSimulationApp {
     this.vehicle.linearVelocity.set(0, 0, 0);
     this.vehicle.angularVelocity.set(0, 0, 0);
 
-    // Position Unreal Camera slightly behind & above the showcase car looking down the new level!
-    this.unrealCam.placeAtCourseZ(
-      this.world,
-      -3,
-      biome === 'UNDERGROUND_MARKET'
-        ? 3.8
-        : biome === 'AVALANCHE_GALLERY' || biome === 'SUBWAY_TBM_BORE'
-        ? 4.2
-        : 6.2
-    );
+    // Position Unreal Camera directly behind the showcase car on the EXACT SAME FLOOR & LANE
+    // (clamped below any overhead ceiling/2nd-floor slab so a floor never blocks the view)!
+    this.unrealCam.placeBehindVehicle(this.world, this.vehicle.position, 9.2);
     this.snapDriveCameraImmediate();
     this.portalWarpCooldown = 1.5;
 
@@ -762,12 +799,15 @@ class FrontierSimulationApp {
         this.loadBiomeLevel('AVALANCHE_GALLERY');
       } else if (code === 'Quote' || code === 'Slash') {
         this.loadBiomeLevel('SUBWAY_TBM_BORE');
+      } else if (code === 'Period' || code === 'Comma') {
+        this.loadBiomeLevel('DYNAMITE_CLIFFSIDE');
       } else if (code === 'KeyP') {
         this.cycleNextBiomeLevel();
       } else if (code === 'KeyR' && this.exploreMode === 'PEACEFUL_DRIVE') {
         this.world.giantLogBuilder.clearActiveWebSnare();
         this.world.carnivorousBogBuilder.releasePitcherGrapple();
         this.vehicle.resetAt(this.world, this.vehicle.position.z);
+        this.snapDriveCameraImmediate();
         this.hud.showCallout('VEHICLE RECOVERED ON ROAD');
       } else if (code === 'KeyJ') {
         const curZ =
@@ -839,77 +879,148 @@ class FrontierSimulationApp {
     this.controls.boost = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
   }
 
-  private snapDriveCameraImmediate(): void {
-    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.vehicle.quaternion);
-    this.camCurrentPos
-      .copy(this.vehicle.position)
-      .addScaledVector(fwd, -7.8)
-      .add(new THREE.Vector3(0, 2.9, 0));
-    this.camCurrentLook
-      .copy(this.vehicle.position)
-      .addScaledVector(fwd, 11.0)
-      .add(new THREE.Vector3(0, 1.9, 0));
-  }
-
   private _camFwd = new THREE.Vector3();
   private _camVelDir = new THREE.Vector3();
   private _desiredCamPos = new THREE.Vector3();
   private _desiredLookAt = new THREE.Vector3();
 
+  /**
+   * Multi-Floor / Stacked-Deck Unobstructed Chase-Camera Solver:
+   * Guarantees the camera ALWAYS stays on the SAME floor as the vehicle:
+   * - Never snaps onto Floor 2 / Roof / Mezzanine while the vehicle is on Floor 1 (and stays `1.42m` clear below overhead slabs & I-beams).
+   * - Never lingers on Floor 1 staring into the underside of Floor 2 when the vehicle climbs/launches onto Floor 2+.
+   */
+  private computeSameFloorChaseTargets(): {
+    lowestCeilingY: number;
+    minUpperSightlineY: number;
+  } {
+    const carPos = this.vehicle.position;
+    this._camFwd.set(0, 0, -1).applyQuaternion(this.vehicle.quaternion);
+    this._camFwd.y = clamp(this._camFwd.y, -0.35, 0.35);
+    this._camFwd.normalize();
+
+    if (this.vehicle.linearVelocity.lengthSq() > 9.0 && this.vehicle.forwardSpeedMps > 1.5) {
+      this._camVelDir.copy(this.vehicle.linearVelocity).normalize();
+      this._camFwd.lerp(this._camVelDir, 0.38).normalize();
+    }
+
+    const inLog = this.vehicle.isInsideHollowLog;
+    const inSubway = this.world.currentBiome === 'SUBWAY_TBM_BORE';
+    let distBack = inLog ? 5.6 : inSubway ? 6.6 : 7.8;
+    let heightUp = inLog ? 1.8 : inSubway ? 2.35 : 2.8;
+
+    const prelimX = carPos.x - this._camFwd.x * distBack;
+    const prelimZ = carPos.z - this._camFwd.z * distBack;
+    const midX = (carPos.x + prelimX) * 0.5;
+    const midZ = (carPos.z + prelimZ) * 0.5;
+
+    // 1. Determine the vehicle's own supporting floor (`carFloorY`) and lowest ground beneath it!
+    const carFloorY = this.world.sampleHeightRaw(carPos.x, carPos.z, carPos.y - 0.15).height;
+    const lowestGroundAtCar = this.world.sampleHeightRaw(carPos.x, carPos.z, -48.0).height;
+
+    // 2. Probe for any overhead stacked floor / roof / mezzanine slab STRICTLY ABOVE `carFloorY + 2.6m`!
+    let lowestCeilingY = Infinity;
+    const probePts: [number, number][] = [
+      [carPos.x, carPos.z],
+      [midX, midZ],
+      [prelimX, prelimZ],
+    ];
+    for (const [px, pz] of probePts) {
+      for (const probeOffset of [5.5, 8.3]) {
+        const h = this.world.sampleHeightRaw(px, pz, carPos.y + probeOffset).height;
+        if (h > Math.max(carPos.y + 1.75, carFloorY + 2.6) && h < carPos.y + 9.4) {
+          lowestCeilingY = Math.min(lowestCeilingY, h);
+        }
+      }
+    }
+    if (this.world.currentBiome === 'UNDERGROUND_MARKET') {
+      lowestCeilingY = Math.min(lowestCeilingY, 8.2);
+    } else if (this.world.currentBiome === 'SUBWAY_TBM_BORE') {
+      lowestCeilingY = Math.min(lowestCeilingY, carPos.y > 5.0 ? 17.0 : 13.1);
+    }
+
+    // Tuck closer & lower when driving beneath a low 2nd-floor / snow-shed / mezzanine ceiling!
+    if (lowestCeilingY < Infinity && lowestCeilingY - carPos.y < 6.8) {
+      distBack = Math.min(distBack, 6.1);
+      heightUp = clamp(lowestCeilingY - 1.45 - carPos.y, 1.32, heightUp);
+    }
+
+    this._desiredCamPos.copy(carPos).addScaledVector(this._camFwd, -distBack);
+    this._desiredCamPos.y = carPos.y + heightUp;
+
+    // 3. Sample ground at camera XZ STRICTLY using the VEHICLE'S floor reference (`carPos.y + 0.30`),
+    //    so `camGround` NEVER promotes the camera up onto the floor above the vehicle!
+    const camGroundSameTier = this.world.sampleHeightRaw(
+      this._desiredCamPos.x,
+      this._desiredCamPos.z,
+      carPos.y + 0.3
+    ).height;
+
+    if (
+      camGroundSameTier < lowestCeilingY - 1.55 &&
+      Math.abs(camGroundSameTier - carFloorY) < 3.4
+    ) {
+      this._desiredCamPos.y = Math.max(this._desiredCamPos.y, camGroundSameTier + 1.38);
+    }
+
+    // 4. UNCONDITIONAL UPPER-FLOOR SIGHTLINE RULE:
+    //    Whenever the vehicle is on an elevated 2nd+ floor (`carFloorY` above a hollow lower floor),
+    //    NEVER allow the camera to sit on Floor 1 below `carFloorY + 1.35` (even if `camZ` is just behind the floor's aft edge)!
+    let minUpperSightlineY = -Infinity;
+    const carOnElevatedFloor =
+      carFloorY > lowestGroundAtCar + 2.0 && carPos.y >= carFloorY - 0.35;
+    if (carOnElevatedFloor) {
+      minUpperSightlineY = carFloorY + 1.35;
+      this._desiredCamPos.y = Math.max(this._desiredCamPos.y, minUpperSightlineY);
+    }
+
+    // 5. Hard ceiling soffit clearance (`1.42m` below upper deck top surface, while never dropping below `carFloorY + 1.30`)
+    if (lowestCeilingY < Infinity) {
+      this._desiredCamPos.y = Math.max(
+        minUpperSightlineY > -Infinity ? minUpperSightlineY : -Infinity,
+        Math.min(this._desiredCamPos.y, lowestCeilingY - 1.42)
+      );
+    }
+
+    const lookUp =
+      lowestCeilingY < Infinity && lowestCeilingY - carPos.y < 6.2
+        ? 1.35
+        : inLog
+        ? 1.15
+        : 1.85;
+    this._desiredLookAt.copy(carPos).addScaledVector(this._camFwd, 11.0);
+    this._desiredLookAt.y = carPos.y + lookUp;
+    if (lowestCeilingY < Infinity) {
+      this._desiredLookAt.y = Math.min(this._desiredLookAt.y, lowestCeilingY - 1.25);
+    }
+
+    return { lowestCeilingY, minUpperSightlineY };
+  }
+
+  private snapDriveCameraImmediate(): void {
+    this.computeSameFloorChaseTargets();
+    this.camCurrentPos.copy(this._desiredCamPos);
+    this.camCurrentLook.copy(this._desiredLookAt);
+    this.camera.position.copy(this.camCurrentPos);
+    this.camera.lookAt(this.camCurrentLook);
+  }
+
   private updateCameraAndEnvironment(dt: number): void {
     if (this.exploreMode === 'UNREAL_CAMERA') {
       this.unrealCam.step(dt, this.keys, this.camera, this.world);
     } else {
-      this._camFwd.set(0, 0, -1).applyQuaternion(this.vehicle.quaternion);
-      this._camFwd.y = clamp(this._camFwd.y, -0.35, 0.35);
-      this._camFwd.normalize();
+      const { lowestCeilingY, minUpperSightlineY } = this.computeSameFloorChaseTargets();
 
-      if (this.vehicle.linearVelocity.lengthSq() > 9.0 && this.vehicle.forwardSpeedMps > 1.5) {
-        this._camVelDir.copy(this.vehicle.linearVelocity).normalize();
-        this._camFwd.lerp(this._camVelDir, 0.38).normalize();
+      this.camCurrentPos.lerp(this._desiredCamPos, clamp(11.0 * dt, 0, 1));
+      this.camCurrentLook.lerp(this._desiredLookAt, clamp(13.5 * dt, 0, 1));
+
+      // Enforce hard anti-slab-occlusion bounds on `camCurrentPos.y` even mid-lerp!
+      if (lowestCeilingY < Infinity && this.camCurrentPos.y > lowestCeilingY - 1.38) {
+        this.camCurrentPos.y = lowestCeilingY - 1.38;
       }
-
-      const inLog = this.vehicle.isInsideHollowLog;
-      const inSubway = this.world.currentBiome === 'SUBWAY_TBM_BORE';
-      const distBack = inLog ? 5.8 : inSubway ? 6.8 : 7.9;
-      const heightUp = inLog ? 1.85 : inSubway ? 2.45 : 2.85;
-
-      this._desiredCamPos.copy(this.vehicle.position).addScaledVector(this._camFwd, -distBack);
-      this._desiredCamPos.y = this.vehicle.position.y + heightUp;
-
-      const camGround = this.world.sampleHeightRaw(
-        this._desiredCamPos.x,
-        this._desiredCamPos.z,
-        this._desiredCamPos.y
-      ).height;
-      if (this.world.currentBiome === 'UNDERGROUND_MARKET') {
-        this._desiredCamPos.y = clamp(this._desiredCamPos.y, 1.5, 6.9);
-      } else if (this.world.currentBiome === 'SUBWAY_TBM_BORE') {
-        const ceilingY = this.vehicle.position.y > 5.0 ? 15.8 : 11.8;
-        this._desiredCamPos.y = clamp(
-          Math.max(this._desiredCamPos.y, camGround + 1.35),
-          0.9,
-          ceilingY
-        );
-      } else if (
-        this.world.currentBiome === 'AVALANCHE_GALLERY' &&
-        this.vehicle.position.y < 4.5 &&
-        this.world.sampleHeightRaw(this._desiredCamPos.x, this._desiredCamPos.z, 9.0).height > 5.5
-      ) {
-        this._desiredCamPos.y = clamp(
-          Math.max(this._desiredCamPos.y, camGround + 1.35),
-          0.9,
-          5.75
-        );
-      } else {
-        this._desiredCamPos.y = Math.max(this._desiredCamPos.y, camGround + 1.45);
+      if (minUpperSightlineY > -Infinity && this.camCurrentPos.y < minUpperSightlineY) {
+        this.camCurrentPos.y = minUpperSightlineY;
       }
-
-      this._desiredLookAt.copy(this.vehicle.position).addScaledVector(this._camFwd, 11.5);
-      this._desiredLookAt.y = this.vehicle.position.y + (inLog ? 1.15 : 1.95);
-
-      this.camCurrentPos.lerp(this._desiredCamPos, clamp(10.5 * dt, 0, 1));
-      this.camCurrentLook.lerp(this._desiredLookAt, clamp(13.0 * dt, 0, 1));
 
       this.camera.position.copy(this.camCurrentPos);
       this.camera.lookAt(this.camCurrentLook);
@@ -922,7 +1033,8 @@ class FrontierSimulationApp {
     const snap = 3.0;
     const focusX = Math.round(focus.x / snap) * snap;
     const focusZ = Math.round((focus.z - 24) / snap) * snap;
-    const focusY = Math.round(this.world.sampleHeightRaw(focus.x, focus.z).height / snap) * snap;
+    const focusY =
+      Math.round(this.world.sampleHeightRaw(focus.x, focus.z, focus.y).height / snap) * snap;
 
     this.sunTarget.position.set(focusX, focusY, focusZ);
     this.sunLight.position.set(focusX - 42, focusY + 78, focusZ - 34);
@@ -1033,7 +1145,8 @@ class FrontierSimulationApp {
         this.world.currentBiome === 'STRIP_MINE' ||
         this.world.currentBiome === 'SKYSCRAPER_RIG' ||
         this.world.currentBiome === 'AVALANCHE_GALLERY' ||
-        this.world.currentBiome === 'SUBWAY_TBM_BORE')
+        this.world.currentBiome === 'SUBWAY_TBM_BORE' ||
+        this.world.currentBiome === 'DYNAMITE_CLIFFSIDE')
     ) {
       const cliffSpec = this.world.getTrailSpec(this.vehicle.position.z);
       const rescueThresholdY =
@@ -1041,8 +1154,9 @@ class FrontierSimulationApp {
           ? -10.5
           : this.world.currentBiome === 'SUBWAY_TBM_BORE'
           ? -12.0
-          : this.world.currentBiome === 'AVALANCHE_GALLERY'
-          ? -20.0
+          : this.world.currentBiome === 'AVALANCHE_GALLERY' ||
+            this.world.currentBiome === 'DYNAMITE_CLIFFSIDE'
+          ? -18.0
           : this.world.currentBiome === 'SKYSCRAPER_RIG'
           ? -18.0
           : this.world.currentBiome === 'RUNAWAY_TRAINS' ||
@@ -1054,8 +1168,11 @@ class FrontierSimulationApp {
         if (this.cliffFallTimer > 0.75) {
           this.cliffFallTimer = 0;
           this.vehicle.resetAt(this.world, this.vehicle.position.z);
+          this.snapDriveCameraImmediate();
           this.hud.showCallout(
-            this.world.currentBiome === 'SUBWAY_TBM_BORE'
+            this.world.currentBiome === 'DYNAMITE_CLIFFSIDE'
+              ? 'CANYON GORGE CRANE RESCUE · RETURNED TO CLIFFSIDE HAUL BENCH!'
+              : this.world.currentBiome === 'SUBWAY_TBM_BORE'
               ? 'SUBWAY DRAINAGE SUMP RESCUE · RETURNED TO NEAREST METRO STATION OR BORE!'
               : this.world.currentBiome === 'AVALANCHE_GALLERY'
               ? 'ALPINE GORGE HELI-HOIST RESCUE · RETURNED TO SNOW-SHED GALLERY!'

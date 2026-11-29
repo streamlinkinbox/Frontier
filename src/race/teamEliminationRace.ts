@@ -213,6 +213,7 @@ export class TeamEliminationRaceDirector {
     if (this.regionIndex === 14) return 'SKYSCRAPER_RIG';
     if (this.regionIndex === 15) return 'AVALANCHE_GALLERY';
     if (this.regionIndex === 16) return 'SUBWAY_TBM_BORE';
+    if (this.regionIndex === 17) return 'DYNAMITE_CLIFFSIDE';
     const all: BiomeId[] = [
       'FOREST',
       'SWAMP',
@@ -231,6 +232,7 @@ export class TeamEliminationRaceDirector {
       'SKYSCRAPER_RIG',
       'AVALANCHE_GALLERY',
       'SUBWAY_TBM_BORE',
+      'DYNAMITE_CLIFFSIDE',
     ];
     const candidates = all.filter((b) => b !== this.world.currentBiome);
     return candidates[Math.floor(this.rng() * candidates.length)];
@@ -268,13 +270,8 @@ export class TeamEliminationRaceDirector {
     this.world.setBiomeAndRebuild(nextBiome, arrivalBaseZ);
 
     // Place Player at Arrival Portal preserving momentum + +30% Portal Fuel Bonus!
-    const spec = this.world.getTrailSpec(arrivalBaseZ);
-    const groundY = this.world.sampleHeightRaw(spec.centerX, arrivalBaseZ).height;
     const savedSpeed = clamp(Math.max(18, this.playerVehicle.forwardSpeedMps), 18, 38);
-
-    this.playerVehicle.position.set(spec.centerX, groundY + 1.1, arrivalBaseZ);
-    const yaw = Math.atan2(spec.slopeX, 1.0);
-    this.playerVehicle.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    this.playerVehicle.resetAt(this.world, arrivalBaseZ);
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.playerVehicle.quaternion);
     this.playerVehicle.linearVelocity.copy(fwd).multiplyScalar(savedSpeed);
     this.playerVehicle.angularVelocity.set(0, 0, 0);
@@ -395,11 +392,18 @@ export class TeamEliminationRaceDirector {
           this.world.currentBiome === 'STRIP_MINE' ||
           this.world.currentBiome === 'SKYSCRAPER_RIG' ||
           this.world.currentBiome === 'AVALANCHE_GALLERY' ||
-          this.world.currentBiome === 'SUBWAY_TBM_BORE'
+          this.world.currentBiome === 'SUBWAY_TBM_BORE' ||
+          this.world.currentBiome === 'DYNAMITE_CLIFFSIDE'
         ) {
           const lookZ = r.position.z - 28.0;
           const isl =
-            this.world.currentBiome === 'SUBWAY_TBM_BORE'
+            this.world.currentBiome === 'DYNAMITE_CLIFFSIDE'
+              ? this.world.dynamiteCliffsideBuilder.findNearestCliffsideSpawn(
+                  r.position.x,
+                  lookZ,
+                  (sz) => this.world.getTrailSpec(sz).centerX
+                )
+              : this.world.currentBiome === 'SUBWAY_TBM_BORE'
               ? this.world.subwayTbmBuilder.findNearestSubwaySpawn(
                   r.position.x,
                   lookZ,
@@ -449,6 +453,10 @@ export class TeamEliminationRaceDirector {
           r.lateralOffsetTarget =
             this.world.currentBiome === 'SKYSCRAPER_RIG'
               ? isl.x - spec.centerX + ((r.id.charCodeAt(0) % 3) - 1) * 11.2
+              : this.world.currentBiome === 'DYNAMITE_CLIFFSIDE'
+              ? r.id.charCodeAt(0) % 2 === 0
+                ? -8.6
+                : 7.8
               : this.world.currentBiome === 'AVALANCHE_GALLERY'
               ? (r.id.charCodeAt(0) % 2 === 0 ? -4.8 : 4.8)
               : isl.x - spec.centerX;
@@ -483,13 +491,18 @@ export class TeamEliminationRaceDirector {
         this.world.currentBiome === 'SKYSCRAPER_RIG' ||
         this.world.currentBiome === 'AVALANCHE_GALLERY' ||
         this.world.currentBiome === 'SUBWAY_TBM_BORE' ||
+        this.world.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
         this.world.currentBiome === 'STRIP_MINE' ||
         this.world.currentBiome === 'RUNAWAY_TRAINS'
           ? r.position.y
           : undefined;
       let groundY = this.world.sampleHeightRaw(r.position.x, r.position.z, aiRefY).height;
-      if (this.world.currentBiome === 'AVALANCHE_GALLERY' && groundY < -10.0) {
-        groundY = 1.8; // AI cars jump cleanly across alpine chasms!
+      if (
+        (this.world.currentBiome === 'AVALANCHE_GALLERY' ||
+          this.world.currentBiome === 'DYNAMITE_CLIFFSIDE') &&
+        groundY < -10.0
+      ) {
+        groundY = this.world.currentBiome === 'DYNAMITE_CLIFFSIDE' ? 6.4 : 1.8;
       }
       const rootDeckY = this.world.sampleCrisscrossRootDeck(
         r.position.x,
