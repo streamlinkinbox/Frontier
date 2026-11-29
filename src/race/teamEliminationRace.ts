@@ -214,6 +214,7 @@ export class TeamEliminationRaceDirector {
     if (this.regionIndex === 15) return 'AVALANCHE_GALLERY';
     if (this.regionIndex === 16) return 'SUBWAY_TBM_BORE';
     if (this.regionIndex === 17) return 'DYNAMITE_CLIFFSIDE';
+    if (this.regionIndex === 18) return 'ICE_GOLEM_GLACIER';
     const all: BiomeId[] = [
       'FOREST',
       'SWAMP',
@@ -233,6 +234,7 @@ export class TeamEliminationRaceDirector {
       'AVALANCHE_GALLERY',
       'SUBWAY_TBM_BORE',
       'DYNAMITE_CLIFFSIDE',
+      'ICE_GOLEM_GLACIER',
     ];
     const candidates = all.filter((b) => b !== this.world.currentBiome);
     return candidates[Math.floor(this.rng() * candidates.length)];
@@ -393,11 +395,18 @@ export class TeamEliminationRaceDirector {
           this.world.currentBiome === 'SKYSCRAPER_RIG' ||
           this.world.currentBiome === 'AVALANCHE_GALLERY' ||
           this.world.currentBiome === 'SUBWAY_TBM_BORE' ||
-          this.world.currentBiome === 'DYNAMITE_CLIFFSIDE'
+          this.world.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
+          this.world.currentBiome === 'ICE_GOLEM_GLACIER'
         ) {
           const lookZ = r.position.z - 28.0;
           const isl =
-            this.world.currentBiome === 'DYNAMITE_CLIFFSIDE'
+            this.world.currentBiome === 'ICE_GOLEM_GLACIER'
+              ? this.world.iceGolemBuilder.findNearestIceGolemSpawn(
+                  r.position.x,
+                  lookZ,
+                  (sz) => this.world.getTrailSpec(sz).centerX
+                )
+              : this.world.currentBiome === 'DYNAMITE_CLIFFSIDE'
               ? this.world.dynamiteCliffsideBuilder.findNearestCliffsideSpawn(
                   r.position.x,
                   lookZ,

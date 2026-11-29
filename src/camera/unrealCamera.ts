@@ -215,6 +215,14 @@ export class UnrealObserverCamera {
       );
       spawnX = dc.x;
       groundY = dc.y - 0.85;
+    } else if (world.currentBiome === 'ICE_GOLEM_GLACIER') {
+      const ig = world.iceGolemBuilder.findNearestIceGolemSpawn(
+        spawnX,
+        z,
+        (sz) => world.getTrailSpec(sz).centerX
+      );
+      spawnX = ig.x;
+      groundY = ig.y - 0.82;
     }
 
     let camY = groundY + heightAboveGround;

@@ -162,6 +162,12 @@ export class ExpeditionHud {
         name: 'DYNAMITE CLIFF',
         sub: 'Sequential Cliff Blasts & Sirens · 6-Ton Boulders · Bailey Bridges & Dozers',
       },
+      {
+        id: 'ICE_GOLEM_GLACIER',
+        key: '/',
+        name: 'ICE GOLEM',
+        sub: 'Giant Snowman Ice-Monster · 14.5m Spiked Ice-Club · Shattered Glacier Craters',
+      },
     ];
 
     const levelChipsHtml = levels
@@ -497,7 +503,9 @@ export class ExpeditionHud {
         ? 'ASHEN DEADWOOD ROAD'
         : 'GIANT FOREST';
 
-    if (world.currentBiome === 'AVALANCHE_GALLERY') {
+    if (world.currentBiome === 'ICE_GOLEM_GLACIER') {
+      zoneName = world.getIceGolemHudStatus(focusPos);
+    } else if (world.currentBiome === 'AVALANCHE_GALLERY') {
       const gVel = new THREE.Vector3();
       const onGondola = world.sampleMovingDeckVelocity(focusPos.x, focusPos.z, gVel);
       if (onGondola) {

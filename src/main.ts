@@ -37,6 +37,7 @@ const BIOME_ORDER: BiomeId[] = [
   'AVALANCHE_GALLERY',
   'SUBWAY_TBM_BORE',
   'DYNAMITE_CLIFFSIDE',
+  'ICE_GOLEM_GLACIER',
 ];
 const LEVEL_PORTAL_Z = -860;
 
@@ -595,8 +596,46 @@ class FrontierSimulationApp {
       this.hud.showCallout('HIT ARMORED D9 BULLDOZER BLADE · USE REAR RAMP OR BAILEY BRIDGE!');
     };
 
-    // Boot into Level [18] Cliffside Detonation Road & Boulder-Slide Benches!
-    this.loadBiomeLevel('DYNAMITE_CLIFFSIDE', true);
+    // Level [19] Giant Snowman Ice-Golem Colossus & Shattering Glacier Callouts & FX
+    this.world.iceGolemBuilder.onGolemWindupRoar = (golemPos: THREE.Vector3) => {
+      if (golemPos.distanceTo(this.camera.position) < 92) {
+        this.audio.playTimberCrackSound();
+        this.hud.showCallout(
+          'GIANT SNOWMAN ICE-GOLEM RAISING SPIKED CLUB · DODGE TARGET RING OR TAKE FROST BRIDGE!'
+        );
+      }
+    };
+    this.world.iceGolemBuilder.onIceSheetShatterSlam = (craterPos: THREE.Vector3) => {
+      if (craterPos.distanceTo(this.camera.position) < 105) {
+        this.particles.emitIceShatterBurst(craterPos, 42);
+        this.particles.emitTimberSlamShockwave(craterPos);
+        this.audio.playThunderStrikeSound(0.95);
+        this.audio.playTimberSlamSound();
+      }
+      if (craterPos.distanceTo(this.camera.position) < 62) {
+        this.hud.showCallout(
+          'ICE-CLUB SHATTERED THE GLACIER SHEET · JUMP HEAVED ICE FLOES OVER DARK WATER!'
+        );
+      }
+    };
+    this.world.iceGolemBuilder.onVehicleClubSmashed = (hitPos: THREE.Vector3) => {
+      this.particles.emitIceShatterBurst(hitPos, 36);
+      this.audio.playTimberSlamSound();
+      this.hud.showCallout('SMASHED BY GIANT SNOWMAN GOLEM’S SPIKED ICE-CLUB!');
+    };
+    this.world.iceGolemBuilder.onGolemBodyBump = (hitPos: THREE.Vector3) => {
+      this.particles.emitIceShatterBurst(hitPos, 20);
+      this.audio.playTimberSlamSound();
+      this.hud.showCallout('BOUNCED OFF GIANT SNOWMAN ICE-GOLEM COLOSSUS!');
+    };
+    this.world.iceGolemBuilder.onSnowBoulderHit = (hitPos: THREE.Vector3) => {
+      this.particles.emitIceShatterBurst(hitPos, 26);
+      this.audio.playTimberSlamSound();
+      this.hud.showCallout('HIT BY ROLLING GIANT GLACIAL SNOW-BOULDER!');
+    };
+
+    // Boot into Level [19] Giant Snowman Ice-Golem Colossus & Shattering Glacier!
+    this.loadBiomeLevel('ICE_GOLEM_GLACIER', true);
 
     this.bindInputEvents();
     window.addEventListener('resize', () => this.onResize());
@@ -797,10 +836,12 @@ class FrontierSimulationApp {
         this.loadBiomeLevel('SKYSCRAPER_RIG');
       } else if (code === 'Semicolon') {
         this.loadBiomeLevel('AVALANCHE_GALLERY');
-      } else if (code === 'Quote' || code === 'Slash') {
+      } else if (code === 'Quote') {
         this.loadBiomeLevel('SUBWAY_TBM_BORE');
       } else if (code === 'Period' || code === 'Comma') {
         this.loadBiomeLevel('DYNAMITE_CLIFFSIDE');
+      } else if (code === 'Slash') {
+        this.loadBiomeLevel('ICE_GOLEM_GLACIER');
       } else if (code === 'KeyP') {
         this.cycleNextBiomeLevel();
       } else if (code === 'KeyR' && this.exploreMode === 'PEACEFUL_DRIVE') {

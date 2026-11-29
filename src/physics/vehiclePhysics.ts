@@ -271,7 +271,8 @@ export class VehicleRigidBody {
       world.currentBiome === 'SKYSCRAPER_RIG' ||
       world.currentBiome === 'AVALANCHE_GALLERY' ||
       world.currentBiome === 'SUBWAY_TBM_BORE' ||
-      world.currentBiome === 'DYNAMITE_CLIFFSIDE'
+      world.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
+      world.currentBiome === 'ICE_GOLEM_GLACIER'
     ) {
       const checkX =
         Math.abs(this.position.z - z) < 25 &&
@@ -292,10 +293,17 @@ export class VehicleRigidBody {
         world.currentBiome === 'RUNAWAY_TRAINS' ||
         world.currentBiome === 'SUBWAY_TBM_BORE' ||
         world.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
+        world.currentBiome === 'ICE_GOLEM_GLACIER' ||
         (world.currentBiome === 'SKYSCRAPER_RIG' && targetZ > -38.0)
       ) {
         const isl =
-          world.currentBiome === 'DYNAMITE_CLIFFSIDE'
+          world.currentBiome === 'ICE_GOLEM_GLACIER'
+            ? world.iceGolemBuilder.findNearestIceGolemSpawn(
+                checkX,
+                targetZ,
+                (sz) => world.getTrailSpec(sz).centerX
+              )
+            : world.currentBiome === 'DYNAMITE_CLIFFSIDE'
             ? world.dynamiteCliffsideBuilder.findNearestCliffsideSpawn(
                 checkX,
                 targetZ,

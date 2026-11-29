@@ -24,6 +24,10 @@ import {
   DynamiteCliffsideBuilder,
   DynamiteCliffsideChunkData,
 } from './dynamiteCliffsideSystem';
+import {
+  IceGolemGlacierBuilder,
+  IceGolemGlacierChunkData,
+} from './iceGolemGlacierSystem';
 
 export type BiomeId =
   | 'FOREST'
@@ -43,7 +47,8 @@ export type BiomeId =
   | 'SKYSCRAPER_RIG'
   | 'AVALANCHE_GALLERY'
   | 'SUBWAY_TBM_BORE'
-  | 'DYNAMITE_CLIFFSIDE';
+  | 'DYNAMITE_CLIFFSIDE'
+  | 'ICE_GOLEM_GLACIER';
 
 export type SurfaceType =
   | 'PACKED_DIRT'
@@ -311,6 +316,19 @@ export const BIOME_SPECS: Record<BiomeId, BiomeAtmosphereSpec> = {
     hemiSkyHex: 0xf4d8bc,
     hemiGroundHex: 0x6e432e,
   },
+  ICE_GOLEM_GLACIER: {
+    id: 'ICE_GOLEM_GLACIER',
+    title: 'SNOWMAN ICE-GOLEM COLOSSUS & SHATTERING GLACIER',
+    subtitle: '18.5M SNOWMAN FROST-MONSTERS · 14.5M SPIKED ICE-CLUB SLAMS · SHATTERED LAKE CRATERS & FROST BRIDGES',
+    fogColorHex: 0xc2e6f8,
+    fogDensity: 0.0028,
+    skyHorizonRGB: [0.76, 0.91, 0.99],
+    skyZenithRGB: [0.16, 0.42, 0.72],
+    sunColorHex: 0xf2fbff,
+    sunIntensity: 3.15,
+    hemiSkyHex: 0xd8f4ff,
+    hemiGroundHex: 0x4a7fa3,
+  },
 };
 
 export interface TrailPointSpec {
@@ -505,6 +523,7 @@ interface ChunkRecord {
   avalancheGalleryData?: AvalancheGalleryChunkData;
   subwayTbmData?: SubwayTbmChunkData;
   dynamiteCliffsideData?: DynamiteCliffsideChunkData;
+  iceGolemData?: IceGolemGlacierChunkData;
 }
 
 // SPACIOUS OPEN-WORLD EXPEDITION DIMENSIONS (320m total width, 72m-108m wide open driving corridor!)
@@ -551,6 +570,7 @@ export class TrailCorridorWorld {
   public readonly avalancheGalleryBuilder: AvalancheGalleryBuilder;
   public readonly subwayTbmBuilder: SubwayTbmBuilder;
   public readonly dynamiteCliffsideBuilder: DynamiteCliffsideBuilder;
+  public readonly iceGolemBuilder: IceGolemGlacierBuilder;
 
   private terrainMat: THREE.MeshStandardMaterial;
   private rockMat: THREE.MeshStandardMaterial;
@@ -613,6 +633,7 @@ export class TrailCorridorWorld {
     this.avalancheGalleryBuilder = new AvalancheGalleryBuilder(textures);
     this.subwayTbmBuilder = new SubwayTbmBuilder(textures);
     this.dynamiteCliffsideBuilder = new DynamiteCliffsideBuilder(textures);
+    this.iceGolemBuilder = new IceGolemGlacierBuilder(textures);
 
     this.terrainMat = new THREE.MeshStandardMaterial({
       map: textures.terrainDetail.map,
@@ -931,6 +952,14 @@ export class TrailCorridorWorld {
     );
   }
 
+  public getIceGolemHudStatus(carPos: THREE.Vector3): string {
+    const chunks: IceGolemGlacierChunkData[] = [];
+    for (const rec of this.activeChunks.values()) {
+      if (rec.iceGolemData) chunks.push(rec.iceGolemData);
+    }
+    return this.iceGolemBuilder.getHudStatus(chunks, carPos);
+  }
+
   public getActiveCarnivorousBogChunks(): CarnivorousBogChunkData[] {
     const out: CarnivorousBogChunkData[] = [];
     for (const rec of this.activeChunks.values()) {
@@ -957,7 +986,8 @@ export class TrailCorridorWorld {
     this.singularityBuilder.stormFxGroup.visible = biome === 'SINGULARITY';
     this.giantLogBuilder.clearActiveWebSnare();
     this.giantLogBuilder.atmosphereFxGroup.visible = biome === 'GIANT_LOG';
-    this.glacialIceBuilder.atmosphereFxGroup.visible = biome === 'GLACIAL_ICE';
+    this.glacialIceBuilder.atmosphereFxGroup.visible =
+      biome === 'GLACIAL_ICE' || biome === 'ICE_GOLEM_GLACIER';
     this.carnivorousBogBuilder.releasePitcherGrapple();
     this.carnivorousBogBuilder.atmosphereFxGroup.visible = biome === 'CARNIVOROUS_BOG';
     this.undergroundMarketBuilder.atmosphereFxGroup.visible = biome === 'UNDERGROUND_MARKET';
@@ -1998,8 +2028,12 @@ export class TrailCorridorWorld {
     const calcCenter = (zf: number): number => {
       const d = Math.max(0, -zf);
       const fade = smoothstep(8, 55, d);
-      if (this.currentBiome === 'SUBWAY_TBM_BORE' || this.currentBiome === 'DYNAMITE_CLIFFSIDE') {
-        return 0; // Aligned straight metro bores & stepped cliffside haul benches across chunk boundaries!
+      if (
+        this.currentBiome === 'SUBWAY_TBM_BORE' ||
+        this.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
+        this.currentBiome === 'ICE_GOLEM_GLACIER'
+      ) {
+        return 0; // Aligned straight metro bores, cliffside benches & seamless specular glacier lakes!
       }
       if (this.currentBiome === 'AVALANCHE_GALLERY') {
         // Gentle long-radius alpine cliffside sweep so gondola ferries align cleanly across chasms!
@@ -2041,7 +2075,8 @@ export class TrailCorridorWorld {
       this.currentBiome === 'SKYSCRAPER_RIG' ||
       this.currentBiome === 'AVALANCHE_GALLERY' ||
       this.currentBiome === 'SUBWAY_TBM_BORE' ||
-      this.currentBiome === 'DYNAMITE_CLIFFSIDE'
+      this.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
+      this.currentBiome === 'ICE_GOLEM_GLACIER'
         ? 0 // Level datum!
         : this.currentBiome === 'SINGULARITY'
         ? 38.0 +
@@ -2113,7 +2148,7 @@ export class TrailCorridorWorld {
           this.currentBiome === 'CLOCKWORK_FOUNDRY' ||
           this.currentBiome === 'CARGO_MEGASHIPS'
         ? 64.0
-        : this.currentBiome === 'GLACIAL_ICE'
+        : this.currentBiome === 'GLACIAL_ICE' || this.currentBiome === 'ICE_GOLEM_GLACIER'
         ? 32.0
         : this.currentBiome === 'CARNIVOROUS_BOG'
         ? 30.0
@@ -2150,7 +2185,8 @@ export class TrailCorridorWorld {
           this.currentBiome === 'SKYSCRAPER_RIG' ||
           this.currentBiome === 'AVALANCHE_GALLERY' ||
           this.currentBiome === 'SUBWAY_TBM_BORE' ||
-          this.currentBiome === 'DYNAMITE_CLIFFSIDE'
+          this.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
+          this.currentBiome === 'ICE_GOLEM_GLACIER'
         ? 0
         : smoothstep(0.54, 0.82, mudNoise)) * introFade;
 
@@ -2235,7 +2271,8 @@ export class TrailCorridorWorld {
       this.currentBiome === 'SKYSCRAPER_RIG' ||
       this.currentBiome === 'AVALANCHE_GALLERY' ||
       this.currentBiome === 'SUBWAY_TBM_BORE' ||
-      this.currentBiome === 'DYNAMITE_CLIFFSIDE'
+      this.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
+      this.currentBiome === 'ICE_GOLEM_GLACIER'
         ? 0
         : d * bankSlope * smoothstep(hw * 1.35, hw * 0.25, absD);
 
@@ -2268,8 +2305,8 @@ export class TrailCorridorWorld {
         ? 0.0 // Precision-machined brass cogwheels, welded steel ship decks, railcar roofs, Bagger-288 & Q-decks!
         : this.currentBiome === 'UNDERGROUND_MARKET'
         ? 0.004 // Smooth tiled subterranean concourse floor!
-        : this.currentBiome === 'GLACIAL_ICE'
-        ? fbm2D(x * 0.15, z * 0.15, 2) * 0.015 // Mirror-smooth flat glacial ice sheet!
+        : this.currentBiome === 'GLACIAL_ICE' || this.currentBiome === 'ICE_GOLEM_GLACIER'
+        ? fbm2D(x * 0.15, z * 0.15, 2) * 0.012 // Mirror-smooth flat glacial ice sheet!
         : this.currentBiome === 'CARNIVOROUS_BOG'
         ? fbm2D(x * 0.18, z * 0.18, 2) * 0.02
         : fbm2D(x * 0.22, z * 0.22, 3) * (this.currentBiome === 'SWAMP' ? 0.1 : 0.14) +
@@ -2282,7 +2319,15 @@ export class TrailCorridorWorld {
       fbm2D(x * 0.045, z * 0.045, 3) * (2.4 * forestFlankBlend) +
       ridge2D(x * 0.075, z * 0.075, 2) * (1.4 * forestFlankBlend);
 
-    if (this.currentBiome === 'DYNAMITE_CLIFFSIDE') {
+    if (this.currentBiome === 'ICE_GOLEM_GLACIER') {
+      forestFlankBlend = 0;
+      outerHill = 0;
+      rootMounds = 0;
+      // Dead-flat frozen glacier lake (`68m` wide) rising into towering snow-covered glacial fjord cliffs outside!
+      const glacierShoulder = smoothstep(34.0, 56.0, absD);
+      cliffRelief =
+        glacierShoulder * (22.0 + ridge2D(x * 0.065, z * 0.065, 3) * 8.5);
+    } else if (this.currentBiome === 'DYNAMITE_CLIFFSIDE') {
       forestFlankBlend = 0;
       outerHill = 0;
       rootMounds = 0;
@@ -2577,6 +2622,20 @@ export class TrailCorridorWorld {
           if (dynSample.mudiness > localMud) localMud = dynSample.mudiness;
         }
       }
+      if (rec.iceGolemData && absD < 33.5) {
+        const golemH = this.iceGolemBuilder.sampleHeightInChunk(
+          rec.iceGolemData,
+          x,
+          z,
+          referenceY
+        );
+        if (golemH !== null) {
+          height = golemH;
+          if (golemH < -0.2) {
+            waterDepth = Math.max(waterDepth, -0.05 - golemH);
+          }
+        }
+      }
       for (const p of rec.puddles) {
         const nx = (x - p.x) / p.radiusX;
         const nz = (z - p.z) / p.radiusZ;
@@ -2612,7 +2671,7 @@ export class TrailCorridorWorld {
         ? onBogLilyPad
           ? 'LILYPAD_WAX'
           : 'MOSS_ROCK'
-        : this.currentBiome === 'GLACIAL_ICE'
+        : this.currentBiome === 'GLACIAL_ICE' || this.currentBiome === 'ICE_GOLEM_GLACIER'
         ? 'GLACIAL_ICE'
         : this.currentBiome === 'GIANT_LOG'
         ? 'HOLLOW_LOG'
@@ -2626,6 +2685,7 @@ export class TrailCorridorWorld {
     } else if (
       this.currentBiome !== 'GIANT_LOG' &&
       this.currentBiome !== 'GLACIAL_ICE' &&
+      this.currentBiome !== 'ICE_GOLEM_GLACIER' &&
       this.currentBiome !== 'CARNIVOROUS_BOG' &&
       this.currentBiome !== 'UNDERGROUND_MARKET' &&
       this.currentBiome !== 'CANYON_BRIDGES' &&
@@ -2644,6 +2704,7 @@ export class TrailCorridorWorld {
       this.currentBiome !== 'SINGULARITY' &&
       this.currentBiome !== 'GIANT_LOG' &&
       this.currentBiome !== 'GLACIAL_ICE' &&
+      this.currentBiome !== 'ICE_GOLEM_GLACIER' &&
       this.currentBiome !== 'CARNIVOROUS_BOG' &&
       this.currentBiome !== 'UNDERGROUND_MARKET' &&
       this.currentBiome !== 'CANYON_BRIDGES' &&
@@ -2662,6 +2723,8 @@ export class TrailCorridorWorld {
       this.currentBiome !== 'DESERT' &&
       this.currentBiome !== 'GIANT_LOG' &&
       this.currentBiome !== 'GLACIAL_ICE' &&
+      this.currentBiome !== 'ICE_GOLEM_GLACIER' &&
+      this.currentBiome !== 'DYNAMITE_CLIFFSIDE' &&
       this.currentBiome !== 'CARNIVOROUS_BOG' &&
       this.currentBiome !== 'UNDERGROUND_MARKET' &&
       this.currentBiome !== 'CANYON_BRIDGES' &&
@@ -2926,7 +2989,8 @@ export class TrailCorridorWorld {
         this.currentBiome !== 'SKYSCRAPER_RIG' &&
         this.currentBiome !== 'AVALANCHE_GALLERY' &&
         this.currentBiome !== 'SUBWAY_TBM_BORE' &&
-        this.currentBiome !== 'DYNAMITE_CLIFFSIDE') ||
+        this.currentBiome !== 'DYNAMITE_CLIFFSIDE' &&
+        this.currentBiome !== 'ICE_GOLEM_GLACIER') ||
       passiveObserver
     ) {
       return;
@@ -3021,6 +3085,14 @@ export class TrailCorridorWorld {
           linearVel,
           passiveObserver,
           onImpact ? (spd) => onImpact(spd * 0.12, carPos) : null
+        );
+      }
+      if (rec?.iceGolemData) {
+        this.iceGolemBuilder.resolveCollisionsInChunk(
+          rec.iceGolemData,
+          carPos,
+          linearVel,
+          1.95
         );
       }
     }
@@ -3446,6 +3518,15 @@ export class TrailCorridorWorld {
           dt
         );
       }
+      // 21. SNOWMAN ICE-GOLEM COLOSSUS & SHATTERING GLACIER: 18.5m Snowman Golems, 14.5m Spiked Ice-Clubs & Craters!
+      if (rec.iceGolemData) {
+        this.iceGolemBuilder.updateIceGolemChunk(
+          rec.iceGolemData,
+          elapsedTime,
+          dt,
+          vehiclePos
+        );
+      }
     }
 
     this.singularityBuilder.stepGlobalStormFx(
@@ -3466,7 +3547,7 @@ export class TrailCorridorWorld {
       dt
     );
     this.glacialIceBuilder.stepGlobalIceAtmosphere(
-      this.currentBiome === 'GLACIAL_ICE',
+      this.currentBiome === 'GLACIAL_ICE' || this.currentBiome === 'ICE_GOLEM_GLACIER',
       playerPos,
       dt
     );
@@ -3552,6 +3633,19 @@ export class TrailCorridorWorld {
    */
   public sampleDustDevilForce(pos: THREE.Vector3, outForce: THREE.Vector3): boolean {
     outForce.set(0, 0, 0);
+    if (this.currentBiome === 'ICE_GOLEM_GLACIER') {
+      const cIdx = Math.floor(-pos.z / CHUNK_LENGTH);
+      for (let ci = cIdx - 1; ci <= cIdx + 1; ci++) {
+        const rec = this.activeChunks.get(ci);
+        if (
+          rec?.iceGolemData &&
+          this.iceGolemBuilder.sampleClubShockwaveForceInChunk(rec.iceGolemData, pos, outForce)
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
     if (this.currentBiome === 'DYNAMITE_CLIFFSIDE') {
       const cIdx = Math.floor(-pos.z / CHUNK_LENGTH);
       for (let ci = cIdx - 1; ci <= cIdx + 1; ci++) {
@@ -3759,6 +3853,8 @@ export class TrailCorridorWorld {
         ? 67349
         : biome === 'DYNAMITE_CLIFFSIDE'
         ? 79411
+        : biome === 'ICE_GOLEM_GLACIER'
+        ? 88931
         : 0;
     const rng = mulberry32(((chunkIndex + 4096 + biomeSalt) * 2654435761) >>> 0);
     const isSafeZone = (z: number) => Math.abs(z) < 28;
@@ -3784,6 +3880,7 @@ export class TrailCorridorWorld {
       chunkIndex >= 0 &&
       biome !== 'DESERT' &&
       biome !== 'GLACIAL_ICE' &&
+      biome !== 'ICE_GOLEM_GLACIER' &&
       biome !== 'CARNIVOROUS_BOG' &&
       biome !== 'UNDERGROUND_MARKET' &&
       biome !== 'CANYON_BRIDGES' &&
@@ -3882,7 +3979,7 @@ export class TrailCorridorWorld {
     const indices = new Uint32Array(CHUNK_X_SEGMENTS * CHUNK_Z_SEGMENTS * 6);
 
     const colDirt =
-      biome === 'GLACIAL_ICE'
+      biome === 'GLACIAL_ICE' || biome === 'ICE_GOLEM_GLACIER'
         ? new THREE.Color(0x52a8d6) // Glassy translucent sapphire-cyan flat lake ice!
         : biome === 'GIANT_LOG'
         ? new THREE.Color(0x7c4829) // Warm ancient redwood/cedar heartwood!
@@ -3896,7 +3993,7 @@ export class TrailCorridorWorld {
         ? new THREE.Color(0x838476) // Weathered grey-olive Deadwood track (#838476)
         : new THREE.Color(0x8b6745);
     const colRut =
-      biome === 'GLACIAL_ICE'
+      biome === 'GLACIAL_ICE' || biome === 'ICE_GOLEM_GLACIER'
         ? new THREE.Color(0x8ee0fa) // Frosted pale-turquoise crystal ice veins!
         : biome === 'GIANT_LOG'
         ? new THREE.Color(0x9f6438) // Fibrous golden sapwood grain!
@@ -3910,7 +4007,7 @@ export class TrailCorridorWorld {
         ? new THREE.Color(0x636558)
         : new THREE.Color(0x6d4b2f);
     const colMud =
-      biome === 'GLACIAL_ICE'
+      biome === 'GLACIAL_ICE' || biome === 'ICE_GOLEM_GLACIER'
         ? new THREE.Color(0x245e85) // Deep sub-surface abyssal blue ice
         : biome === 'GIANT_LOG'
         ? new THREE.Color(0x344622) // Damp interior emerald moss & rot pockets
@@ -3924,7 +4021,7 @@ export class TrailCorridorWorld {
         ? new THREE.Color(0x383a2c) // Deadwood dark mud hollow (#383a2c)
         : new THREE.Color(0x362518);
     const colVerge =
-      biome === 'GLACIAL_ICE'
+      biome === 'GLACIAL_ICE' || biome === 'ICE_GOLEM_GLACIER'
         ? new THREE.Color(0xdff4fc) // Wind-packed powder snow bordering the flat ice!
         : biome === 'GIANT_LOG'
         ? new THREE.Color(0x4b3822) // Mossy curved inner sapwood bank!
@@ -3938,7 +4035,7 @@ export class TrailCorridorWorld {
         ? new THREE.Color(0x55594c) // Deadwood ashen olive earth (#55594c)
         : new THREE.Color(0x3d5c28);
     const colOuter =
-      biome === 'GLACIAL_ICE'
+      biome === 'GLACIAL_ICE' || biome === 'ICE_GOLEM_GLACIER'
         ? new THREE.Color(0x89cbe8) // Towering turquoise glacier shoulders!
         : biome === 'GIANT_LOG'
         ? new THREE.Color(0x2c1d13) // Dark ancient outer bark wall!
@@ -3970,11 +4067,11 @@ export class TrailCorridorWorld {
 
         const s = this.sampleHeightRaw(x, z);
         const absD = Math.abs(s.signedOffset);
-        // In GLACIAL_ICE, carve the raw dirt terrainGeo down into a deep -2.25m sub-glacial lakebed
-        // so our procedural 3D Voronoi ice slabs (y = 0..-0.88m) & sub-glacial water (y = -0.58m) sit cleanly above it!
+        // In GLACIAL_ICE & ICE_GOLEM_GLACIER, carve the raw dirt terrainGeo down into a deep -2.35m sub-glacial lakebed
+        // so our specular glacier sheet (y = 0m) & sub-glacial arctic water (y = -1.45m) sit cleanly above it!
         const basinCarve =
-          biome === 'GLACIAL_ICE'
-            ? 2.25 * smoothstep(38.5, 34.0, absD)
+          biome === 'GLACIAL_ICE' || biome === 'ICE_GOLEM_GLACIER'
+            ? 2.35 * smoothstep(38.5, 34.0, absD)
             : biome === 'CARNIVOROUS_BOG'
             ? 1.95 * smoothstep(34.5, 28.5, absD)
             : biome === 'UNDERGROUND_MARKET'
@@ -4063,7 +4160,7 @@ export class TrailCorridorWorld {
           tmpColor.setHex(0x0b170b).lerp(new THREE.Color(0x314f20), mossBankMask);
           tmpColor.lerp(new THREE.Color(0x1b2d14), outerMask * 0.75);
           tmpColor.offsetHSL(0, 0, patchVar * 0.55);
-        } else if (biome === 'GLACIAL_ICE') {
+        } else if (biome === 'GLACIAL_ICE' || biome === 'ICE_GOLEM_GLACIER') {
           // Deep abyssal navy lakebed beneath the water, rising into crisp powder snow & turquoise glacier walls!
           const snowBankMask = smoothstep(33.5, 38.0, absD);
           tmpColor.setHex(0x061626).lerp(colVerge, snowBankMask);
@@ -4509,6 +4606,16 @@ export class TrailCorridorWorld {
         CHUNK_LENGTH,
         (z) => this.getTrailSpec(z).centerX
       );
+    } else if (biome === 'ICE_GOLEM_GLACIER') {
+      chunkRecord.iceGolemData = this.iceGolemBuilder.populateIceGolemChunk(
+        chunkGroup,
+        chunkIndex,
+        zStart,
+        CHUNK_LENGTH,
+        (z) => this.getTrailSpec(z).centerX,
+        obstacles,
+        () => this.nextObstacleId++
+      );
     }
 
     // F. GIANT DRIVE-THROUGH HOLLOW FALLEN LOG TUNNEL (Forest!)
@@ -4631,7 +4738,8 @@ export class TrailCorridorWorld {
       biome === 'SKYSCRAPER_RIG' ||
       biome === 'AVALANCHE_GALLERY' ||
       biome === 'SUBWAY_TBM_BORE' ||
-      biome === 'DYNAMITE_CLIFFSIDE'
+      biome === 'DYNAMITE_CLIFFSIDE' ||
+      biome === 'ICE_GOLEM_GLACIER'
         ? 0
         : biome === 'RUNAWAY_TRAINS'
         ? 16
@@ -4733,7 +4841,8 @@ export class TrailCorridorWorld {
       biome === 'SKYSCRAPER_RIG' ||
       biome === 'AVALANCHE_GALLERY' ||
       biome === 'SUBWAY_TBM_BORE' ||
-      biome === 'DYNAMITE_CLIFFSIDE'
+      biome === 'DYNAMITE_CLIFFSIDE' ||
+      biome === 'ICE_GOLEM_GLACIER'
         ? 0
         : biome === 'SINGULARITY'
         ? 2
@@ -4896,7 +5005,8 @@ export class TrailCorridorWorld {
           biome === 'SKYSCRAPER_RIG' ||
           biome === 'AVALANCHE_GALLERY' ||
           biome === 'SUBWAY_TBM_BORE' ||
-          biome === 'DYNAMITE_CLIFFSIDE'
+          biome === 'DYNAMITE_CLIFFSIDE' ||
+          biome === 'ICE_GOLEM_GLACIER'
         ? 0
         : biome === 'CARNIVOROUS_BOG'
         ? 45
