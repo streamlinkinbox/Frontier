@@ -272,7 +272,9 @@ export class VehicleRigidBody {
       world.currentBiome === 'AVALANCHE_GALLERY' ||
       world.currentBiome === 'SUBWAY_TBM_BORE' ||
       world.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
-      world.currentBiome === 'ICE_GOLEM_GLACIER'
+      world.currentBiome === 'ICE_GOLEM_GLACIER' ||
+      world.currentBiome === 'OVERGROWN_RUINS_CITY' ||
+      world.currentBiome === 'ROMAN_PARTHENON_HALLS'
     ) {
       const checkX =
         Math.abs(this.position.z - z) < 25 &&
@@ -283,7 +285,8 @@ export class VehicleRigidBody {
         (world.currentBiome === 'SKYSCRAPER_RIG' ||
           world.currentBiome === 'AVALANCHE_GALLERY' ||
           world.currentBiome === 'SUBWAY_TBM_BORE' ||
-          world.currentBiome === 'DYNAMITE_CLIFFSIDE') &&
+          world.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
+          world.currentBiome === 'ROMAN_PARTHENON_HALLS') &&
         targetZ <= -38.0
           ? Math.max(0.8, this.position.y)
           : 2.8;
@@ -294,10 +297,24 @@ export class VehicleRigidBody {
         world.currentBiome === 'SUBWAY_TBM_BORE' ||
         world.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
         world.currentBiome === 'ICE_GOLEM_GLACIER' ||
+        world.currentBiome === 'OVERGROWN_RUINS_CITY' ||
+        world.currentBiome === 'ROMAN_PARTHENON_HALLS' ||
         (world.currentBiome === 'SKYSCRAPER_RIG' && targetZ > -38.0)
       ) {
         const isl =
-          world.currentBiome === 'ICE_GOLEM_GLACIER'
+          world.currentBiome === 'ROMAN_PARTHENON_HALLS'
+            ? world.romanParthenonBuilder.findNearestRomanHallSpawn(
+                checkX,
+                targetZ,
+                (sz) => world.getTrailSpec(sz).centerX
+              )
+            : world.currentBiome === 'OVERGROWN_RUINS_CITY'
+            ? world.overgrownCityBuilder.findNearestRuinedCitySpawn(
+                checkX,
+                targetZ,
+                (sz) => world.getTrailSpec(sz).centerX
+              )
+            : world.currentBiome === 'ICE_GOLEM_GLACIER'
             ? world.iceGolemBuilder.findNearestIceGolemSpawn(
                 checkX,
                 targetZ,

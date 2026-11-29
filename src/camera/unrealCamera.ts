@@ -223,6 +223,22 @@ export class UnrealObserverCamera {
       );
       spawnX = ig.x;
       groundY = ig.y - 0.82;
+    } else if (world.currentBiome === 'OVERGROWN_RUINS_CITY') {
+      const oc = world.overgrownCityBuilder.findNearestRuinedCitySpawn(
+        spawnX,
+        z,
+        (sz) => world.getTrailSpec(sz).centerX
+      );
+      spawnX = oc.x;
+      groundY = oc.y - 0.82;
+    } else if (world.currentBiome === 'ROMAN_PARTHENON_HALLS') {
+      const rp = world.romanParthenonBuilder.findNearestRomanHallSpawn(
+        spawnX,
+        z,
+        (sz) => world.getTrailSpec(sz).centerX
+      );
+      spawnX = rp.x;
+      groundY = rp.y - 0.82;
     }
 
     let camY = groundY + heightAboveGround;

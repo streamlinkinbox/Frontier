@@ -38,6 +38,8 @@ const BIOME_ORDER: BiomeId[] = [
   'SUBWAY_TBM_BORE',
   'DYNAMITE_CLIFFSIDE',
   'ICE_GOLEM_GLACIER',
+  'OVERGROWN_RUINS_CITY',
+  'ROMAN_PARTHENON_HALLS',
 ];
 const LEVEL_PORTAL_Z = -860;
 
@@ -634,8 +636,77 @@ class FrontierSimulationApp {
       this.hud.showCallout('HIT BY ROLLING GIANT GLACIAL SNOW-BOULDER!');
     };
 
-    // Boot into Level [19] Giant Snowman Ice-Golem Colossus & Shattering Glacier!
-    this.loadBiomeLevel('ICE_GOLEM_GLACIER', true);
+    // Level [20] Post-Nuclear Overgrown Ruined Metropolis Callouts & FX
+    this.world.overgrownCityBuilder.onBuildingStartCrumble = (warnPos: THREE.Vector3) => {
+      if (warnPos.distanceTo(this.camera.position) < 92) {
+        this.audio.playTimberCrackSound();
+        this.hud.showCallout(
+          'FRAGILE RUINED BUILDING GROANING · SWERVE OR DUCK INTO HOLLOW BUILDING SHORTCUT!'
+        );
+      }
+    };
+    this.world.overgrownCityBuilder.onBuildingSlamRoad = (slamPos: THREE.Vector3) => {
+      if (slamPos.distanceTo(this.camera.position) < 105) {
+        this.particles.emitTimberSlamShockwave(slamPos);
+        this.particles.emitVineSnapBurst(slamPos, true);
+        this.particles.emitImpactDust(slamPos, 1.75);
+        this.audio.playThunderStrikeSound(0.88);
+        this.audio.playTimberSlamSound();
+      }
+      if (slamPos.distanceTo(this.camera.position) < 62) {
+        this.hud.showCallout(
+          'RUINED SKYSCRAPER FACADE CRUMBLED ONTO ROAD · VAULT OVER RUBBLE OR ENTER RUIN!'
+        );
+      }
+    };
+    this.world.overgrownCityBuilder.onVehicleCrushedByRubble = (hitPos: THREE.Vector3) => {
+      this.particles.emitVineSnapBurst(hitPos, true);
+      this.particles.emitImpactDust(hitPos, 1.65);
+      this.audio.playTimberSlamSound();
+      this.hud.showCallout('SLAMMED BY FALLING MULTI-STORY BUILDING FACADE!');
+    };
+    this.world.overgrownCityBuilder.onWreckedVehicleHit = (hitPos: THREE.Vector3) => {
+      this.particles.emitImpactDust(hitPos, 1.15);
+      this.audio.playTimberSlamSound();
+    };
+
+    // Level [21] Roman Parthenon & Pantheon Interior Halls Callouts & FX
+    this.world.romanParthenonBuilder.onColumnStartCrack = (warnPos: THREE.Vector3) => {
+      if (warnPos.distanceTo(this.camera.position) < 88) {
+        this.audio.playTimberCrackSound();
+        this.hud.showCallout(
+          'GIANT FLUTED MARBLE COLUMN CRACKING · DODGE NAVE OR CLIMB PERISTYLE GALLERY!'
+        );
+      }
+    };
+    this.world.romanParthenonBuilder.onColumnSlamMarble = (slamPos: THREE.Vector3) => {
+      if (slamPos.distanceTo(this.camera.position) < 102) {
+        this.particles.emitTimberSlamShockwave(slamPos);
+        this.particles.emitImpactDust(slamPos, 1.7);
+        this.audio.playThunderStrikeSound(0.92);
+        this.audio.playTimberSlamSound();
+      }
+      if (slamPos.distanceTo(this.camera.position) < 58) {
+        this.hud.showCallout(
+          'COLOSSAL PARTHENON COLUMN CRASHED ACROSS MARBLE HALL · LAUNCH OFF FALLEN CAPITAL!'
+        );
+      }
+    };
+    this.world.romanParthenonBuilder.onVehicleHitByColumn = (hitPos: THREE.Vector3) => {
+      this.particles.emitVineSnapBurst(hitPos, true);
+      this.particles.emitImpactDust(hitPos, 1.6);
+      this.audio.playTimberSlamSound();
+      this.hud.showCallout('STRUCK BY TOPPLING 19.6M ROMAN MARBLE COLUMN!');
+    };
+    this.world.romanParthenonBuilder.onBrazierPendulumHit = (hitPos: THREE.Vector3) => {
+      this.particles.emitVineSnapBurst(hitPos, true);
+      this.particles.emitImpactDust(hitPos, 1.45);
+      this.audio.playTimberSlamSound();
+      this.hud.showCallout('CLIPPED SWINGING BRONZE PANTHEON FIRE-BRAZIER!');
+    };
+
+    // Boot into Level [20] Post-Nuclear Overgrown Ruined Metropolis (press [N] for [21] Roman Halls)!
+    this.loadBiomeLevel('OVERGROWN_RUINS_CITY', true);
 
     this.bindInputEvents();
     window.addEventListener('resize', () => this.onResize());
@@ -838,10 +909,14 @@ class FrontierSimulationApp {
         this.loadBiomeLevel('AVALANCHE_GALLERY');
       } else if (code === 'Quote') {
         this.loadBiomeLevel('SUBWAY_TBM_BORE');
-      } else if (code === 'Period' || code === 'Comma') {
+      } else if (code === 'Period') {
         this.loadBiomeLevel('DYNAMITE_CLIFFSIDE');
       } else if (code === 'Slash') {
         this.loadBiomeLevel('ICE_GOLEM_GLACIER');
+      } else if (code === 'Comma') {
+        this.loadBiomeLevel('OVERGROWN_RUINS_CITY');
+      } else if (code === 'KeyN') {
+        this.loadBiomeLevel('ROMAN_PARTHENON_HALLS');
       } else if (code === 'KeyP') {
         this.cycleNextBiomeLevel();
       } else if (code === 'KeyR' && this.exploreMode === 'PEACEFUL_DRIVE') {
@@ -1187,7 +1262,8 @@ class FrontierSimulationApp {
         this.world.currentBiome === 'SKYSCRAPER_RIG' ||
         this.world.currentBiome === 'AVALANCHE_GALLERY' ||
         this.world.currentBiome === 'SUBWAY_TBM_BORE' ||
-        this.world.currentBiome === 'DYNAMITE_CLIFFSIDE')
+        this.world.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
+        this.world.currentBiome === 'ROMAN_PARTHENON_HALLS')
     ) {
       const cliffSpec = this.world.getTrailSpec(this.vehicle.position.z);
       const rescueThresholdY =
@@ -1195,6 +1271,8 @@ class FrontierSimulationApp {
           ? -10.5
           : this.world.currentBiome === 'SUBWAY_TBM_BORE'
           ? -12.0
+          : this.world.currentBiome === 'ROMAN_PARTHENON_HALLS'
+          ? -14.0
           : this.world.currentBiome === 'AVALANCHE_GALLERY' ||
             this.world.currentBiome === 'DYNAMITE_CLIFFSIDE'
           ? -18.0
@@ -1211,7 +1289,9 @@ class FrontierSimulationApp {
           this.vehicle.resetAt(this.world, this.vehicle.position.z);
           this.snapDriveCameraImmediate();
           this.hud.showCallout(
-            this.world.currentBiome === 'DYNAMITE_CLIFFSIDE'
+            this.world.currentBiome === 'ROMAN_PARTHENON_HALLS'
+              ? 'ROMAN FORUM HOIST · RETURNED INSIDE MARBLE TEMPLE HALL!'
+              : this.world.currentBiome === 'DYNAMITE_CLIFFSIDE'
               ? 'CANYON GORGE CRANE RESCUE · RETURNED TO CLIFFSIDE HAUL BENCH!'
               : this.world.currentBiome === 'SUBWAY_TBM_BORE'
               ? 'SUBWAY DRAINAGE SUMP RESCUE · RETURNED TO NEAREST METRO STATION OR BORE!'

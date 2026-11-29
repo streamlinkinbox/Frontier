@@ -168,6 +168,18 @@ export class ExpeditionHud {
         name: 'ICE GOLEM',
         sub: 'Giant Snowman Ice-Monster · 14.5m Spiked Ice-Club · Shattered Glacier Craters',
       },
+      {
+        id: 'OVERGROWN_RUINS_CITY',
+        key: ',',
+        name: 'RUINED CITY',
+        sub: 'Post-Nuclear Twisting Streets · Road Trees & Flipped Cars · Crumbling Buildings & Shortcuts',
+      },
+      {
+        id: 'ROMAN_PARTHENON_HALLS',
+        key: 'N',
+        name: 'ROMAN HALLS',
+        sub: '100% Indoor Parthenon & Pantheon Racing · Giant Fluted Columns · Temple-to-Temple Bridges',
+      },
     ];
 
     const levelChipsHtml = levels
@@ -503,7 +515,11 @@ export class ExpeditionHud {
         ? 'ASHEN DEADWOOD ROAD'
         : 'GIANT FOREST';
 
-    if (world.currentBiome === 'ICE_GOLEM_GLACIER') {
+    if (world.currentBiome === 'ROMAN_PARTHENON_HALLS') {
+      zoneName = world.getRomanParthenonHudStatus(focusPos);
+    } else if (world.currentBiome === 'OVERGROWN_RUINS_CITY') {
+      zoneName = world.getOvergrownCityHudStatus(focusPos);
+    } else if (world.currentBiome === 'ICE_GOLEM_GLACIER') {
       zoneName = world.getIceGolemHudStatus(focusPos);
     } else if (world.currentBiome === 'AVALANCHE_GALLERY') {
       const gVel = new THREE.Vector3();

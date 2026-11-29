@@ -28,6 +28,14 @@ import {
   IceGolemGlacierBuilder,
   IceGolemGlacierChunkData,
 } from './iceGolemGlacierSystem';
+import {
+  OvergrownRuinsCityBuilder,
+  OvergrownRuinsCityChunkData,
+} from './overgrownRuinsCitySystem';
+import {
+  RomanParthenonBuilder,
+  RomanParthenonChunkData,
+} from './romanParthenonSystem';
 
 export type BiomeId =
   | 'FOREST'
@@ -48,7 +56,9 @@ export type BiomeId =
   | 'AVALANCHE_GALLERY'
   | 'SUBWAY_TBM_BORE'
   | 'DYNAMITE_CLIFFSIDE'
-  | 'ICE_GOLEM_GLACIER';
+  | 'ICE_GOLEM_GLACIER'
+  | 'OVERGROWN_RUINS_CITY'
+  | 'ROMAN_PARTHENON_HALLS';
 
 export type SurfaceType =
   | 'PACKED_DIRT'
@@ -329,6 +339,32 @@ export const BIOME_SPECS: Record<BiomeId, BiomeAtmosphereSpec> = {
     hemiSkyHex: 0xd8f4ff,
     hemiGroundHex: 0x4a7fa3,
   },
+  OVERGROWN_RUINS_CITY: {
+    id: 'OVERGROWN_RUINS_CITY',
+    title: 'POST-NUCLEAR OVERGROWN RUINED METROPOLIS',
+    subtitle: 'TWISTING BLOCKED STREETS · CRACKED TAR & ROAD TREES · FLIPPED WRECKS · CRUMBLING FACADES & BUILDING SHORTCUTS',
+    fogColorHex: 0x8e9273,
+    fogDensity: 0.0036,
+    skyHorizonRGB: [0.74, 0.72, 0.52],
+    skyZenithRGB: [0.28, 0.38, 0.34],
+    sunColorHex: 0xffd796,
+    sunIntensity: 2.95,
+    hemiSkyHex: 0xd7d6b4,
+    hemiGroundHex: 0x3b472b,
+  },
+  ROMAN_PARTHENON_HALLS: {
+    id: 'ROMAN_PARTHENON_HALLS',
+    title: 'ROMAN PARTHENON & PANTHEON INTERIOR HALLS',
+    subtitle: '100% INDOOR MARBLE TEMPLE-TO-TEMPLE RACING · GIANT FLUTED COLUMNS · TOPPLING SHAFTS & SKY-COLONNADES',
+    fogColorHex: 0xe6dac4,
+    fogDensity: 0.0024,
+    skyHorizonRGB: [0.95, 0.86, 0.72],
+    skyZenithRGB: [0.28, 0.54, 0.84],
+    sunColorHex: 0xfff0cc,
+    sunIntensity: 3.35,
+    hemiSkyHex: 0xfbf2df,
+    hemiGroundHex: 0x7d6e58,
+  },
 };
 
 export interface TrailPointSpec {
@@ -524,6 +560,8 @@ interface ChunkRecord {
   subwayTbmData?: SubwayTbmChunkData;
   dynamiteCliffsideData?: DynamiteCliffsideChunkData;
   iceGolemData?: IceGolemGlacierChunkData;
+  overgrownCityData?: OvergrownRuinsCityChunkData;
+  romanParthenonData?: RomanParthenonChunkData;
 }
 
 // SPACIOUS OPEN-WORLD EXPEDITION DIMENSIONS (320m total width, 72m-108m wide open driving corridor!)
@@ -564,13 +602,15 @@ export class TrailCorridorWorld {
   public readonly canyonBridgeBuilder: CanyonRopeBridgeBuilder;
   public readonly clockworkBuilder: ClockworkFoundryBuilder;
   public readonly cargoMegashipBuilder: CargoMegashipBuilder;
-  public readonly runawayTrainBuilder: RunawayTrainBuilder;
+  public readonly runawayTrainBuilder: CargoMegashipBuilder extends never ? never : RunawayTrainBuilder;
   public readonly stripMineBuilder: StripMineBuilder;
   public readonly skyscraperRigBuilder: SkyscraperRigBuilder;
   public readonly avalancheGalleryBuilder: AvalancheGalleryBuilder;
   public readonly subwayTbmBuilder: SubwayTbmBuilder;
   public readonly dynamiteCliffsideBuilder: DynamiteCliffsideBuilder;
   public readonly iceGolemBuilder: IceGolemGlacierBuilder;
+  public readonly overgrownCityBuilder: OvergrownRuinsCityBuilder;
+  public readonly romanParthenonBuilder: RomanParthenonBuilder;
 
   private terrainMat: THREE.MeshStandardMaterial;
   private rockMat: THREE.MeshStandardMaterial;
@@ -634,6 +674,8 @@ export class TrailCorridorWorld {
     this.subwayTbmBuilder = new SubwayTbmBuilder(textures);
     this.dynamiteCliffsideBuilder = new DynamiteCliffsideBuilder(textures);
     this.iceGolemBuilder = new IceGolemGlacierBuilder(textures);
+    this.overgrownCityBuilder = new OvergrownRuinsCityBuilder(textures);
+    this.romanParthenonBuilder = new RomanParthenonBuilder(textures);
 
     this.terrainMat = new THREE.MeshStandardMaterial({
       map: textures.terrainDetail.map,
@@ -958,6 +1000,22 @@ export class TrailCorridorWorld {
       if (rec.iceGolemData) chunks.push(rec.iceGolemData);
     }
     return this.iceGolemBuilder.getHudStatus(chunks, carPos);
+  }
+
+  public getOvergrownCityHudStatus(carPos: THREE.Vector3): string {
+    const chunks: OvergrownRuinsCityChunkData[] = [];
+    for (const rec of this.activeChunks.values()) {
+      if (rec.overgrownCityData) chunks.push(rec.overgrownCityData);
+    }
+    return this.overgrownCityBuilder.getHudStatus(chunks, carPos);
+  }
+
+  public getRomanParthenonHudStatus(carPos: THREE.Vector3): string {
+    const chunks: RomanParthenonChunkData[] = [];
+    for (const rec of this.activeChunks.values()) {
+      if (rec.romanParthenonData) chunks.push(rec.romanParthenonData);
+    }
+    return this.romanParthenonBuilder.getHudStatus(chunks, carPos);
   }
 
   public getActiveCarnivorousBogChunks(): CarnivorousBogChunkData[] {
@@ -2031,9 +2089,17 @@ export class TrailCorridorWorld {
       if (
         this.currentBiome === 'SUBWAY_TBM_BORE' ||
         this.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
-        this.currentBiome === 'ICE_GOLEM_GLACIER'
+        this.currentBiome === 'ICE_GOLEM_GLACIER' ||
+        this.currentBiome === 'ROMAN_PARTHENON_HALLS'
       ) {
-        return 0; // Aligned straight metro bores, cliffside benches & seamless specular glacier lakes!
+        return 0; // Aligned straight metro bores, cliffside benches, glacier lakes & indoor Roman temples!
+      }
+      if (this.currentBiome === 'OVERGROWN_RUINS_CITY') {
+        // Pronounced post-nuclear city block twists, S-bends, doglegs & street-corner turns (NOT straight)!
+        const cityBendA = Math.sin(zf * 0.025) * 28.5;
+        const blockCorner = Math.sin(zf * 0.054 + 1.15) * 11.2;
+        const alleyDogleg = noise2D(zf * 0.015, 9.3) * 9.0;
+        return (cityBendA + blockCorner + alleyDogleg) * fade;
       }
       if (this.currentBiome === 'AVALANCHE_GALLERY') {
         // Gentle long-radius alpine cliffside sweep so gondola ferries align cleanly across chasms!
@@ -2076,7 +2142,9 @@ export class TrailCorridorWorld {
       this.currentBiome === 'AVALANCHE_GALLERY' ||
       this.currentBiome === 'SUBWAY_TBM_BORE' ||
       this.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
-      this.currentBiome === 'ICE_GOLEM_GLACIER'
+      this.currentBiome === 'ICE_GOLEM_GLACIER' ||
+      this.currentBiome === 'OVERGROWN_RUINS_CITY' ||
+      this.currentBiome === 'ROMAN_PARTHENON_HALLS'
         ? 0 // Level datum!
         : this.currentBiome === 'SINGULARITY'
         ? 38.0 +
@@ -2134,6 +2202,10 @@ export class TrailCorridorWorld {
     const baseHalfWidth =
       this.currentBiome === 'UNDERGROUND_MARKET'
         ? sampleUndergroundMarketHalfWidth(Math.max(0, -z), CHUNK_LENGTH)
+        : this.currentBiome === 'OVERGROWN_RUINS_CITY'
+        ? 21.0
+        : this.currentBiome === 'ROMAN_PARTHENON_HALLS'
+        ? 20.0
         : this.currentBiome === 'AVALANCHE_GALLERY'
         ? 24.0
         : this.currentBiome === 'DYNAMITE_CLIFFSIDE'
@@ -2186,7 +2258,9 @@ export class TrailCorridorWorld {
           this.currentBiome === 'AVALANCHE_GALLERY' ||
           this.currentBiome === 'SUBWAY_TBM_BORE' ||
           this.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
-          this.currentBiome === 'ICE_GOLEM_GLACIER'
+          this.currentBiome === 'ICE_GOLEM_GLACIER' ||
+          this.currentBiome === 'OVERGROWN_RUINS_CITY' ||
+          this.currentBiome === 'ROMAN_PARTHENON_HALLS'
         ? 0
         : smoothstep(0.54, 0.82, mudNoise)) * introFade;
 
@@ -2272,7 +2346,9 @@ export class TrailCorridorWorld {
       this.currentBiome === 'AVALANCHE_GALLERY' ||
       this.currentBiome === 'SUBWAY_TBM_BORE' ||
       this.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
-      this.currentBiome === 'ICE_GOLEM_GLACIER'
+      this.currentBiome === 'ICE_GOLEM_GLACIER' ||
+      this.currentBiome === 'OVERGROWN_RUINS_CITY' ||
+      this.currentBiome === 'ROMAN_PARTHENON_HALLS'
         ? 0
         : d * bankSlope * smoothstep(hw * 1.35, hw * 0.25, absD);
 
@@ -2301,10 +2377,13 @@ export class TrailCorridorWorld {
       this.currentBiome === 'SKYSCRAPER_RIG' ||
       this.currentBiome === 'AVALANCHE_GALLERY' ||
       this.currentBiome === 'SUBWAY_TBM_BORE' ||
-      this.currentBiome === 'DYNAMITE_CLIFFSIDE'
-        ? 0.0 // Precision-machined brass cogwheels, welded steel ship decks, railcar roofs, Bagger-288 & Q-decks!
+      this.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
+      this.currentBiome === 'ROMAN_PARTHENON_HALLS'
+        ? 0.0 // Precision-machined brass cogwheels, welded steel decks & mirror-polished Roman marble!
         : this.currentBiome === 'UNDERGROUND_MARKET'
         ? 0.004 // Smooth tiled subterranean concourse floor!
+        : this.currentBiome === 'OVERGROWN_RUINS_CITY'
+        ? (absD < 18.0 ? ridge2D(x * 0.55, z * 0.55, 2) * 0.065 : 0.0) // Cracked & buckled tar road!
         : this.currentBiome === 'GLACIAL_ICE' || this.currentBiome === 'ICE_GOLEM_GLACIER'
         ? fbm2D(x * 0.15, z * 0.15, 2) * 0.012 // Mirror-smooth flat glacial ice sheet!
         : this.currentBiome === 'CARNIVOROUS_BOG'
@@ -2319,7 +2398,19 @@ export class TrailCorridorWorld {
       fbm2D(x * 0.045, z * 0.045, 3) * (2.4 * forestFlankBlend) +
       ridge2D(x * 0.075, z * 0.075, 2) * (1.4 * forestFlankBlend);
 
-    if (this.currentBiome === 'ICE_GOLEM_GLACIER') {
+    if (this.currentBiome === 'ROMAN_PARTHENON_HALLS') {
+      forestFlankBlend = 0;
+      outerHill = 0;
+      rootMounds = 0;
+      // Sunken `-28.5m` classical Roman Forum courtyard bedrock beneath the colossal indoor marble temples!
+      cliffRelief = -28.5 + smoothstep(26.0, 58.0, absD) * 32.0;
+    } else if (this.currentBiome === 'OVERGROWN_RUINS_CITY') {
+      forestFlankBlend = 0;
+      outerHill = 0;
+      rootMounds = 0;
+      // Flat `0.0m` cracked-tar urban street & hollow ruined building footprint (`±21m`), rising into rubble hills outside!
+      cliffRelief = smoothstep(21.5, 44.0, absD) * (7.5 + fbm2D(x * 0.055, z * 0.055, 2) * 3.4);
+    } else if (this.currentBiome === 'ICE_GOLEM_GLACIER') {
       forestFlankBlend = 0;
       outerHill = 0;
       rootMounds = 0;
@@ -2636,6 +2727,28 @@ export class TrailCorridorWorld {
           }
         }
       }
+      if (rec.overgrownCityData && absD < 30.0) {
+        const cityH = this.overgrownCityBuilder.sampleHeightInChunk(
+          rec.overgrownCityData,
+          x,
+          z,
+          referenceY
+        );
+        if (cityH !== null && cityH > height) {
+          height = cityH;
+        }
+      }
+      if (rec.romanParthenonData && absD < 24.0) {
+        const romanH = this.romanParthenonBuilder.sampleHeightInChunk(
+          rec.romanParthenonData,
+          x,
+          z,
+          referenceY
+        );
+        if (romanH !== null) {
+          height = romanH;
+        }
+      }
       for (const p of rec.puddles) {
         const nx = (x - p.x) / p.radiusX;
         const nz = (z - p.z) / p.radiusZ;
@@ -2657,7 +2770,8 @@ export class TrailCorridorWorld {
       this.currentBiome === 'AVALANCHE_GALLERY' ||
       this.currentBiome === 'SUBWAY_TBM_BORE'
         ? 'STEEL_DECK'
-        : this.currentBiome === 'DYNAMITE_CLIFFSIDE'
+        : this.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
+          this.currentBiome === 'OVERGROWN_RUINS_CITY'
         ? 'PACKED_DIRT'
         : this.currentBiome === 'CLOCKWORK_FOUNDRY'
         ? 'BRASS_GEAR'
@@ -2665,7 +2779,8 @@ export class TrailCorridorWorld {
         ? onRopeBridge
           ? 'ROPE_PLANK'
           : 'MOSS_ROCK'
-        : this.currentBiome === 'UNDERGROUND_MARKET'
+        : this.currentBiome === 'UNDERGROUND_MARKET' ||
+          this.currentBiome === 'ROMAN_PARTHENON_HALLS'
         ? 'MARKET_TILE'
         : this.currentBiome === 'CARNIVOROUS_BOG'
         ? onBogLilyPad
@@ -2686,6 +2801,7 @@ export class TrailCorridorWorld {
       this.currentBiome !== 'GIANT_LOG' &&
       this.currentBiome !== 'GLACIAL_ICE' &&
       this.currentBiome !== 'ICE_GOLEM_GLACIER' &&
+      this.currentBiome !== 'ROMAN_PARTHENON_HALLS' &&
       this.currentBiome !== 'CARNIVOROUS_BOG' &&
       this.currentBiome !== 'UNDERGROUND_MARKET' &&
       this.currentBiome !== 'CANYON_BRIDGES' &&
@@ -2725,6 +2841,8 @@ export class TrailCorridorWorld {
       this.currentBiome !== 'GLACIAL_ICE' &&
       this.currentBiome !== 'ICE_GOLEM_GLACIER' &&
       this.currentBiome !== 'DYNAMITE_CLIFFSIDE' &&
+      this.currentBiome !== 'OVERGROWN_RUINS_CITY' &&
+      this.currentBiome !== 'ROMAN_PARTHENON_HALLS' &&
       this.currentBiome !== 'CARNIVOROUS_BOG' &&
       this.currentBiome !== 'UNDERGROUND_MARKET' &&
       this.currentBiome !== 'CANYON_BRIDGES' &&
@@ -2990,7 +3108,9 @@ export class TrailCorridorWorld {
         this.currentBiome !== 'AVALANCHE_GALLERY' &&
         this.currentBiome !== 'SUBWAY_TBM_BORE' &&
         this.currentBiome !== 'DYNAMITE_CLIFFSIDE' &&
-        this.currentBiome !== 'ICE_GOLEM_GLACIER') ||
+        this.currentBiome !== 'ICE_GOLEM_GLACIER' &&
+        this.currentBiome !== 'OVERGROWN_RUINS_CITY' &&
+        this.currentBiome !== 'ROMAN_PARTHENON_HALLS') ||
       passiveObserver
     ) {
       return;
@@ -3090,6 +3210,22 @@ export class TrailCorridorWorld {
       if (rec?.iceGolemData) {
         this.iceGolemBuilder.resolveCollisionsInChunk(
           rec.iceGolemData,
+          carPos,
+          linearVel,
+          1.95
+        );
+      }
+      if (rec?.overgrownCityData) {
+        this.overgrownCityBuilder.resolveCollisionsInChunk(
+          rec.overgrownCityData,
+          carPos,
+          linearVel,
+          1.95
+        );
+      }
+      if (rec?.romanParthenonData) {
+        this.romanParthenonBuilder.resolveCollisionsInChunk(
+          rec.romanParthenonData,
           carPos,
           linearVel,
           1.95
@@ -3527,6 +3663,24 @@ export class TrailCorridorWorld {
           vehiclePos
         );
       }
+      // 22. POST-NUCLEAR OVERGROWN RUINED METROPOLIS: Fragile Crumbling Skyscraper Facades!
+      if (rec.overgrownCityData) {
+        this.overgrownCityBuilder.updateOvergrownCityChunk(
+          rec.overgrownCityData,
+          elapsedTime,
+          dt,
+          vehiclePos
+        );
+      }
+      // 23. ROMAN PARTHENON & PANTHEON INTERIOR HALLS: Toppling Giant Marble Columns & Swinging Braziers!
+      if (rec.romanParthenonData) {
+        this.romanParthenonBuilder.updateRomanParthenonChunk(
+          rec.romanParthenonData,
+          elapsedTime,
+          dt,
+          vehiclePos
+        );
+      }
     }
 
     this.singularityBuilder.stepGlobalStormFx(
@@ -3633,6 +3787,40 @@ export class TrailCorridorWorld {
    */
   public sampleDustDevilForce(pos: THREE.Vector3, outForce: THREE.Vector3): boolean {
     outForce.set(0, 0, 0);
+    if (this.currentBiome === 'OVERGROWN_RUINS_CITY') {
+      const cIdx = Math.floor(-pos.z / CHUNK_LENGTH);
+      for (let ci = cIdx - 1; ci <= cIdx + 1; ci++) {
+        const rec = this.activeChunks.get(ci);
+        if (
+          rec?.overgrownCityData &&
+          this.overgrownCityBuilder.sampleCrumbleShockwaveInChunk(
+            rec.overgrownCityData,
+            pos,
+            outForce
+          )
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
+    if (this.currentBiome === 'ROMAN_PARTHENON_HALLS') {
+      const cIdx = Math.floor(-pos.z / CHUNK_LENGTH);
+      for (let ci = cIdx - 1; ci <= cIdx + 1; ci++) {
+        const rec = this.activeChunks.get(ci);
+        if (
+          rec?.romanParthenonData &&
+          this.romanParthenonBuilder.sampleColumnShockwaveInChunk(
+            rec.romanParthenonData,
+            pos,
+            outForce
+          )
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
     if (this.currentBiome === 'ICE_GOLEM_GLACIER') {
       const cIdx = Math.floor(-pos.z / CHUNK_LENGTH);
       for (let ci = cIdx - 1; ci <= cIdx + 1; ci++) {
@@ -3855,6 +4043,10 @@ export class TrailCorridorWorld {
         ? 79411
         : biome === 'ICE_GOLEM_GLACIER'
         ? 88931
+        : biome === 'OVERGROWN_RUINS_CITY'
+        ? 92717
+        : biome === 'ROMAN_PARTHENON_HALLS'
+        ? 97543
         : 0;
     const rng = mulberry32(((chunkIndex + 4096 + biomeSalt) * 2654435761) >>> 0);
     const isSafeZone = (z: number) => Math.abs(z) < 28;
@@ -3881,6 +4073,8 @@ export class TrailCorridorWorld {
       biome !== 'DESERT' &&
       biome !== 'GLACIAL_ICE' &&
       biome !== 'ICE_GOLEM_GLACIER' &&
+      biome !== 'OVERGROWN_RUINS_CITY' &&
+      biome !== 'ROMAN_PARTHENON_HALLS' &&
       biome !== 'CARNIVOROUS_BOG' &&
       biome !== 'UNDERGROUND_MARKET' &&
       biome !== 'CANYON_BRIDGES' &&
@@ -4097,7 +4291,18 @@ export class TrailCorridorWorld {
         const outerMask = smoothstep(hw + 8.0, hw + 55.0, absD);
         const patchVar = fbm2D(x * 0.08, z * 0.08, 2) * 0.1;
 
-        if (biome === 'DYNAMITE_CLIFFSIDE') {
+        if (biome === 'ROMAN_PARTHENON_HALLS') {
+          // Warm sunlit Roman Forum travertine & classical marble courtyard stone below the temples!
+          tmpColor.setHex(0xd6cbb8).lerp(new THREE.Color(0x9e8f76), outerMask * 0.65);
+          tmpColor.offsetHSL(0, 0, patchVar * 0.28);
+        } else if (biome === 'OVERGROWN_RUINS_CITY') {
+          // Cracked dark asphalt tar (`±14m`) with emerald grass fissures, rising into moss-reclaimed concrete ruins!
+          const grassCrack = smoothstep(0.42, 0.78, fbm2D(x * 0.24, z * 0.24, 2) * 0.5 + 0.5);
+          const curbBlend = smoothstep(13.5, 22.0, absD);
+          tmpColor.setHex(0x2d3033).lerp(new THREE.Color(0x476e2e), grassCrack * 0.62);
+          tmpColor.lerp(new THREE.Color(0x415b2d), curbBlend * 0.78);
+          tmpColor.offsetHSL(0, 0, patchVar * 0.4);
+        } else if (biome === 'DYNAMITE_CLIFFSIDE') {
           // Sun-baked red-ochre canyon cliff strata (`+74m`) plunging into mineral canyon gorge (`-46m`)!
           const cliffMask = smoothstep(-28.0, 12.0, s.height);
           const strataBand = Math.sin(s.height * 0.42) * 0.5 + 0.5;
@@ -4616,6 +4821,26 @@ export class TrailCorridorWorld {
         obstacles,
         () => this.nextObstacleId++
       );
+    } else if (biome === 'OVERGROWN_RUINS_CITY') {
+      chunkRecord.overgrownCityData = this.overgrownCityBuilder.populateOvergrownCityChunk(
+        chunkGroup,
+        chunkIndex,
+        zStart,
+        CHUNK_LENGTH,
+        (z) => this.getTrailSpec(z).centerX,
+        obstacles,
+        () => this.nextObstacleId++
+      );
+    } else if (biome === 'ROMAN_PARTHENON_HALLS') {
+      chunkRecord.romanParthenonData = this.romanParthenonBuilder.populateRomanParthenonChunk(
+        chunkGroup,
+        chunkIndex,
+        zStart,
+        CHUNK_LENGTH,
+        (z) => this.getTrailSpec(z).centerX,
+        obstacles,
+        () => this.nextObstacleId++
+      );
     }
 
     // F. GIANT DRIVE-THROUGH HOLLOW FALLEN LOG TUNNEL (Forest!)
@@ -4739,7 +4964,9 @@ export class TrailCorridorWorld {
       biome === 'AVALANCHE_GALLERY' ||
       biome === 'SUBWAY_TBM_BORE' ||
       biome === 'DYNAMITE_CLIFFSIDE' ||
-      biome === 'ICE_GOLEM_GLACIER'
+      biome === 'ICE_GOLEM_GLACIER' ||
+      biome === 'OVERGROWN_RUINS_CITY' ||
+      biome === 'ROMAN_PARTHENON_HALLS'
         ? 0
         : biome === 'RUNAWAY_TRAINS'
         ? 16
@@ -4842,7 +5069,9 @@ export class TrailCorridorWorld {
       biome === 'AVALANCHE_GALLERY' ||
       biome === 'SUBWAY_TBM_BORE' ||
       biome === 'DYNAMITE_CLIFFSIDE' ||
-      biome === 'ICE_GOLEM_GLACIER'
+      biome === 'ICE_GOLEM_GLACIER' ||
+      biome === 'OVERGROWN_RUINS_CITY' ||
+      biome === 'ROMAN_PARTHENON_HALLS'
         ? 0
         : biome === 'SINGULARITY'
         ? 2
@@ -5006,8 +5235,11 @@ export class TrailCorridorWorld {
           biome === 'AVALANCHE_GALLERY' ||
           biome === 'SUBWAY_TBM_BORE' ||
           biome === 'DYNAMITE_CLIFFSIDE' ||
-          biome === 'ICE_GOLEM_GLACIER'
+          biome === 'ICE_GOLEM_GLACIER' ||
+          biome === 'ROMAN_PARTHENON_HALLS'
         ? 0
+        : biome === 'OVERGROWN_RUINS_CITY'
+        ? 65
         : biome === 'CARNIVOROUS_BOG'
         ? 45
         : biome === 'SWAMP'
