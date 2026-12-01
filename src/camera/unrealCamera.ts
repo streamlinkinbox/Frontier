@@ -248,6 +248,15 @@ export class UnrealObserverCamera {
       );
       spawnX = sr.x;
       groundY = sr.y - 0.82;
+    } else if (world.currentBiome === 'GIANT_FUNGI_FOREST') {
+      const gf = world.giantFungiBuilder.findNearestFungiSpawn(
+        spawnX,
+        z,
+        (sz) => world.getTrailSpec(sz).centerX,
+        (sx, sz) => world.sampleHeightRaw(sx, sz).height
+      );
+      spawnX = gf.x;
+      groundY = gf.y - 0.82;
     }
 
     let camY = groundY + heightAboveGround;

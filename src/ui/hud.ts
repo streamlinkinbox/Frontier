@@ -186,6 +186,12 @@ export class ExpeditionHud {
         name: 'SHIPWRECK REEF',
         sub: 'Open Abyssal Seafloor · Drive-Through Galleons · Coral Arches · Clams & Tsunami Waves',
       },
+      {
+        id: 'GIANT_FUNGI_FOREST',
+        key: 'G',
+        name: 'GIANT FUNGI',
+        sub: 'Bioluminescent Fungi Forest · Hollow Stalk Tunnels · Mycelium Arches · Bounce Caps & Puffballs',
+      },
     ];
 
     const levelChipsHtml = levels
@@ -521,7 +527,9 @@ export class ExpeditionHud {
         ? 'ASHEN DEADWOOD ROAD'
         : 'GIANT FOREST';
 
-    if (world.currentBiome === 'SUNKEN_SHIPWRECK_REEF') {
+    if (world.currentBiome === 'GIANT_FUNGI_FOREST') {
+      zoneName = world.getGiantFungiHudStatus(focusPos);
+    } else if (world.currentBiome === 'SUNKEN_SHIPWRECK_REEF') {
       zoneName = world.getShipwreckReefHudStatus(focusPos);
     } else if (world.currentBiome === 'ROMAN_PARTHENON_HALLS') {
       zoneName = world.getRomanParthenonHudStatus(focusPos);

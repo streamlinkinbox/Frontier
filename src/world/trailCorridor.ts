@@ -40,6 +40,10 @@ import {
   ShipwreckReefBuilder,
   ShipwreckReefChunkData,
 } from './shipwreckReefSystem';
+import {
+  GiantFungiForestBuilder,
+  GiantFungiChunkData,
+} from './giantFungiForestSystem';
 
 export type BiomeId =
   | 'FOREST'
@@ -63,7 +67,8 @@ export type BiomeId =
   | 'ICE_GOLEM_GLACIER'
   | 'OVERGROWN_RUINS_CITY'
   | 'ROMAN_PARTHENON_HALLS'
-  | 'SUNKEN_SHIPWRECK_REEF';
+  | 'SUNKEN_SHIPWRECK_REEF'
+  | 'GIANT_FUNGI_FOREST';
 
 export type SurfaceType =
   | 'PACKED_DIRT'
@@ -383,6 +388,19 @@ export const BIOME_SPECS: Record<BiomeId, BiomeAtmosphereSpec> = {
     hemiSkyHex: 0x9ef0f2,
     hemiGroundHex: 0x244a4d,
   },
+  GIANT_FUNGI_FOREST: {
+    id: 'GIANT_FUNGI_FOREST',
+    title: 'BIOLUMINESCENT GIANT FUNGI FOREST & MYCELIUM HOLLOW',
+    subtitle: 'OPEN PROCEDURAL FUNGAL GROVE · HOLLOW STALK TUNNELS · MYCELIUM ARCHES · BOUNCE CAPS & VOLATILE PUFFBALLS',
+    fogColorHex: 0x3b2a5c,
+    fogDensity: 0.0034,
+    skyHorizonRGB: [0.34, 0.24, 0.56],
+    skyZenithRGB: [0.07, 0.09, 0.24],
+    sunColorHex: 0xd9f2ff,
+    sunIntensity: 2.85,
+    hemiSkyHex: 0x8ae8ff,
+    hemiGroundHex: 0x2b1d45,
+  },
 };
 
 export interface TrailPointSpec {
@@ -581,6 +599,7 @@ interface ChunkRecord {
   overgrownCityData?: OvergrownRuinsCityChunkData;
   romanParthenonData?: RomanParthenonChunkData;
   shipwreckReefData?: ShipwreckReefChunkData;
+  giantFungiData?: GiantFungiChunkData;
 }
 
 // SPACIOUS OPEN-WORLD EXPEDITION DIMENSIONS (320m total width, 72m-108m wide open driving corridor!)
@@ -633,6 +652,7 @@ export class TrailCorridorWorld {
   public readonly overgrownCityBuilder: OvergrownRuinsCityBuilder;
   public readonly romanParthenonBuilder: RomanParthenonBuilder;
   public readonly shipwreckReefBuilder: ShipwreckReefBuilder;
+  public readonly giantFungiBuilder: GiantFungiForestBuilder;
 
   private terrainMat: THREE.MeshStandardMaterial;
   private rockMat: THREE.MeshStandardMaterial;
@@ -699,6 +719,7 @@ export class TrailCorridorWorld {
     this.overgrownCityBuilder = new OvergrownRuinsCityBuilder(textures);
     this.romanParthenonBuilder = new RomanParthenonBuilder(textures);
     this.shipwreckReefBuilder = new ShipwreckReefBuilder(textures);
+    this.giantFungiBuilder = new GiantFungiForestBuilder(textures);
 
     this.terrainMat = new THREE.MeshStandardMaterial({
       map: textures.terrainDetail.map,
@@ -1047,6 +1068,14 @@ export class TrailCorridorWorld {
       if (rec.shipwreckReefData) chunks.push(rec.shipwreckReefData);
     }
     return this.shipwreckReefBuilder.getHudStatus(carPos, chunks);
+  }
+
+  public getGiantFungiHudStatus(carPos: THREE.Vector3): string {
+    const chunks: GiantFungiChunkData[] = [];
+    for (const rec of this.activeChunks.values()) {
+      if (rec.giantFungiData) chunks.push(rec.giantFungiData);
+    }
+    return this.giantFungiBuilder.getHudStatus(carPos, chunks);
   }
 
   public getActiveCarnivorousBogChunks(): CarnivorousBogChunkData[] {
@@ -2152,6 +2181,13 @@ export class TrailCorridorWorld {
         const eddy = fbm2D(zf * 0.014, 31.8 + seedCoord, 3) * 17.0;
         return (reefSweep + sandbarTurn + eddy) * fade;
       }
+      if (this.currentBiome === 'GIANT_FUNGI_FOREST') {
+        // Winding bioluminescent mycelium glades, fairy-ring clearings & tangled fungal root bends!
+        const gladeSweep = Math.sin(zf * 0.016 + seedPhase) * 27.5 * seedSign;
+        const sporeClearing = Math.sin(zf * 0.039 - seedPhase * 1.45) * 11.2;
+        const myceliumDrift = fbm2D(zf * 0.013, 47.6 + seedCoord, 3) * 18.0;
+        return (gladeSweep + sporeClearing + myceliumDrift) * fade;
+      }
       if (this.currentBiome === 'AVALANCHE_GALLERY') {
         return Math.sin(zf * 0.0038 + seedPhase) * 7.5 * fade;
       }
@@ -2179,6 +2215,8 @@ export class TrailCorridorWorld {
         ? 1.65
         : this.currentBiome === 'SWAMP' || this.currentBiome === 'SUNKEN_SHIPWRECK_REEF'
         ? 0.55
+        : this.currentBiome === 'GIANT_FUNGI_FOREST'
+        ? 0.72
         : 1.0;
     const elevFade = smoothstep(10, 60, distForward);
     const cliffRollerFade = smoothstep(20, 82, distForward);
@@ -2223,7 +2261,8 @@ export class TrailCorridorWorld {
     } else if (
       distForward > 75 &&
       (this.currentBiome === 'OVERGROWN_RUINS_CITY' ||
-        this.currentBiome === 'SUNKEN_SHIPWRECK_REEF')
+        this.currentBiome === 'SUNKEN_SHIPWRECK_REEF' ||
+        this.currentBiome === 'GIANT_FUNGI_FOREST')
     ) {
       const forkNoise = fbm2D(z * 0.011, 63.4 + seedCoord, 2) * 0.5 + 0.5;
       splitFactor = smoothstep(0.46, 0.68, forkNoise);
@@ -2241,8 +2280,9 @@ export class TrailCorridorWorld {
         : this.currentBiome === 'SINGULARITY'
         ? 19.0
         : this.currentBiome === 'OVERGROWN_RUINS_CITY' ||
-          this.currentBiome === 'SUNKEN_SHIPWRECK_REEF'
-        ? 21.0
+          this.currentBiome === 'SUNKEN_SHIPWRECK_REEF' ||
+          this.currentBiome === 'GIANT_FUNGI_FOREST'
+        ? 21.5
         : 18.5);
 
     // Periodic Flash-Flood Hillside Mudslide Zone (occurs in non-split stretches in FOREST & SWAMP!)
@@ -2270,6 +2310,8 @@ export class TrailCorridorWorld {
         ? clamp(38.0 + widthWave * 0.75 * introFade, 33.0, 46.0) // Wide-open 76m-92m multi-street urban wasteland!
         : this.currentBiome === 'SUNKEN_SHIPWRECK_REEF'
         ? clamp(41.0 + widthWave * 0.85 * introFade, 35.0, 49.0) // Wide-open 82m-98m storm-drained seafloor!
+        : this.currentBiome === 'GIANT_FUNGI_FOREST'
+        ? clamp(43.0 + widthWave * 0.9 * introFade, 37.0, 51.0) // Wide-open 88m-112m bioluminescent fungi forest floor!
         : this.currentBiome === 'ROMAN_PARTHENON_HALLS'
         ? 20.0
         : this.currentBiome === 'AVALANCHE_GALLERY'
@@ -2312,6 +2354,8 @@ export class TrailCorridorWorld {
         ? smoothstep(0.32, 0.68, mudNoise)
         : this.currentBiome === 'SUNKEN_SHIPWRECK_REEF'
         ? smoothstep(0.62, 0.88, mudNoise) * 0.42
+        : this.currentBiome === 'GIANT_FUNGI_FOREST'
+        ? smoothstep(0.54, 0.82, mudNoise) * 0.48
         : this.currentBiome === 'DESERT' ||
           this.currentBiome === 'SINGULARITY' ||
           this.currentBiome === 'GLACIAL_ICE' ||
@@ -2456,6 +2500,8 @@ export class TrailCorridorWorld {
             : 0.0) // Buckled, cracked nuclear-blast asphalt & concrete slabs!
         : this.currentBiome === 'SUNKEN_SHIPWRECK_REEF'
         ? Math.sin(x * 0.14 + z * 0.11) * 0.14 + fbm2D(x * 0.22, z * 0.22, 2) * 0.075 // Rippled storm-drained seafloor sandbars!
+        : this.currentBiome === 'GIANT_FUNGI_FOREST'
+        ? fbm2D(x * 0.18, z * 0.18, 2) * 0.14 + Math.sin(x * 0.09 - z * 0.12) * 0.11 // Spongy mossy mycelium forest hummocks!
         : this.currentBiome === 'GLACIAL_ICE' || this.currentBiome === 'ICE_GOLEM_GLACIER'
         ? fbm2D(x * 0.15, z * 0.15, 2) * 0.012 // Mirror-smooth flat glacial ice sheet!
         : this.currentBiome === 'CARNIVOROUS_BOG'
@@ -2490,6 +2536,13 @@ export class TrailCorridorWorld {
       // Wide-open storm-drained abyssal seafloor rising into jagged coral-encrusted trench walls outside `hw + 8m`!
       cliffRelief =
         smoothstep(hw + 8.0, hw + 38.0, absD) * (18.5 + ridge2D(x * 0.06, z * 0.06, 3) * 7.5);
+    } else if (this.currentBiome === 'GIANT_FUNGI_FOREST') {
+      forestFlankBlend = 0;
+      outerHill = 0;
+      rootMounds = 0;
+      // Wide-open 88m-112m spongy mycelium forest floor rising into ancient fungal hollow banks outside `hw + 7m`!
+      cliffRelief =
+        smoothstep(hw + 7.0, hw + 36.0, absD) * (15.5 + fbm2D(x * 0.055, z * 0.055, 3) * 6.5);
     } else if (this.currentBiome === 'ICE_GOLEM_GLACIER') {
       forestFlankBlend = 0;
       outerHill = 0;
@@ -2844,6 +2897,19 @@ export class TrailCorridorWorld {
         height = reefSample.height;
         if (reefSample.waterDepth > waterDepth) {
           waterDepth = reefSample.waterDepth;
+        }
+      }
+      if (rec.giantFungiData && absD < 66.0) {
+        const fungiSample = this.giantFungiBuilder.sampleHeightInChunk(
+          rec.giantFungiData,
+          x,
+          z,
+          height,
+          referenceY
+        );
+        height = fungiSample.height;
+        if (fungiSample.waterDepth > waterDepth) {
+          waterDepth = fungiSample.waterDepth;
         }
       }
       for (const p of rec.puddles) {
@@ -3208,7 +3274,8 @@ export class TrailCorridorWorld {
         this.currentBiome !== 'ICE_GOLEM_GLACIER' &&
         this.currentBiome !== 'OVERGROWN_RUINS_CITY' &&
         this.currentBiome !== 'ROMAN_PARTHENON_HALLS' &&
-        this.currentBiome !== 'SUNKEN_SHIPWRECK_REEF') ||
+        this.currentBiome !== 'SUNKEN_SHIPWRECK_REEF' &&
+        this.currentBiome !== 'GIANT_FUNGI_FOREST') ||
       passiveObserver
     ) {
       return;
@@ -3332,6 +3399,14 @@ export class TrailCorridorWorld {
       if (rec?.shipwreckReefData) {
         this.shipwreckReefBuilder.resolveCollisionsInChunk(
           rec.shipwreckReefData,
+          carPos,
+          linearVel,
+          1.95
+        );
+      }
+      if (rec?.giantFungiData) {
+        this.giantFungiBuilder.resolveCollisionsInChunk(
+          rec.giantFungiData,
           carPos,
           linearVel,
           1.95
@@ -3796,6 +3871,15 @@ export class TrailCorridorWorld {
           vehiclePos
         );
       }
+      // 25. BIOLUMINESCENT GIANT FUNGI FOREST: Bounce-Caps, Swelling Puffball Spore-Pods & Toppling Toadstools!
+      if (rec.giantFungiData) {
+        this.giantFungiBuilder.updateGiantFungiChunk(
+          rec.giantFungiData,
+          elapsedTime,
+          dt,
+          vehiclePos
+        );
+      }
     }
 
     this.singularityBuilder.stepGlobalStormFx(
@@ -3902,6 +3986,19 @@ export class TrailCorridorWorld {
    */
   public sampleDustDevilForce(pos: THREE.Vector3, outForce: THREE.Vector3): boolean {
     outForce.set(0, 0, 0);
+    if (this.currentBiome === 'GIANT_FUNGI_FOREST') {
+      const cIdx = Math.floor(-pos.z / CHUNK_LENGTH);
+      for (let ci = cIdx - 1; ci <= cIdx + 1; ci++) {
+        const rec = this.activeChunks.get(ci);
+        if (
+          rec?.giantFungiData &&
+          this.giantFungiBuilder.sampleFungiForcesInChunk(rec.giantFungiData, pos, outForce)
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
     if (this.currentBiome === 'SUNKEN_SHIPWRECK_REEF') {
       const cIdx = Math.floor(-pos.z / CHUNK_LENGTH);
       for (let ci = cIdx - 1; ci <= cIdx + 1; ci++) {
@@ -4181,6 +4278,8 @@ export class TrailCorridorWorld {
         ? 97543
         : biome === 'SUNKEN_SHIPWRECK_REEF'
         ? 104729
+        : biome === 'GIANT_FUNGI_FOREST'
+        ? 112909
         : 0;
     const rng = mulberry32(
       (((chunkIndex + 4096 + biomeSalt) * 2654435761) ^ Math.imul(this.runSeed, 1597334677)) >>> 0
@@ -4212,6 +4311,7 @@ export class TrailCorridorWorld {
       biome !== 'OVERGROWN_RUINS_CITY' &&
       biome !== 'ROMAN_PARTHENON_HALLS' &&
       biome !== 'SUNKEN_SHIPWRECK_REEF' &&
+      biome !== 'GIANT_FUNGI_FOREST' &&
       biome !== 'CARNIVOROUS_BOG' &&
       biome !== 'UNDERGROUND_MARKET' &&
       biome !== 'CANYON_BRIDGES' &&
@@ -4441,6 +4541,15 @@ export class TrailCorridorWorld {
           tmpColor.lerp(new THREE.Color(0x285c54), kelpAlgae * 0.52);
           tmpColor.lerp(new THREE.Color(0x3a4859), coralWall * 0.78);
           tmpColor.offsetHSL(0, 0, patchVar * 0.38);
+        } else if (biome === 'GIANT_FUNGI_FOREST') {
+          // Rich forest loam & emerald moss laced with glowing violet-cyan mycelium hyphae webs!
+          const mossCarpet = smoothstep(0.32, 0.74, fbm2D(x * 0.18, z * 0.18, 2) * 0.5 + 0.5);
+          const hyphaeVeins = smoothstep(0.68, 0.88, ridge2D(x * 0.34, z * 0.34, 2));
+          const hollowSlope = smoothstep(hw + 4.0, hw + 28.0, absD);
+          tmpColor.setHex(0x281e38).lerp(new THREE.Color(0x1f5946), mossCarpet * 0.68);
+          tmpColor.lerp(new THREE.Color(0x6d3ab8), hyphaeVeins * 0.55);
+          tmpColor.lerp(new THREE.Color(0x1c2b3d), hollowSlope * 0.72);
+          tmpColor.offsetHSL(0, 0, patchVar * 0.36);
         } else if (biome === 'OVERGROWN_RUINS_CITY') {
           // Wide-open cracked nuclear-blast asphalt & concrete blocks laced with emerald/rad-moss fissures!
           const grassCrack = smoothstep(0.38, 0.74, fbm2D(x * 0.22, z * 0.22, 2) * 0.5 + 0.5);
@@ -5012,6 +5121,22 @@ export class TrailCorridorWorld {
         () => this.nextAnchorId++,
         () => this.nextRootId++
       );
+    } else if (biome === 'GIANT_FUNGI_FOREST') {
+      chunkRecord.giantFungiData = this.giantFungiBuilder.populateGiantFungiChunk(
+        chunkGroup,
+        chunkIndex,
+        zStart,
+        CHUNK_LENGTH,
+        (z) => this.getTrailSpec(z).centerX,
+        (x, z) => this.sampleHeightRaw(x, z).height,
+        obstacles,
+        () => this.nextObstacleId++,
+        this.runSeed,
+        anchors,
+        rootAnchors,
+        () => this.nextAnchorId++,
+        () => this.nextRootId++
+      );
     }
 
     // F. GIANT DRIVE-THROUGH HOLLOW FALLEN LOG TUNNEL (Forest!)
@@ -5138,7 +5263,8 @@ export class TrailCorridorWorld {
       biome === 'ICE_GOLEM_GLACIER' ||
       biome === 'OVERGROWN_RUINS_CITY' ||
       biome === 'ROMAN_PARTHENON_HALLS' ||
-      biome === 'SUNKEN_SHIPWRECK_REEF'
+      biome === 'SUNKEN_SHIPWRECK_REEF' ||
+      biome === 'GIANT_FUNGI_FOREST'
         ? 0
         : biome === 'RUNAWAY_TRAINS'
         ? 16
@@ -5245,7 +5371,7 @@ export class TrailCorridorWorld {
       biome === 'OVERGROWN_RUINS_CITY' ||
       biome === 'ROMAN_PARTHENON_HALLS'
         ? 0
-        : biome === 'SUNKEN_SHIPWRECK_REEF'
+        : biome === 'SUNKEN_SHIPWRECK_REEF' || biome === 'GIANT_FUNGI_FOREST'
         ? 3
         : biome === 'SINGULARITY'
         ? 2
@@ -5375,8 +5501,8 @@ export class TrailCorridorWorld {
       }
     }
 
-    // Sunbeams (Forest & Swamp!)
-    if (biome === 'FOREST' || biome === 'SWAMP') {
+    // Sunbeams (Forest, Swamp & Giant Fungi Forest!)
+    if (biome === 'FOREST' || biome === 'SWAMP' || biome === 'GIANT_FUNGI_FOREST') {
       for (let i = 0; i < 5; i++) {
         const z = zStart - ((i + 0.3) / 5) * CHUNK_LENGTH;
         const spec = this.getTrailSpec(z);
@@ -5412,6 +5538,8 @@ export class TrailCorridorWorld {
           biome === 'ICE_GOLEM_GLACIER' ||
           biome === 'ROMAN_PARTHENON_HALLS'
         ? 0
+        : biome === 'GIANT_FUNGI_FOREST'
+        ? 115
         : biome === 'OVERGROWN_RUINS_CITY'
         ? 95
         : biome === 'SUNKEN_SHIPWRECK_REEF'

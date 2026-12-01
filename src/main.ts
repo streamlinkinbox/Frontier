@@ -41,6 +41,7 @@ const BIOME_ORDER: BiomeId[] = [
   'OVERGROWN_RUINS_CITY',
   'ROMAN_PARTHENON_HALLS',
   'SUNKEN_SHIPWRECK_REEF',
+  'GIANT_FUNGI_FOREST',
 ];
 const LEVEL_PORTAL_Z = -860;
 
@@ -742,8 +743,44 @@ class FrontierSimulationApp {
       this.audio.playTimberCrackSound();
     };
 
-    // Boot directly into Level [22] Abyssal Shipwreck Graveyard & Tsunami Reef ([B])!
-    this.loadBiomeLevel('SUNKEN_SHIPWRECK_REEF', true);
+    // Level [23] Bioluminescent Giant Fungi Forest & Mycelium Hollow ([G]) audio & VFX callbacks!
+    this.world.giantFungiBuilder.onToadstoolCapBounce = (bouncePos: THREE.Vector3) => {
+      this.particles.emitIceShatterBurst(bouncePos, 24);
+      this.audio.playTimberSlamSound();
+      this.hud.showCallout('LAUNCHED SKYWARD OFF ELASTIC BOUNCE-CAP TOADSTOOL!');
+    };
+    this.world.giantFungiBuilder.onPuffballSporeBurst = (podPos: THREE.Vector3, hitCar: boolean) => {
+      if (podPos.distanceTo(this.camera.position) < 95) {
+        this.particles.emitImpactDust(podPos, 1.85);
+        this.particles.emitTimberSlamShockwave(podPos);
+        this.audio.playTimberCrackSound();
+      }
+      if (hitCar) {
+        this.hud.showCallout('VOLATILE GIANT PUFFBALL BURST · SPORE SHOCKWAVE!');
+      }
+    };
+    this.world.giantFungiBuilder.onGiantMushroomStartCreak = (stalkPos: THREE.Vector3) => {
+      if (stalkPos.distanceTo(this.camera.position) < 80) {
+        this.audio.playTimberCrackSound();
+      }
+    };
+    this.world.giantFungiBuilder.onGiantMushroomSlam = (slamPos: THREE.Vector3) => {
+      if (slamPos.distanceTo(this.camera.position) < 95) {
+        this.particles.emitTimberSlamShockwave(slamPos);
+        this.particles.emitImpactDust(slamPos, 1.9);
+        this.audio.playTimberSlamSound();
+      }
+      if (slamPos.distanceTo(this.camera.position) < 46) {
+        this.hud.showCallout('COLOSSAL TOADSTOOL TOPPLED · VAULT THE FALLEN STALK!');
+      }
+    };
+    this.world.giantFungiBuilder.onTunnelWallBump = (hitPos: THREE.Vector3) => {
+      this.particles.emitImpactDust(hitPos, 1.05);
+      this.audio.playTimberCrackSound();
+    };
+
+    // Boot directly into Level [23] Bioluminescent Giant Fungi Forest & Mycelium Hollow ([G])!
+    this.loadBiomeLevel('GIANT_FUNGI_FOREST', true);
 
     this.bindInputEvents();
     window.addEventListener('resize', () => this.onResize());
@@ -956,6 +993,8 @@ class FrontierSimulationApp {
         this.loadBiomeLevel('ROMAN_PARTHENON_HALLS');
       } else if (code === 'KeyB') {
         this.loadBiomeLevel('SUNKEN_SHIPWRECK_REEF');
+      } else if (code === 'KeyG') {
+        this.loadBiomeLevel('GIANT_FUNGI_FOREST');
       } else if (code === 'KeyP') {
         this.cycleNextBiomeLevel();
       } else if (code === 'KeyR' && this.exploreMode === 'PEACEFUL_DRIVE') {

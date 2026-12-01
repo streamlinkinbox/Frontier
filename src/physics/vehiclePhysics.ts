@@ -275,7 +275,8 @@ export class VehicleRigidBody {
       world.currentBiome === 'ICE_GOLEM_GLACIER' ||
       world.currentBiome === 'OVERGROWN_RUINS_CITY' ||
       world.currentBiome === 'ROMAN_PARTHENON_HALLS' ||
-      world.currentBiome === 'SUNKEN_SHIPWRECK_REEF'
+      world.currentBiome === 'SUNKEN_SHIPWRECK_REEF' ||
+      world.currentBiome === 'GIANT_FUNGI_FOREST'
     ) {
       const checkX =
         Math.abs(this.position.z - z) < 25 &&
@@ -301,10 +302,18 @@ export class VehicleRigidBody {
         world.currentBiome === 'OVERGROWN_RUINS_CITY' ||
         world.currentBiome === 'ROMAN_PARTHENON_HALLS' ||
         world.currentBiome === 'SUNKEN_SHIPWRECK_REEF' ||
+        world.currentBiome === 'GIANT_FUNGI_FOREST' ||
         (world.currentBiome === 'SKYSCRAPER_RIG' && targetZ > -38.0)
       ) {
         const isl =
-          world.currentBiome === 'SUNKEN_SHIPWRECK_REEF'
+          world.currentBiome === 'GIANT_FUNGI_FOREST'
+            ? world.giantFungiBuilder.findNearestFungiSpawn(
+                checkX,
+                targetZ,
+                (sz) => world.getTrailSpec(sz).centerX,
+                (sx, sz) => world.sampleHeightRaw(sx, sz).height
+              )
+            : world.currentBiome === 'SUNKEN_SHIPWRECK_REEF'
             ? world.shipwreckReefBuilder.findNearestShipwreckSpawn(
                 checkX,
                 targetZ,
