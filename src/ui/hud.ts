@@ -165,20 +165,26 @@ export class ExpeditionHud {
       {
         id: 'ICE_GOLEM_GLACIER',
         key: '/',
-        name: 'ICE GOLEM',
-        sub: 'Giant Snowman Ice-Monster · 14.5m Spiked Ice-Club · Shattered Glacier Craters',
+        name: 'FROST BEHEMOTH',
+        sub: 'Craggy Sculpted Frost-Titans · 14.5m Spiked Ice-Club · Shattered Glacier Craters',
       },
       {
         id: 'OVERGROWN_RUINS_CITY',
         key: ',',
-        name: 'RUINED CITY',
-        sub: 'Post-Nuclear Twisting Streets · Road Trees & Flipped Cars · Crumbling Buildings & Shortcuts',
+        name: 'NUCLEAR WASTE CITY',
+        sub: 'Open Multi-Path Wasteland · Broken Bridges · Trees & Vines in Ruins · Overturned Cars',
       },
       {
         id: 'ROMAN_PARTHENON_HALLS',
         key: 'N',
         name: 'ROMAN HALLS',
         sub: '100% Indoor Parthenon & Pantheon Racing · Giant Fluted Columns · Temple-to-Temple Bridges',
+      },
+      {
+        id: 'SUNKEN_SHIPWRECK_REEF',
+        key: 'B',
+        name: 'SHIPWRECK REEF',
+        sub: 'Open Abyssal Seafloor · Drive-Through Galleons · Coral Arches · Clams & Tsunami Waves',
       },
     ];
 
@@ -515,7 +521,9 @@ export class ExpeditionHud {
         ? 'ASHEN DEADWOOD ROAD'
         : 'GIANT FOREST';
 
-    if (world.currentBiome === 'ROMAN_PARTHENON_HALLS') {
+    if (world.currentBiome === 'SUNKEN_SHIPWRECK_REEF') {
+      zoneName = world.getShipwreckReefHudStatus(focusPos);
+    } else if (world.currentBiome === 'ROMAN_PARTHENON_HALLS') {
       zoneName = world.getRomanParthenonHudStatus(focusPos);
     } else if (world.currentBiome === 'OVERGROWN_RUINS_CITY') {
       zoneName = world.getOvergrownCityHudStatus(focusPos);

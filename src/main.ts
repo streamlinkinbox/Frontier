@@ -40,6 +40,7 @@ const BIOME_ORDER: BiomeId[] = [
   'ICE_GOLEM_GLACIER',
   'OVERGROWN_RUINS_CITY',
   'ROMAN_PARTHENON_HALLS',
+  'SUNKEN_SHIPWRECK_REEF',
 ];
 const LEVEL_PORTAL_Z = -860;
 
@@ -598,12 +599,12 @@ class FrontierSimulationApp {
       this.hud.showCallout('HIT ARMORED D9 BULLDOZER BLADE · USE REAR RAMP OR BAILEY BRIDGE!');
     };
 
-    // Level [19] Giant Snowman Ice-Golem Colossus & Shattering Glacier Callouts & FX
+    // Level [19] Craggy Frost-Behemoth & Shattering Glacier Callouts & FX
     this.world.iceGolemBuilder.onGolemWindupRoar = (golemPos: THREE.Vector3) => {
       if (golemPos.distanceTo(this.camera.position) < 92) {
         this.audio.playTimberCrackSound();
         this.hud.showCallout(
-          'GIANT SNOWMAN ICE-GOLEM RAISING SPIKED CLUB · DODGE TARGET RING OR TAKE FROST BRIDGE!'
+          'CRAGGY FROST-BEHEMOTH RAISING SPIKED ICE-CLUB · DODGE TARGET RING OR TAKE FROST BRIDGE!'
         );
       }
     };
@@ -623,25 +624,25 @@ class FrontierSimulationApp {
     this.world.iceGolemBuilder.onVehicleClubSmashed = (hitPos: THREE.Vector3) => {
       this.particles.emitIceShatterBurst(hitPos, 36);
       this.audio.playTimberSlamSound();
-      this.hud.showCallout('SMASHED BY GIANT SNOWMAN GOLEM’S SPIKED ICE-CLUB!');
+      this.hud.showCallout('SMASHED BY CRAGGY FROST-BEHEMOTH’S SPIKED ICE-CLUB!');
     };
     this.world.iceGolemBuilder.onGolemBodyBump = (hitPos: THREE.Vector3) => {
       this.particles.emitIceShatterBurst(hitPos, 20);
       this.audio.playTimberSlamSound();
-      this.hud.showCallout('BOUNCED OFF GIANT SNOWMAN ICE-GOLEM COLOSSUS!');
+      this.hud.showCallout('BOUNCED OFF CRAGGY FROST-BEHEMOTH COLOSSUS!');
     };
     this.world.iceGolemBuilder.onSnowBoulderHit = (hitPos: THREE.Vector3) => {
       this.particles.emitIceShatterBurst(hitPos, 26);
       this.audio.playTimberSlamSound();
-      this.hud.showCallout('HIT BY ROLLING GIANT GLACIAL SNOW-BOULDER!');
+      this.hud.showCallout('HIT BY ROLLING GIANT GLACIAL ICE-BOULDER!');
     };
 
-    // Level [20] Post-Nuclear Overgrown Ruined Metropolis Callouts & FX
+    // Level [20] Abandoned Nuclear Waste Metropolis Callouts & FX
     this.world.overgrownCityBuilder.onBuildingStartCrumble = (warnPos: THREE.Vector3) => {
       if (warnPos.distanceTo(this.camera.position) < 92) {
         this.audio.playTimberCrackSound();
         this.hud.showCallout(
-          'FRAGILE RUINED BUILDING GROANING · SWERVE OR DUCK INTO HOLLOW BUILDING SHORTCUT!'
+          'FRAGILE NUCLEAR RUIN GROANING · SWERVE ANY STREET OR DUCK INTO HOLLOW BUILDING!'
         );
       }
     };
@@ -655,7 +656,7 @@ class FrontierSimulationApp {
       }
       if (slamPos.distanceTo(this.camera.position) < 62) {
         this.hud.showCallout(
-          'RUINED SKYSCRAPER FACADE CRUMBLED ONTO ROAD · VAULT OVER RUBBLE OR ENTER RUIN!'
+          'RUINED TOWER CRUMBLED ONTO STREET · VAULT RUBBLE, TAKE BROKEN BRIDGE, OR CUT THROUGH RUIN!'
         );
       }
     };
@@ -668,6 +669,16 @@ class FrontierSimulationApp {
     this.world.overgrownCityBuilder.onWreckedVehicleHit = (hitPos: THREE.Vector3) => {
       this.particles.emitImpactDust(hitPos, 1.15);
       this.audio.playTimberSlamSound();
+    };
+    this.world.overgrownCityBuilder.onOverpassBridgeLaunch = (launchPos: THREE.Vector3) => {
+      this.particles.emitImpactDust(launchPos, 1.35);
+      this.hud.showCallout('AIRBORNE OFF BROKEN HIGHWAY OVERPASS BRIDGE!');
+    };
+    this.world.overgrownCityBuilder.onRadioactiveSludgeSplash = (splashPos: THREE.Vector3) => {
+      this.particles.emitVineSnapBurst(splashPos, true);
+      if (splashPos.distanceTo(this.camera.position) < 42) {
+        this.hud.showCallout('SPLASHED THROUGH GLOWING RADIOACTIVE WASTE POOL!');
+      }
     };
 
     // Level [21] Roman Parthenon & Pantheon Interior Halls Callouts & FX
@@ -703,6 +714,32 @@ class FrontierSimulationApp {
       this.particles.emitImpactDust(hitPos, 1.45);
       this.audio.playTimberSlamSound();
       this.hud.showCallout('CLIPPED SWINGING BRONZE PANTHEON FIRE-BRAZIER!');
+    };
+
+    // Level [22] Abyssal Shipwreck Graveyard & Tsunami Reef Callouts & FX
+    this.world.shipwreckReefBuilder.onClamSnapShut = (clamPos: THREE.Vector3) => {
+      if (clamPos.distanceTo(this.camera.position) < 95) {
+        this.particles.emitIceShatterBurst(clamPos, 30);
+        this.particles.emitTimberSlamShockwave(clamPos);
+        this.audio.playTimberSlamSound();
+      }
+      if (clamPos.distanceTo(this.camera.position) < 46) {
+        this.hud.showCallout('GIANT ABYSSAL CLAM SNAPPED SHUT · HYDRO-SHOCKWAVE ERUPTED!');
+      }
+    };
+    this.world.shipwreckReefBuilder.onGeyserHydroLaunch = (ventPos: THREE.Vector3) => {
+      this.particles.emitIceShatterBurst(ventPos, 34);
+      this.audio.playThunderStrikeSound(0.8);
+      this.hud.showCallout('LAUNCHED SKYWARD BY HYDROTHERMAL STEAM GEYSER!');
+    };
+    this.world.shipwreckReefBuilder.onTsunamiWaveSurgeHit = (wavePos: THREE.Vector3) => {
+      this.particles.emitIceShatterBurst(wavePos, 28);
+      this.audio.playThunderStrikeSound(0.75);
+      this.hud.showCallout('SWEPT BY ROGUE TSUNAMI SURGE-WAVE · CLIMB GALLEON DECK OR CORAL ARCH!');
+    };
+    this.world.shipwreckReefBuilder.onShipwreckHullBump = (hitPos: THREE.Vector3) => {
+      this.particles.emitImpactDust(hitPos, 1.15);
+      this.audio.playTimberCrackSound();
     };
 
     // Boot into Level [20] Post-Nuclear Overgrown Ruined Metropolis (press [N] for [21] Roman Halls)!
@@ -917,6 +954,8 @@ class FrontierSimulationApp {
         this.loadBiomeLevel('OVERGROWN_RUINS_CITY');
       } else if (code === 'KeyN') {
         this.loadBiomeLevel('ROMAN_PARTHENON_HALLS');
+      } else if (code === 'KeyB') {
+        this.loadBiomeLevel('SUNKEN_SHIPWRECK_REEF');
       } else if (code === 'KeyP') {
         this.cycleNextBiomeLevel();
       } else if (code === 'KeyR' && this.exploreMode === 'PEACEFUL_DRIVE') {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, lerp, mulberry32, smoothstep } from '../math/noise';
+import { clamp, fbm2D, lerp, mulberry32, ridge2D, smoothstep } from '../math/noise';
 import { ProceduralTextureLibrary } from '../graphics/proceduralTextures';
 import { WorldObstacle } from './trailCorridor';
 
@@ -100,8 +100,12 @@ export class IceGolemGlacierBuilder {
   private carrotAmberIceMat: THREE.MeshStandardMaterial;
   private frozenTimberMat: THREE.MeshStandardMaterial;
   private frostBridgeMat: THREE.MeshStandardMaterial;
+  private frostCoreGlowMat: THREE.MeshStandardMaterial;
 
   private sphereGeo: THREE.SphereGeometry;
+  private cragTorsoGeo: THREE.BufferGeometry;
+  private cragSkullGeo: THREE.BufferGeometry;
+  private cragBoulderGeo: THREE.BufferGeometry;
   private dodecaGeo: THREE.DodecahedronGeometry;
   private icicleConeGeo: THREE.ConeGeometry;
   private cylGeo: THREE.CylinderGeometry;
@@ -220,7 +224,19 @@ export class IceGolemGlacierBuilder {
       emissiveIntensity: 0.2,
     });
 
+    this.frostCoreGlowMat = new THREE.MeshStandardMaterial({
+      color: 0x7ef8ff,
+      emissive: new THREE.Color(0x00d9ff),
+      emissiveIntensity: 1.85,
+      roughness: 0.16,
+      metalness: 0.1,
+    });
+
+    this.packedSnowMat.flatShading = true;
     this.sphereGeo = new THREE.SphereGeometry(1, 20, 16);
+    this.cragTorsoGeo = this.buildCraggyFrostMassGeo(13.7, 1.18, 0.96, 0.88, 0.28);
+    this.cragSkullGeo = this.buildCraggyFrostMassGeo(47.3, 1.02, 1.08, 1.12, 0.24);
+    this.cragBoulderGeo = this.buildCraggyFrostMassGeo(89.1, 1.0, 0.92, 1.0, 0.32);
     this.dodecaGeo = new THREE.DodecahedronGeometry(1, 1);
     this.icicleConeGeo = new THREE.ConeGeometry(1, 1, 7);
     this.cylGeo = new THREE.CylinderGeometry(1, 1, 1, 12);
@@ -229,6 +245,32 @@ export class IceGolemGlacierBuilder {
     this.ringGeo.rotateX(-Math.PI * 0.5);
     this.discGeo = new THREE.CircleGeometry(1.0, 24);
     this.discGeo.rotateX(-Math.PI * 0.5);
+  }
+
+  private buildCraggyFrostMassGeo(
+    seed: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    cragAmp: number
+  ): THREE.BufferGeometry {
+    const base = new THREE.IcosahedronGeometry(1.0, 3);
+    const geo = base.index ? base.toNonIndexed() : base;
+    if (geo !== base) base.dispose();
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      const ridge = ridge2D(vx * 2.4 + seed, vz * 2.4 + vy * 1.7, 3);
+      const strata = fbm2D(vy * 3.8 + seed * 0.5, vx * 1.9 - vz * 1.9, 2);
+      // Broaden upper hunched shoulders when sy < 1
+      const shoulderFlare = vy > 0.15 ? 1.0 + vy * 0.18 : 1.0 - Math.max(0, -vy - 0.35) * 0.14;
+      const r = 1.0 + (ridge - 0.45) * cragAmp + strata * cragAmp * 0.45;
+      pos.setXYZ(i, vx * sx * shoulderFlare * r, vy * sy * r, vz * sz * r);
+    }
+    geo.computeVertexNormals();
+    return geo;
   }
 
   public findNearestIceGolemSpawn(
@@ -270,9 +312,10 @@ export class IceGolemGlacierBuilder {
     chunkLength: number,
     sampleCourseX: (z: number) => number,
     obstacles: WorldObstacle[],
-    nextObstacleId: () => number
+    nextObstacleId: () => number,
+    runSeed = 0
   ): IceGolemGlacierChunkData {
-    const rng = mulberry32(91823 + chunkIndex * 8191);
+    const rng = mulberry32((91823 + chunkIndex * 8191 + runSeed * 131071) >>> 0);
     const zMid = zStart - chunkLength * 0.5;
     const cx = sampleCourseX(zMid);
 
@@ -303,62 +346,61 @@ export class IceGolemGlacierBuilder {
     const bypassBridges: FrostBypassBridge[] = [];
     const snowBoulders: RollingSnowBoulder[] = [];
 
-    // 2. PRIMARY COLOSSAL SNOWMAN ICE-GOLEM (`zStart - 46.0m`):
-    //    Positioned at `cx ± 9.2m` so its towering `18.5m` 3-sphere snowman body stands boldly beside
-    //    centerline while its `14.5m` Spiked Ice-Club slams squarely onto the main glacier highway!
-    const primarySide = chunkIndex % 2 === 0 ? 1 : -1;
-    const zGolem1 = zStart - 46.0;
+    // 2. PROCEDURALLY POSITIONED CRAGGY GLACIER FROST-COLOSSUS #1 (`zStart - [38..54m]`):
+    const primarySide = rng() < 0.5 ? 1 : -1;
+    const zGolem1 = zStart - lerp(38.0, 52.0, rng());
     const cx1 = sampleCourseX(zGolem1);
+    const period1 = lerp(7.2, 8.8, rng());
     golems.push(
       this.createSnowmanIceGolem(
         chunkGroup,
         chunkIndex * 2,
-        cx1 + primarySide * 9.6,
+        cx1 + primarySide * lerp(8.8, 12.2, rng()),
         zGolem1,
-        primarySide > 0 ? Math.PI * 0.62 : -Math.PI * 0.62,
-        7.8,
-        chunkIndex === 0 ? 0.35 : (chunkIndex * 2.1) % 7.8
+        primarySide > 0 ? lerp(1.75, 2.15, rng()) : -lerp(1.75, 2.15, rng()),
+        period1,
+        rng() * period1
       )
     );
 
-    // 3. Elevated Glacial Frost-Arch Bypass Bridge (`lx = -primarySide * 19.5m`, `0.0m -> +3.6m -> 0.0m`):
-    //    Gives skilled drivers an alternate elevated icy snow-bridge around the Golem's shattered ice crater!
+    // 3. Elevated Glacial Frost-Arch Bypass Bridge on randomized flank:
     bypassBridges.push(
       this.buildFrostBypassBridge(
         chunkGroup,
-        cx1 - primarySide * 19.5,
-        zStart - 22.0,
-        zStart - 70.0,
-        3.6
+        cx1 - primarySide * lerp(17.5, 21.5, rng()),
+        zGolem1 + 24.0,
+        zGolem1 - 24.0,
+        lerp(3.4, 4.3, rng())
       )
     );
 
-    // 4. SECONDARY SNOWMAN ICE-GOLEM (`zStart - 94.0m`) on opposite flank + Rolling Giant Snow-Boulder!
-    const zGolem2 = zStart - 94.0;
+    // 4. SECONDARY FROST-COLOSSUS (`zStart - [86..101m]`) + Procedural Rolling Glacier Boulder!
+    const zGolem2 = zStart - lerp(86.0, 100.0, rng());
     const cx2 = sampleCourseX(zGolem2);
-    const secondSide = -primarySide;
+    const secondSide = rng() < 0.7 ? -primarySide : primarySide;
+    const period2 = lerp(7.6, 9.2, rng());
     golems.push(
       this.createSnowmanIceGolem(
         chunkGroup,
         chunkIndex * 2 + 1,
-        cx2 + secondSide * 10.4,
+        cx2 + secondSide * lerp(9.2, 12.8, rng()),
         zGolem2,
-        secondSide > 0 ? Math.PI * 0.58 : -Math.PI * 0.58,
-        8.4,
-        ((chunkIndex * 2.1) + 4.1) % 8.4
+        secondSide > 0 ? lerp(1.7, 2.1, rng()) : -lerp(1.7, 2.1, rng()),
+        period2,
+        rng() * period2
       )
     );
 
-    // Rolling Frosted Snowball-Ice Boulder (`zStart - 71.0m`) sweeping across the slick blue ice!
+    const zBoulder = zStart - lerp(64.0, 76.0, rng());
     snowBoulders.push(
       this.createRollingSnowBoulder(
         chunkGroup,
-        cx,
-        zStart - 71.0,
-        22.0,
-        0.78 + (chunkIndex % 3) * 0.12,
-        chunkIndex * 1.7,
-        2.15
+        sampleCourseX(zBoulder),
+        zBoulder,
+        lerp(19.0, 25.0, rng()),
+        lerp(0.68, 1.05, rng()),
+        rng() * Math.PI * 2,
+        lerp(1.9, 2.45, rng())
       )
     );
 
@@ -530,276 +572,334 @@ export class IceGolemGlacierBuilder {
     rootGroup.rotation.y = baseYaw;
 
     // -------------------------------------------------------------------------
-    // 1. LOWER SNOWMAN BOULDER SPHERE (`radius = 4.5m`, `y = 3.8m`) + GLACIAL ICE FEET
+    // 1. CRAGGY GLACIER-PILLAR LEGS, PELVIC MASSIF & CLAWED FROST FEET
     // -------------------------------------------------------------------------
     const lowerSnowSphere = new THREE.Group();
-    const bellyBall = new THREE.Mesh(this.sphereGeo, this.packedSnowMat);
-    bellyBall.scale.set(4.65, 4.15, 4.65);
-    bellyBall.position.set(0, 3.85, 0);
-    bellyBall.castShadow = true;
-    bellyBall.receiveShadow = true;
-    lowerSnowSphere.add(bellyBall);
 
-    // Stomping Jagged Blue-Ice Golem Feet + Frost Skirt Plates
+    const pelvisMass = new THREE.Mesh(this.cragBoulderGeo, this.packedSnowMat);
+    pelvisMass.scale.set(3.85, 2.55, 3.15);
+    pelvisMass.position.set(0, 5.15, -0.15);
+    pelvisMass.castShadow = true;
+    pelvisMass.receiveShadow = true;
+    lowerSnowSphere.add(pelvisMass);
+
+    // Jagged glacial girdle shards encasing the waist!
+    for (let k = 0; k < 8; k++) {
+      const ang = (k / 8) * Math.PI * 2;
+      const plate = new THREE.Mesh(this.cragBoulderGeo, this.blueGlacierIceMat);
+      plate.scale.set(1.25, 1.75, 0.88);
+      plate.position.set(Math.sin(ang) * 3.55, 4.85 + (k % 2) * 0.45, Math.cos(ang) * 2.95);
+      plate.rotation.set((k % 3 - 1) * 0.18, ang, 0.12);
+      lowerSnowSphere.add(plate);
+    }
+
+    // Twin Muscular Stomping Glacier-Boulder Legs + 4-Clawed Ice Feet!
     for (const side of [-1, 1]) {
-      const foot = new THREE.Mesh(this.dodecaGeo, this.blueGlacierIceMat);
-      foot.scale.set(2.1, 1.35, 3.1);
-      foot.position.set(side * 2.85, 0.85, 1.45);
+      const strideZ = side > 0 ? 0.85 : -0.65;
+      const thigh = new THREE.Mesh(this.cragBoulderGeo, this.packedSnowMat);
+      thigh.scale.set(1.75, 2.35, 1.85);
+      thigh.position.set(side * 2.45, 3.55, strideZ * 0.55);
+      thigh.rotation.z = -side * 0.12;
+      thigh.castShadow = true;
+      lowerSnowSphere.add(thigh);
+
+      const shinGreave = new THREE.Mesh(this.cragBoulderGeo, this.blueGlacierIceMat);
+      shinGreave.scale.set(1.62, 2.1, 1.78);
+      shinGreave.position.set(side * 2.75, 1.85, strideZ * 0.95);
+      shinGreave.castShadow = true;
+      lowerSnowSphere.add(shinGreave);
+
+      const kneeSpike = new THREE.Mesh(this.icicleConeGeo, this.crystalSpikeMat);
+      kneeSpike.scale.set(0.46, 1.65, 0.46);
+      kneeSpike.rotation.x = Math.PI * 0.34;
+      kneeSpike.position.set(side * 2.75, 2.95, strideZ * 0.95 + 1.55);
+      lowerSnowSphere.add(kneeSpike);
+
+      const foot = new THREE.Mesh(this.cragBoulderGeo, this.packedSnowMat);
+      foot.scale.set(1.95, 1.05, 2.75);
+      foot.position.set(side * 2.85, 0.72, strideZ + 1.15);
       foot.castShadow = true;
       lowerSnowSphere.add(foot);
 
-      for (let claw = -1; claw <= 1; claw++) {
+      for (let claw = -1.5; claw <= 1.5; claw += 1.0) {
         const toeSpike = new THREE.Mesh(this.icicleConeGeo, this.crystalSpikeMat);
-        toeSpike.scale.set(0.42, 1.4, 0.42);
-        toeSpike.rotation.x = Math.PI * 0.42;
-        toeSpike.position.set(side * 2.85 + claw * 0.65, 0.55, 3.35);
+        toeSpike.scale.set(0.34, 1.45, 0.34);
+        toeSpike.rotation.x = Math.PI * 0.44;
+        toeSpike.rotation.y = claw * 0.14;
+        toeSpike.position.set(side * 2.85 + claw * 0.52, 0.46, strideZ + 3.25);
         lowerSnowSphere.add(toeSpike);
       }
-    }
-
-    // Ring of jagged glacial armor shards frozen into the lower snow-sphere!
-    for (let k = 0; k < 7; k++) {
-      const ang = (k / 7) * Math.PI * 2;
-      const plate = new THREE.Mesh(this.dodecaGeo, this.blueGlacierIceMat);
-      plate.scale.set(1.35, 1.85, 0.95);
-      plate.position.set(Math.sin(ang) * 4.25, 3.5 + (k % 2) * 0.6, Math.cos(ang) * 4.25);
-      plate.rotation.y = ang;
-      lowerSnowSphere.add(plate);
     }
     rootGroup.add(lowerSnowSphere);
 
     // -------------------------------------------------------------------------
-    // 2. MID TORSO SNOWMAN SPHERE (`radius = 3.6m`, pivot at `y = 7.4m`)
-    //    WITH 3 GIANT COAL BUTTONS, GLACIAL SHOULDER PAULDRONS & GLOWING FROST CORE!
+    // 2. HUNCHED SCULPTED FROST-TITAN CHEST, GLOWING RIBCAGE FISSURES & ICE PAULDRONS
     // -------------------------------------------------------------------------
     const torsoGroup = new THREE.Group();
-    torsoGroup.position.set(0, 7.35, 0);
+    torsoGroup.position.set(0, 6.85, 0);
 
-    const chestBall = new THREE.Mesh(this.sphereGeo, this.packedSnowMat);
-    chestBall.scale.set(3.65, 3.45, 3.55);
-    chestBall.position.set(0, 2.55, 0);
-    chestBall.castShadow = true;
-    chestBall.receiveShadow = true;
-    torsoGroup.add(chestBall);
+    const chestMass = new THREE.Mesh(this.cragTorsoGeo, this.packedSnowMat);
+    chestMass.scale.set(4.15, 3.85, 3.45);
+    chestMass.position.set(0, 2.85, 0.15);
+    chestMass.castShadow = true;
+    chestMass.receiveShadow = true;
+    torsoGroup.add(chestMass);
 
-    // 3 Iconic Giant Obsidian-Coal Snowman Buttons down the front chest!
-    for (let b = 0; b < 3; b++) {
-      const btnY = 1.15 + b * 1.38;
-      const btnZ = Math.sqrt(Math.max(1.0, 12.8 - (btnY - 2.55) * (btnY - 2.55)));
-      const coalBtn = new THREE.Mesh(this.dodecaGeo, this.coalObsidianMat);
-      coalBtn.scale.set(0.62, 0.62, 0.48);
-      coalBtn.position.set((b - 1) * 0.08, btnY, btnZ);
-      coalBtn.rotation.set(b * 0.5, b * 0.8, 0.2);
-      torsoGroup.add(coalBtn);
+    // Hunched Snow-Drift Trapezius Ridge behind neck!
+    const hunchDrift = new THREE.Mesh(this.cragBoulderGeo, this.packedSnowMat);
+    hunchDrift.scale.set(3.45, 2.15, 2.65);
+    hunchDrift.position.set(0, 5.15, -0.85);
+    hunchDrift.castShadow = true;
+    torsoGroup.add(hunchDrift);
+
+    // Glowing Cyan Sub-Glacial Core & Obsidian Rib-Plates across Sternum!
+    const coreGem = new THREE.Mesh(this.dodecaGeo, this.frostCoreGlowMat);
+    coreGem.scale.set(1.35, 1.85, 0.85);
+    coreGem.position.set(0, 2.95, 2.95);
+    torsoGroup.add(coreGem);
+
+    for (let r = 0; r < 4; r++) {
+      const ribY = 1.55 + r * 0.92;
+      for (const side of [-1, 1]) {
+        const ribShard = new THREE.Mesh(this.boxGeo, this.coalObsidianMat);
+        ribShard.scale.set(1.45 - r * 0.1, 0.34, 0.55);
+        ribShard.position.set(side * (1.15 - r * 0.06), ribY, 3.05 - Math.abs(r - 1.5) * 0.22);
+        ribShard.rotation.set(0.12, -side * 0.32, side * 0.22);
+        torsoGroup.add(ribShard);
+      }
     }
 
-    // Jagged Blue-Ice Shoulder Pauldrons & Back Ice-Spines!
+    // Layered Jagged Blue-Glacier Shoulder Pauldrons & Dorsal Crystal Spires!
     for (const side of [-1, 1]) {
-      const pauldron = new THREE.Mesh(this.dodecaGeo, this.blueGlacierIceMat);
-      pauldron.scale.set(1.85, 1.55, 1.95);
-      pauldron.position.set(side * 3.55, 4.35, 0.15);
+      const pauldron = new THREE.Mesh(this.cragBoulderGeo, this.blueGlacierIceMat);
+      pauldron.scale.set(2.25, 1.75, 2.25);
+      pauldron.position.set(side * 4.05, 4.55, 0.25);
+      pauldron.rotation.z = -side * 0.28;
+      pauldron.castShadow = true;
       torsoGroup.add(pauldron);
 
-      for (let s = 0; s < 3; s++) {
+      for (let s = 0; s < 4; s++) {
         const shoulderSpike = new THREE.Mesh(this.icicleConeGeo, this.crystalSpikeMat);
-        shoulderSpike.scale.set(0.48, 2.35 - s * 0.35, 0.48);
-        shoulderSpike.position.set(side * (3.7 + s * 0.42), 5.55 - s * 0.2, -0.2 + s * 0.35);
-        shoulderSpike.rotation.z = -side * (0.38 + s * 0.14);
+        shoulderSpike.scale.set(0.52, 2.95 - s * 0.42, 0.52);
+        shoulderSpike.position.set(side * (4.15 + s * 0.44), 5.85 - s * 0.22, -0.45 + s * 0.42);
+        shoulderSpike.rotation.z = -side * (0.35 + s * 0.14);
+        shoulderSpike.rotation.x = (s - 1.5) * 0.15;
         torsoGroup.add(shoulderSpike);
       }
     }
 
-    for (let sp = 0; sp < 4; sp++) {
+    for (let sp = 0; sp < 5; sp++) {
       const backSpine = new THREE.Mesh(this.icicleConeGeo, this.crystalSpikeMat);
-      backSpine.scale.set(0.65, 2.8 - sp * 0.3, 0.65);
-      backSpine.position.set(0, 4.6 - sp * 1.05, -3.55);
-      backSpine.rotation.x = -Math.PI * 0.38;
+      backSpine.scale.set(0.72, 3.4 - sp * 0.38, 0.72);
+      backSpine.position.set((sp % 2 === 0 ? -1 : 1) * 0.28, 5.45 - sp * 1.02, -3.15 - (sp === 1 ? 0.35 : 0));
+      backSpine.rotation.x = -Math.PI * 0.36;
       torsoGroup.add(backSpine);
     }
     rootGroup.add(torsoGroup);
 
     // -------------------------------------------------------------------------
-    // 3. GIANT SNOWMAN MONSTER HEAD (`radius = 2.55m`, pivot on torso at `y = +5.65m`)
-    //    FIERCE CYAN EYES + ORANGE FROZEN-ICICLE CARROT NOSE + FANG GRIN + ICE TOP-HAT!
+    // 3. SCULPTED ROARING FROST-BEHEMOTH SKULL, ICICLE FANG MAW, BEARD & HORN CROWN
     // -------------------------------------------------------------------------
     const headGroup = new THREE.Group();
-    headGroup.position.set(0, 5.65, 0);
+    headGroup.position.set(0, 5.55, 0.65);
 
-    const headBall = new THREE.Mesh(this.sphereGeo, this.packedSnowMat);
-    headBall.scale.set(2.58, 2.45, 2.58);
-    headBall.position.set(0, 2.05, 0);
-    headBall.castShadow = true;
-    headGroup.add(headBall);
+    const cranium = new THREE.Mesh(this.cragSkullGeo, this.packedSnowMat);
+    cranium.scale.set(2.45, 2.25, 2.65);
+    cranium.position.set(0, 2.15, 0.15);
+    cranium.castShadow = true;
+    headGroup.add(cranium);
 
-    // Glowing Fierce Ice-Crystal Eyes + Angry Frost-Ridge Brow!
+    // Sculpted Lower Snarling Jaw + Hanging Razor Icicle Beard!
+    const lowerJaw = new THREE.Mesh(this.cragBoulderGeo, this.packedSnowMat);
+    lowerJaw.scale.set(1.92, 0.95, 2.05);
+    lowerJaw.position.set(0, 0.72, 0.88);
+    lowerJaw.rotation.x = 0.22;
+    headGroup.add(lowerJaw);
+
+    const darkMawCavity = new THREE.Mesh(this.cragBoulderGeo, this.coalObsidianMat);
+    darkMawCavity.scale.set(1.48, 0.72, 1.25);
+    darkMawCavity.position.set(0, 1.38, 1.65);
+    headGroup.add(darkMawCavity);
+
+    // Upper & Lower Interlocking Jagged Icicle Fangs!
+    for (let f = -3; f <= 3; f++) {
+      const fx = f * 0.38;
+      const fz = 2.42 - (f * f) * 0.055;
+      const upperFang = new THREE.Mesh(this.icicleConeGeo, this.crystalSpikeMat);
+      upperFang.scale.set(0.16, 0.68 - Math.abs(f) * 0.06, 0.16);
+      upperFang.rotation.x = Math.PI * 0.92;
+      upperFang.position.set(fx, 1.68, fz);
+      headGroup.add(upperFang);
+
+      if (Math.abs(f) <= 2) {
+        const lowerFang = new THREE.Mesh(this.icicleConeGeo, this.crystalSpikeMat);
+        lowerFang.scale.set(0.15, 0.58, 0.15);
+        lowerFang.rotation.x = Math.PI * 0.08;
+        lowerFang.position.set(fx + 0.16, 1.08, fz - 0.06);
+        headGroup.add(lowerFang);
+      }
+    }
+
+    // Hanging Cluster of 9 Stalactite Beard Icicles under the Chin!
+    for (let b = -4; b <= 4; b++) {
+      const beardIcicle = new THREE.Mesh(
+        this.icicleConeGeo,
+        b % 2 === 0 ? this.blueGlacierIceMat : this.crystalSpikeMat
+      );
+      const bLen = 1.85 - Math.abs(b) * 0.24;
+      beardIcicle.scale.set(0.24, bLen, 0.24);
+      beardIcicle.rotation.x = Math.PI;
+      beardIcicle.position.set(b * 0.36, 0.25 - bLen * 0.35, 2.15 - (b * b) * 0.045);
+      headGroup.add(beardIcicle);
+    }
+
+    // Deep Cavernous Eye Sockets + Blazing Cyan Frost Cores + Craggy Overhanging Ice Brow!
     const eyeLeftMat = new THREE.MeshStandardMaterial({
-      color: 0x6ff7ff,
-      emissive: new THREE.Color(0x00d9ff),
-      emissiveIntensity: 2.2,
-      roughness: 0.15,
+      color: 0x8efbff,
+      emissive: new THREE.Color(0x00e1ff),
+      emissiveIntensity: 2.4,
+      roughness: 0.12,
     });
     const eyeRightMat = eyeLeftMat.clone();
 
+    const heavyBrowShelf = new THREE.Mesh(this.cragBoulderGeo, this.blueGlacierIceMat);
+    heavyBrowShelf.scale.set(2.35, 0.62, 1.35);
+    heavyBrowShelf.position.set(0, 2.98, 1.95);
+    heavyBrowShelf.rotation.x = 0.24;
+    headGroup.add(heavyBrowShelf);
+
+    // Jagged glacial nasal horn bridge (replaces cartoon carrot cone!)
+    const nasalCrag = new THREE.Mesh(this.icicleConeGeo, this.blueGlacierIceMat);
+    nasalCrag.scale.set(0.46, 1.45, 0.58);
+    nasalCrag.rotation.x = Math.PI * 0.42;
+    nasalCrag.position.set(0, 2.18, 2.85);
+    headGroup.add(nasalCrag);
+
     for (const side of [-1, 1]) {
       const eyeSocket = new THREE.Mesh(this.dodecaGeo, this.coalObsidianMat);
-      eyeSocket.scale.set(0.52, 0.42, 0.38);
-      eyeSocket.position.set(side * 0.92, 2.58, 2.18);
+      eyeSocket.scale.set(0.58, 0.44, 0.45);
+      eyeSocket.position.set(side * 0.96, 2.48, 2.12);
       headGroup.add(eyeSocket);
 
       const eyeGem = new THREE.Mesh(
         this.dodecaGeo,
         side < 0 ? eyeLeftMat : eyeRightMat
       );
-      eyeGem.scale.set(0.38, 0.3, 0.35);
-      eyeGem.position.set(side * 0.92, 2.56, 2.34);
+      eyeGem.scale.set(0.36, 0.26, 0.34);
+      eyeGem.position.set(side * 0.96, 2.46, 2.34);
       headGroup.add(eyeGem);
 
-      // Angry V-slanted ice-ridge brow!
-      const brow = new THREE.Mesh(this.boxGeo, this.blueGlacierIceMat);
-      brow.scale.set(1.18, 0.32, 0.58);
-      brow.position.set(side * 0.92, 2.96, 2.28);
-      brow.rotation.z = side * 0.34;
-      headGroup.add(brow);
+      // Swept-back Jagged Frost-Giant Horn Crest & Cheek Plates!
+      const cheekPlate = new THREE.Mesh(this.cragBoulderGeo, this.blueGlacierIceMat);
+      cheekPlate.scale.set(0.68, 0.88, 1.15);
+      cheekPlate.position.set(side * 2.05, 1.85, 1.25);
+      headGroup.add(cheekPlate);
+
+      const frostHorn = new THREE.Mesh(this.icicleConeGeo, this.crystalSpikeMat);
+      frostHorn.scale.set(0.56, 3.15, 0.56);
+      frostHorn.position.set(side * 1.65, 4.15, -0.15);
+      frostHorn.rotation.z = -side * 0.42;
+      frostHorn.rotation.x = -0.28;
+      headGroup.add(frostHorn);
     }
 
-    // Iconic Giant Jagged Amber-Orange Icicle "Carrot" Spear Nose (`2.65m` long jutting `+Z`)!
-    const carrotNose = new THREE.Mesh(this.icicleConeGeo, this.carrotAmberIceMat);
-    carrotNose.scale.set(0.54, 2.65, 0.54);
-    carrotNose.rotation.x = Math.PI * 0.5;
-    carrotNose.position.set(0, 2.12, 3.55);
-    carrotNose.castShadow = true;
-    headGroup.add(carrotNose);
-
-    // Menacing 7-Fang Coal & Ice-Tooth Snowman Monster Grin!
-    for (let f = -3; f <= 3; f++) {
-      const smileX = f * 0.42;
-      const smileY = 1.25 + (f * f) * 0.055;
-      const smileZ = 2.28 - (f * f) * 0.06;
-      const coalChunk = new THREE.Mesh(this.dodecaGeo, this.coalObsidianMat);
-      coalChunk.scale.set(0.24, 0.24, 0.24);
-      coalChunk.position.set(smileX, smileY, smileZ);
-      headGroup.add(coalChunk);
-
-      const iceFang = new THREE.Mesh(this.icicleConeGeo, this.crystalSpikeMat);
-      iceFang.scale.set(0.16, 0.52, 0.16);
-      iceFang.rotation.x = f % 2 === 0 ? Math.PI * 0.85 : Math.PI * 0.15;
-      iceFang.position.set(smileX, smileY + (f % 2 === 0 ? -0.22 : 0.22), smileZ + 0.14);
-      headGroup.add(iceFang);
+    // Jagged Glacial Crown Spires atop Skull (`reaches y = 18.8m`!)
+    for (let c = -2; c <= 2; c++) {
+      const crownSpire = new THREE.Mesh(this.icicleConeGeo, this.blueGlacierIceMat);
+      const spireH = 2.65 - Math.abs(c) * 0.38;
+      crownSpire.scale.set(0.44, spireH, 0.44);
+      crownSpire.position.set(c * 0.62, 4.35 + spireH * 0.25, -0.35 - Math.abs(c) * 0.15);
+      crownSpire.rotation.z = -c * 0.14;
+      crownSpire.rotation.x = -0.18;
+      headGroup.add(crownSpire);
     }
-
-    // Cracked Obsidian-Ice Snowman Stovepipe Top-Hat Crowned with Frost Spikes (`reaches y = 18.8m`!)
-    const hatGroup = new THREE.Group();
-    hatGroup.position.set(0.18, 4.18, 0.0);
-    hatGroup.rotation.z = -0.11; // Jaunty menacing tilt!
-
-    const hatBrim = new THREE.Mesh(this.cylGeo, this.coalObsidianMat);
-    hatBrim.scale.set(2.85, 0.34, 2.85);
-    hatGroup.add(hatBrim);
-
-    const hatBand = new THREE.Mesh(this.cylGeo, this.blueGlacierIceMat);
-    hatBand.scale.set(1.92, 0.42, 1.92);
-    hatBand.position.set(0, 0.36, 0);
-    hatGroup.add(hatBand);
-
-    const hatCrown = new THREE.Mesh(this.cylGeo, this.coalObsidianMat);
-    hatCrown.scale.set(1.82, 2.55, 1.82);
-    hatCrown.position.set(0, 1.45, 0);
-    hatCrown.castShadow = true;
-    hatGroup.add(hatCrown);
-
-    // Frosted snow cap & icicle crown spikes atop the stovepipe hat
-    const hatSnowTop = new THREE.Mesh(this.sphereGeo, this.packedSnowMat);
-    hatSnowTop.scale.set(1.86, 0.45, 1.86);
-    hatSnowTop.position.set(0, 2.72, 0);
-    hatGroup.add(hatSnowTop);
-
-    for (let c = 0; c < 6; c++) {
-      const ca = (c / 6) * Math.PI * 2;
-      const crownSpike = new THREE.Mesh(this.icicleConeGeo, this.crystalSpikeMat);
-      crownSpike.scale.set(0.32, 1.45, 0.32);
-      crownSpike.position.set(Math.cos(ca) * 1.65, 3.1, Math.sin(ca) * 1.65);
-      hatGroup.add(crownSpike);
-    }
-    headGroup.add(hatGroup);
     torsoGroup.add(headGroup);
 
     // -------------------------------------------------------------------------
-    // 4. LEFT OFF-HAND FROZEN TIMBER & ICE-CLAW ARM (`torso local (-3.6, +4.2, 0)`)
+    // 4. MUSCULAR FROST-BOULDER & GNARLED TIMBER LEFT CLAW ARM
     // -------------------------------------------------------------------------
     const leftArmPivot = new THREE.Group();
-    leftArmPivot.position.set(-3.65, 4.2, 0.2);
+    leftArmPivot.position.set(-4.05, 4.35, 0.25);
 
-    const leftUpperLog = new THREE.Mesh(this.cylGeo, this.frozenTimberMat);
-    leftUpperLog.scale.set(0.68, 4.8, 0.68);
-    leftUpperLog.rotation.z = 0.65;
-    leftUpperLog.rotation.x = 0.38;
-    leftUpperLog.position.set(-1.6, -1.2, 1.1);
-    leftArmPivot.add(leftUpperLog);
+    const leftBicep = new THREE.Mesh(this.cragBoulderGeo, this.packedSnowMat);
+    leftBicep.scale.set(1.38, 2.15, 1.38);
+    leftBicep.position.set(-1.15, -0.95, 0.65);
+    leftBicep.rotation.z = 0.55;
+    leftArmPivot.add(leftBicep);
 
-    const leftIceGauntlet = new THREE.Mesh(this.dodecaGeo, this.blueGlacierIceMat);
-    leftIceGauntlet.scale.set(1.45, 1.55, 1.65);
-    leftIceGauntlet.position.set(-3.2, -2.6, 2.3);
+    const leftForearmTimber = new THREE.Mesh(this.cylGeo, this.frozenTimberMat);
+    leftForearmTimber.scale.set(0.72, 3.6, 0.72);
+    leftForearmTimber.rotation.z = 0.52;
+    leftForearmTimber.rotation.x = 0.48;
+    leftForearmTimber.position.set(-2.35, -2.05, 1.65);
+    leftArmPivot.add(leftForearmTimber);
+
+    const leftIceGauntlet = new THREE.Mesh(this.cragBoulderGeo, this.blueGlacierIceMat);
+    leftIceGauntlet.scale.set(1.65, 1.55, 1.85);
+    leftIceGauntlet.position.set(-3.35, -2.85, 2.65);
     leftArmPivot.add(leftIceGauntlet);
 
-    for (let cl = -1; cl <= 1; cl++) {
+    for (let cl = -1.5; cl <= 1.5; cl += 1.0) {
       const claw = new THREE.Mesh(this.icicleConeGeo, this.crystalSpikeMat);
-      claw.scale.set(0.32, 1.65, 0.32);
-      claw.rotation.x = Math.PI * 0.62;
-      claw.position.set(-3.2 + cl * 0.55, -3.3, 3.4);
+      claw.scale.set(0.28, 1.75, 0.28);
+      claw.rotation.x = Math.PI * 0.64;
+      claw.rotation.y = cl * 0.15;
+      claw.position.set(-3.35 + cl * 0.45, -3.55, 3.85);
       leftArmPivot.add(claw);
     }
     torsoGroup.add(leftArmPivot);
 
     // -------------------------------------------------------------------------
-    // 5. RIGHT SMASH ARM + COLOSSAL 14.5-METER SPIKED GLACIAL ICE-CLUB!
-    //    Built along local `+Z` of `rightArmPivot` so `rightArmPivot.rotation.x`:
-    //      - `-1.35 rad` = Raised high overhead (`y ≈ +22m`) during wind-up!
-    //      - `+0.76 rad` = Slammed squarely down onto `y ≈ +0.8m` glacier floor (`zLocal ≈ +14.2m` in front of Golem)!
+    // 5. MUSCULAR RIGHT SMASH ARM + SCULPTED 14.5-METER CRYSTALLINE GLACIER WAR-CLUB!
     // -------------------------------------------------------------------------
     const rightArmPivot = new THREE.Group();
-    rightArmPivot.position.set(3.45, 4.35, 0.35);
+    rightArmPivot.position.set(3.85, 4.45, 0.35);
 
-    // Frozen tree-trunk forearm extending `+Z` (`0..5.2m`)
-    const rightArmLog = new THREE.Mesh(this.cylGeo, this.frozenTimberMat);
-    rightArmLog.scale.set(0.76, 5.4, 0.76);
-    rightArmLog.rotation.x = Math.PI * 0.5;
-    rightArmLog.position.set(-0.45, 0, 2.5);
-    rightArmLog.castShadow = true;
-    rightArmPivot.add(rightArmLog);
+    const rightBicep = new THREE.Mesh(this.cragBoulderGeo, this.packedSnowMat);
+    rightBicep.scale.set(1.48, 1.48, 2.35);
+    rightBicep.position.set(-0.35, 0.1, 1.55);
+    rightBicep.castShadow = true;
+    rightArmPivot.add(rightBicep);
 
-    // Massive Snow & Ice Fist gripping the club handle at `z = +5.0m`
-    const rightFist = new THREE.Mesh(this.dodecaGeo, this.packedSnowMat);
-    rightFist.scale.set(1.55, 1.55, 1.65);
+    const rightForearmIce = new THREE.Mesh(this.cragBoulderGeo, this.blueGlacierIceMat);
+    rightForearmIce.scale.set(1.35, 1.35, 2.25);
+    rightForearmIce.position.set(-0.65, 0, 3.55);
+    rightForearmIce.castShadow = true;
+    rightArmPivot.add(rightForearmIce);
+
+    // Massive Clawed Snow & Ice Fist gripping the club handle at `z = +5.1m`
+    const rightFist = new THREE.Mesh(this.cragBoulderGeo, this.packedSnowMat);
+    rightFist.scale.set(1.68, 1.62, 1.75);
     rightFist.position.set(-0.9, 0, 5.1);
     rightArmPivot.add(rightFist);
 
-    // 14.5m Spiked Glacial Ice-Club Shaft (`z = +4.2m -> +15.8m`, angled slightly inward toward `x = 0` so club slams dead-ahead!)
+    // 14.5m Spiked Glacial Ice-Club Shaft (`z = +4.2m -> +15.8m`)
     const clubGroup = new THREE.Group();
     clubGroup.position.set(-0.9, 0, 5.1);
-    clubGroup.rotation.y = -0.18; // Aims club head toward Golem's centerline!
+    clubGroup.rotation.y = -0.18;
 
     const clubHandle = new THREE.Mesh(this.cylGeo, this.frozenTimberMat);
-    clubHandle.scale.set(0.58, 5.6, 0.58);
+    clubHandle.scale.set(0.62, 5.6, 0.62);
     clubHandle.rotation.x = Math.PI * 0.5;
     clubHandle.position.set(0, 0, 2.2);
     clubGroup.add(clubHandle);
 
-    // Flaring Translucent Blue-Iceberg War-Club Core (`z = +4.6m -> +11.6m`, `4.2m` wide smash head!)
-    const clubCoreMid = new THREE.Mesh(this.dodecaGeo, this.blueGlacierIceMat);
-    clubCoreMid.scale.set(1.65, 1.65, 3.2);
+    // Craggy Faceted Blue-Iceberg War-Club Core (`z = +4.6m -> +11.6m`, `4.5m` wide smash head!)
+    const clubCoreMid = new THREE.Mesh(this.cragBoulderGeo, this.blueGlacierIceMat);
+    clubCoreMid.scale.set(1.75, 1.75, 3.25);
     clubCoreMid.position.set(0, 0, 6.4);
     clubCoreMid.castShadow = true;
     clubGroup.add(clubCoreMid);
 
-    const clubSmashHead = new THREE.Mesh(this.dodecaGeo, this.blueGlacierIceMat);
-    clubSmashHead.scale.set(2.35, 2.35, 3.35);
+    const clubSmashHead = new THREE.Mesh(this.cragBoulderGeo, this.blueGlacierIceMat);
+    clubSmashHead.scale.set(2.45, 2.45, 3.45);
     clubSmashHead.position.set(0, 0, 9.8);
     clubSmashHead.castShadow = true;
     clubGroup.add(clubSmashHead);
 
-    // Snow frost cap & 10 Razor-Sharp Giant Icicle Club Spikes!
-    const clubFrostCrown = new THREE.Mesh(this.sphereGeo, this.packedSnowMat);
-    clubFrostCrown.scale.set(1.95, 1.65, 2.15);
+    // Craggy snow frost crest & 10 Razor-Sharp Giant Icicle Club Spikes!
+    const clubFrostCrown = new THREE.Mesh(this.cragBoulderGeo, this.packedSnowMat);
+    clubFrostCrown.scale.set(2.05, 1.72, 2.25);
     clubFrostCrown.position.set(0, 0.45, 9.8);
     clubGroup.add(clubFrostCrown);
 
@@ -952,7 +1052,7 @@ export class IceGolemGlacierBuilder {
     radius: number
   ): RollingSnowBoulder {
     const group = new THREE.Group();
-    const snowCore = new THREE.Mesh(this.sphereGeo, this.packedSnowMat);
+    const snowCore = new THREE.Mesh(this.cragBoulderGeo, this.packedSnowMat);
     snowCore.scale.setScalar(radius);
     snowCore.castShadow = true;
     snowCore.receiveShadow = true;

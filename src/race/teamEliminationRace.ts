@@ -217,6 +217,7 @@ export class TeamEliminationRaceDirector {
     if (this.regionIndex === 18) return 'ICE_GOLEM_GLACIER';
     if (this.regionIndex === 19) return 'OVERGROWN_RUINS_CITY';
     if (this.regionIndex === 20) return 'ROMAN_PARTHENON_HALLS';
+    if (this.regionIndex === 21) return 'SUNKEN_SHIPWRECK_REEF';
     const all: BiomeId[] = [
       'FOREST',
       'SWAMP',
@@ -239,6 +240,7 @@ export class TeamEliminationRaceDirector {
       'ICE_GOLEM_GLACIER',
       'OVERGROWN_RUINS_CITY',
       'ROMAN_PARTHENON_HALLS',
+      'SUNKEN_SHIPWRECK_REEF',
     ];
     const candidates = all.filter((b) => b !== this.world.currentBiome);
     return candidates[Math.floor(this.rng() * candidates.length)];
@@ -402,11 +404,19 @@ export class TeamEliminationRaceDirector {
           this.world.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
           this.world.currentBiome === 'ICE_GOLEM_GLACIER' ||
           this.world.currentBiome === 'OVERGROWN_RUINS_CITY' ||
-          this.world.currentBiome === 'ROMAN_PARTHENON_HALLS'
+          this.world.currentBiome === 'ROMAN_PARTHENON_HALLS' ||
+          this.world.currentBiome === 'SUNKEN_SHIPWRECK_REEF'
         ) {
           const lookZ = r.position.z - 28.0;
           const isl =
-            this.world.currentBiome === 'ROMAN_PARTHENON_HALLS'
+            this.world.currentBiome === 'SUNKEN_SHIPWRECK_REEF'
+              ? this.world.shipwreckReefBuilder.findNearestShipwreckSpawn(
+                  r.position.x,
+                  lookZ,
+                  (sz) => this.world.getTrailSpec(sz).centerX,
+                  (sx, sz) => this.world.sampleHeightRaw(sx, sz).height
+                )
+              : this.world.currentBiome === 'ROMAN_PARTHENON_HALLS'
               ? this.world.romanParthenonBuilder.findNearestRomanHallSpawn(
                   r.position.x,
                   lookZ,

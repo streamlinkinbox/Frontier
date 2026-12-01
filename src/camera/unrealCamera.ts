@@ -239,6 +239,15 @@ export class UnrealObserverCamera {
       );
       spawnX = rp.x;
       groundY = rp.y - 0.82;
+    } else if (world.currentBiome === 'SUNKEN_SHIPWRECK_REEF') {
+      const sr = world.shipwreckReefBuilder.findNearestShipwreckSpawn(
+        spawnX,
+        z,
+        (sz) => world.getTrailSpec(sz).centerX,
+        (sx, sz) => world.sampleHeightRaw(sx, sz).height
+      );
+      spawnX = sr.x;
+      groundY = sr.y - 0.82;
     }
 
     let camY = groundY + heightAboveGround;

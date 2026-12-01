@@ -36,6 +36,10 @@ import {
   RomanParthenonBuilder,
   RomanParthenonChunkData,
 } from './romanParthenonSystem';
+import {
+  ShipwreckReefBuilder,
+  ShipwreckReefChunkData,
+} from './shipwreckReefSystem';
 
 export type BiomeId =
   | 'FOREST'
@@ -58,7 +62,8 @@ export type BiomeId =
   | 'DYNAMITE_CLIFFSIDE'
   | 'ICE_GOLEM_GLACIER'
   | 'OVERGROWN_RUINS_CITY'
-  | 'ROMAN_PARTHENON_HALLS';
+  | 'ROMAN_PARTHENON_HALLS'
+  | 'SUNKEN_SHIPWRECK_REEF';
 
 export type SurfaceType =
   | 'PACKED_DIRT'
@@ -328,8 +333,8 @@ export const BIOME_SPECS: Record<BiomeId, BiomeAtmosphereSpec> = {
   },
   ICE_GOLEM_GLACIER: {
     id: 'ICE_GOLEM_GLACIER',
-    title: 'SNOWMAN ICE-GOLEM COLOSSUS & SHATTERING GLACIER',
-    subtitle: '18.5M SNOWMAN FROST-MONSTERS · 14.5M SPIKED ICE-CLUB SLAMS · SHATTERED LAKE CRATERS & FROST BRIDGES',
+    title: 'CRAGGY FROST-BEHEMOTH & SHATTERING GLACIER',
+    subtitle: 'SCULPTED GLACIER TITANS · 14.5M SPIKED ICE-CLUB SLAMS · SHATTERED LAKE CRATERS & FROST BRIDGES',
     fogColorHex: 0xc2e6f8,
     fogDensity: 0.0028,
     skyHorizonRGB: [0.76, 0.91, 0.99],
@@ -341,16 +346,16 @@ export const BIOME_SPECS: Record<BiomeId, BiomeAtmosphereSpec> = {
   },
   OVERGROWN_RUINS_CITY: {
     id: 'OVERGROWN_RUINS_CITY',
-    title: 'POST-NUCLEAR OVERGROWN RUINED METROPOLIS',
-    subtitle: 'TWISTING BLOCKED STREETS · CRACKED TAR & ROAD TREES · FLIPPED WRECKS · CRUMBLING FACADES & BUILDING SHORTCUTS',
-    fogColorHex: 0x8e9273,
-    fogDensity: 0.0036,
-    skyHorizonRGB: [0.74, 0.72, 0.52],
-    skyZenithRGB: [0.28, 0.38, 0.34],
-    sunColorHex: 0xffd796,
-    sunIntensity: 2.95,
-    hemiSkyHex: 0xd7d6b4,
-    hemiGroundHex: 0x3b472b,
+    title: 'ABANDONED NUCLEAR WASTE METROPOLIS',
+    subtitle: 'OPEN PROCEDURAL STREETS · BROKEN BRIDGES · TREES & VINES IN BUILDINGS · OVERTURNED CARS & CRUMBLING TOWERS',
+    fogColorHex: 0x7e8a64,
+    fogDensity: 0.0035,
+    skyHorizonRGB: [0.68, 0.72, 0.46],
+    skyZenithRGB: [0.22, 0.34, 0.28],
+    sunColorHex: 0xffe09a,
+    sunIntensity: 3.0,
+    hemiSkyHex: 0xd4dca8,
+    hemiGroundHex: 0x354628,
   },
   ROMAN_PARTHENON_HALLS: {
     id: 'ROMAN_PARTHENON_HALLS',
@@ -364,6 +369,19 @@ export const BIOME_SPECS: Record<BiomeId, BiomeAtmosphereSpec> = {
     sunIntensity: 3.35,
     hemiSkyHex: 0xfbf2df,
     hemiGroundHex: 0x7d6e58,
+  },
+  SUNKEN_SHIPWRECK_REEF: {
+    id: 'SUNKEN_SHIPWRECK_REEF',
+    title: 'ABYSSAL SHIPWRECK GRAVEYARD & TSUNAMI REEF',
+    subtitle: 'OPEN PROCEDURAL SEAFLOOR · DRIVE-THROUGH GALLEONS · CORAL ARCHES · SNAPPING CLAMS & ROGUE TSUNAMI WAVES',
+    fogColorHex: 0x5ba3ab,
+    fogDensity: 0.0033,
+    skyHorizonRGB: [0.46, 0.82, 0.84],
+    skyZenithRGB: [0.09, 0.32, 0.48],
+    sunColorHex: 0xe8fbff,
+    sunIntensity: 3.15,
+    hemiSkyHex: 0x9ef0f2,
+    hemiGroundHex: 0x244a4d,
   },
 };
 
@@ -562,6 +580,7 @@ interface ChunkRecord {
   iceGolemData?: IceGolemGlacierChunkData;
   overgrownCityData?: OvergrownRuinsCityChunkData;
   romanParthenonData?: RomanParthenonChunkData;
+  shipwreckReefData?: ShipwreckReefChunkData;
 }
 
 // SPACIOUS OPEN-WORLD EXPEDITION DIMENSIONS (320m total width, 72m-108m wide open driving corridor!)
@@ -575,6 +594,8 @@ export class TrailCorridorWorld {
   public readonly chunkLength = CHUNK_LENGTH;
 
   public currentBiome: BiomeId = 'FOREST';
+  /** Fresh procedural seed rolled every level load / portal warp so tracks & obstacles are NEVER memorizable! */
+  public runSeed: number = Math.floor(Math.random() * 1_000_000) + 1;
   public activePortal: PortalGate | null = null;
 
   public readonly playerPosUniform = { value: new THREE.Vector3() };
@@ -611,6 +632,7 @@ export class TrailCorridorWorld {
   public readonly iceGolemBuilder: IceGolemGlacierBuilder;
   public readonly overgrownCityBuilder: OvergrownRuinsCityBuilder;
   public readonly romanParthenonBuilder: RomanParthenonBuilder;
+  public readonly shipwreckReefBuilder: ShipwreckReefBuilder;
 
   private terrainMat: THREE.MeshStandardMaterial;
   private rockMat: THREE.MeshStandardMaterial;
@@ -676,6 +698,7 @@ export class TrailCorridorWorld {
     this.iceGolemBuilder = new IceGolemGlacierBuilder(textures);
     this.overgrownCityBuilder = new OvergrownRuinsCityBuilder(textures);
     this.romanParthenonBuilder = new RomanParthenonBuilder(textures);
+    this.shipwreckReefBuilder = new ShipwreckReefBuilder(textures);
 
     this.terrainMat = new THREE.MeshStandardMaterial({
       map: textures.terrainDetail.map,
@@ -1007,7 +1030,7 @@ export class TrailCorridorWorld {
     for (const rec of this.activeChunks.values()) {
       if (rec.overgrownCityData) chunks.push(rec.overgrownCityData);
     }
-    return this.overgrownCityBuilder.getHudStatus(chunks, carPos);
+    return this.overgrownCityBuilder.getHudStatus(carPos, chunks);
   }
 
   public getRomanParthenonHudStatus(carPos: THREE.Vector3): string {
@@ -1016,6 +1039,14 @@ export class TrailCorridorWorld {
       if (rec.romanParthenonData) chunks.push(rec.romanParthenonData);
     }
     return this.romanParthenonBuilder.getHudStatus(chunks, carPos);
+  }
+
+  public getShipwreckReefHudStatus(carPos: THREE.Vector3): string {
+    const chunks: ShipwreckReefChunkData[] = [];
+    for (const rec of this.activeChunks.values()) {
+      if (rec.shipwreckReefData) chunks.push(rec.shipwreckReefData);
+    }
+    return this.shipwreckReefBuilder.getHudStatus(carPos, chunks);
   }
 
   public getActiveCarnivorousBogChunks(): CarnivorousBogChunkData[] {
@@ -1038,9 +1069,14 @@ export class TrailCorridorWorld {
 
   /**
    * Teleports the world into a new Biome and rebuilds active chunks around startZ!
+   * Rolls a fresh `runSeed` every load/portal warp so roads & obstacles are 100% procedural and NEVER memorizable!
    */
-  public setBiomeAndRebuild(biome: BiomeId, startZ: number): void {
+  public setBiomeAndRebuild(biome: BiomeId, startZ: number, explicitSeed?: number): void {
     this.currentBiome = biome;
+    this.runSeed =
+      explicitSeed !== undefined
+        ? explicitSeed
+        : (Math.floor(Math.random() * 1_000_000) + 1);
     this.singularityBuilder.stormFxGroup.visible = biome === 'SINGULARITY';
     this.giantLogBuilder.clearActiveWebSnare();
     this.giantLogBuilder.atmosphereFxGroup.visible = biome === 'GIANT_LOG';
@@ -2082,6 +2118,9 @@ export class TrailCorridorWorld {
   public getTrailSpec(z: number): TrailPointSpec {
     const distForward = Math.max(0, -z);
     const introFade = smoothstep(8, 55, distForward);
+    const seedPhase = (this.runSeed % 997) * 0.173;
+    const seedCoord = (this.runSeed % 4093) * 0.37;
+    const seedSign = this.runSeed % 2 === 0 ? 1 : -1;
 
     const calcCenter = (zf: number): number => {
       const d = Math.max(0, -zf);
@@ -2089,32 +2128,42 @@ export class TrailCorridorWorld {
       if (
         this.currentBiome === 'SUBWAY_TBM_BORE' ||
         this.currentBiome === 'DYNAMITE_CLIFFSIDE' ||
-        this.currentBiome === 'ICE_GOLEM_GLACIER' ||
         this.currentBiome === 'ROMAN_PARTHENON_HALLS'
       ) {
-        return 0; // Aligned straight metro bores, cliffside benches, glacier lakes & indoor Roman temples!
+        return 0; // Precision-aligned twin metro bores, cliffside benches & connected indoor Roman temples!
+      }
+      if (this.currentBiome === 'ICE_GOLEM_GLACIER') {
+        // Winding glacial fjord S-curves randomized per run (NOT a straight corridor)!
+        const fjordA = Math.sin(zf * 0.014 + seedPhase) * 18.5 * seedSign;
+        const fjordB = fbm2D(zf * 0.011, 14.2 + seedCoord, 2) * 12.0;
+        return (fjordA + fjordB) * fade;
       }
       if (this.currentBiome === 'OVERGROWN_RUINS_CITY') {
-        // Pronounced post-nuclear city block twists, S-bends, doglegs & street-corner turns (NOT straight)!
-        const cityBendA = Math.sin(zf * 0.025) * 28.5;
-        const blockCorner = Math.sin(zf * 0.054 + 1.15) * 11.2;
-        const alleyDogleg = noise2D(zf * 0.015, 9.3) * 9.0;
+        // Purely procedural post-nuclear city twists, doglegs, S-turns & crooked intersections!
+        const cityBendA = Math.sin(zf * 0.023 + seedPhase) * 27.5 * seedSign;
+        const blockCorner = Math.sin(zf * 0.051 + seedPhase * 1.7) * 12.4;
+        const alleyDogleg = fbm2D(zf * 0.016, 9.3 + seedCoord, 3) * 18.5;
         return (cityBendA + blockCorner + alleyDogleg) * fade;
       }
+      if (this.currentBiome === 'SUNKEN_SHIPWRECK_REEF') {
+        // Winding storm-drained abyssal seafloor channels & coral reef bends!
+        const reefSweep = Math.sin(zf * 0.018 + seedPhase) * 26.0 * seedSign;
+        const sandbarTurn = Math.sin(zf * 0.043 - seedPhase * 1.3) * 10.5;
+        const eddy = fbm2D(zf * 0.014, 31.8 + seedCoord, 3) * 17.0;
+        return (reefSweep + sandbarTurn + eddy) * fade;
+      }
       if (this.currentBiome === 'AVALANCHE_GALLERY') {
-        // Gentle long-radius alpine cliffside sweep so gondola ferries align cleanly across chasms!
-        return Math.sin(zf * 0.0038) * 7.5 * fade;
+        return Math.sin(zf * 0.0038 + seedPhase) * 7.5 * fade;
       }
       if (this.currentBiome === 'UNDERGROUND_MARKET') {
-        // Winding subterranean bazaar alleys with pronounced S-curves & sharper corner elbows!
-        const bendA = Math.sin(zf * 0.019) * 19.5;
-        const cornerElbow = Math.sin(zf * 0.046 + 1.1) * 7.8;
-        const drift = noise2D(zf * 0.01, 5.2) * 8.5;
+        const bendA = Math.sin(zf * 0.019 + seedPhase) * 19.5 * seedSign;
+        const cornerElbow = Math.sin(zf * 0.046 + 1.1 + seedPhase) * 7.8;
+        const drift = noise2D(zf * 0.01, 5.2 + seedCoord) * 8.5;
         return (bendA + cornerElbow + drift) * fade;
       }
-      const primary = Math.sin(zf * 0.011) * 24.0;
-      const secondary = Math.sin(zf * 0.029 + 1.3) * 8.5;
-      const organic = noise2D(zf * 0.008, 3.7) * 11.0;
+      const primary = Math.sin(zf * 0.011 + seedPhase) * 24.0 * seedSign;
+      const secondary = Math.sin(zf * 0.029 + 1.3 - seedPhase) * 8.5;
+      const organic = fbm2D(zf * 0.009, 3.7 + seedCoord, 2) * 14.0;
       return (primary + secondary + organic) * fade;
     };
 
@@ -2126,7 +2175,11 @@ export class TrailCorridorWorld {
     const curvature = (cNext - 2 * c0 + cPrev) / (eps * eps);
 
     const elevScale =
-      this.currentBiome === 'DESERT' ? 1.65 : this.currentBiome === 'SWAMP' ? 0.55 : 1.0;
+      this.currentBiome === 'DESERT'
+        ? 1.65
+        : this.currentBiome === 'SWAMP' || this.currentBiome === 'SUNKEN_SHIPWRECK_REEF'
+        ? 0.55
+        : 1.0;
     const elevFade = smoothstep(10, 60, distForward);
     const cliffRollerFade = smoothstep(20, 82, distForward);
     const baseY =
@@ -2148,17 +2201,17 @@ export class TrailCorridorWorld {
         ? 0 // Level datum!
         : this.currentBiome === 'SINGULARITY'
         ? 38.0 +
-          (Math.sin(z * 0.017) * 14.5 +
+          (Math.sin(z * 0.017 + seedPhase) * 14.5 +
             Math.sin(z * 0.039 + 0.9) * 5.2 +
-            noise2D(z * 0.012, 19.4) * 8.0) *
+            noise2D(z * 0.012, 19.4 + seedCoord) * 8.0) *
             cliffRollerFade
-        : (Math.sin(z * 0.016) * 2.6 +
+        : (Math.sin(z * 0.016 + seedPhase) * 2.6 +
             Math.sin(z * 0.041 + 0.8) * 0.75 +
-            noise2D(z * 0.012, 19.4) * 2.0) *
+            noise2D(z * 0.012, 19.4 + seedCoord) * 2.0) *
           elevFade *
           elevScale;
 
-    // Periodic Split-Road Fork (~every 336m in Forest/Swamp, ~every 224m cliff-split in Singularity, and Y-Junction Split Aisles in every Underground Market chunk!)
+    // Procedural Braided Multi-Path Forks (unpredictable noise-driven splits in open biomes!)
     let splitFactor = 0;
     if (this.currentBiome === 'UNDERGROUND_MARKET') {
       const uMkt = ((distForward % CHUNK_LENGTH) + CHUNK_LENGTH) % CHUNK_LENGTH;
@@ -2168,12 +2221,18 @@ export class TrailCorridorWorld {
       const phase = ((distForward - 68) % period) / period;
       splitFactor = smoothstep(0.06, 0.18, phase) * smoothstep(0.58, 0.44, phase);
     } else if (
+      distForward > 75 &&
+      (this.currentBiome === 'OVERGROWN_RUINS_CITY' ||
+        this.currentBiome === 'SUNKEN_SHIPWRECK_REEF')
+    ) {
+      const forkNoise = fbm2D(z * 0.011, 63.4 + seedCoord, 2) * 0.5 + 0.5;
+      splitFactor = smoothstep(0.46, 0.68, forkNoise);
+    } else if (
       distForward > 95 &&
       (this.currentBiome === 'FOREST' || this.currentBiome === 'SWAMP')
     ) {
-      const period = 336;
-      const phase = ((distForward - 95) % period) / period;
-      splitFactor = smoothstep(0.05, 0.16, phase) * smoothstep(0.48, 0.36, phase);
+      const forkNoise = fbm2D(z * 0.009, 51.7 + seedCoord, 2) * 0.5 + 0.5;
+      splitFactor = smoothstep(0.48, 0.7, forkNoise);
     }
     const splitOffset =
       splitFactor *
@@ -2181,6 +2240,9 @@ export class TrailCorridorWorld {
         ? 13.8
         : this.currentBiome === 'SINGULARITY'
         ? 19.0
+        : this.currentBiome === 'OVERGROWN_RUINS_CITY' ||
+          this.currentBiome === 'SUNKEN_SHIPWRECK_REEF'
+        ? 21.0
         : 18.5);
 
     // Periodic Flash-Flood Hillside Mudslide Zone (occurs in non-split stretches in FOREST & SWAMP!)
@@ -2196,14 +2258,18 @@ export class TrailCorridorWorld {
       mudslideDirX = Math.floor((distForward - 95) / period) % 2 === 0 ? 1 : -1;
     }
 
-    // VAST, SPACIOUS HALF-WIDTH (in SINGULARITY, dynamically pinches from 22.5m plateau down to 7.2m thin cliff spine!)
-    const widthWave = Math.sin(z * 0.022 + 0.7) * 6.5 + noise2D(z * 0.018, 41.2) * 5.0;
-    const cliffPinch = Math.pow(Math.sin(z * 0.029 + 0.5) * 0.5 + 0.5, 1.25) * introFade;
+    // VAST, SPACIOUS HALF-WIDTH (wide-open 84m-108m arenas in Forest, Swamp, Nuclear Waste City & Shipwreck Reef!)
+    const widthWave =
+      Math.sin(z * 0.022 + 0.7 + seedPhase) * 6.5 + noise2D(z * 0.018, 41.2 + seedCoord) * 5.0;
+    const cliffPinch =
+      Math.pow(Math.sin(z * 0.029 + 0.5 + seedPhase) * 0.5 + 0.5, 1.25) * introFade;
     const baseHalfWidth =
       this.currentBiome === 'UNDERGROUND_MARKET'
         ? sampleUndergroundMarketHalfWidth(Math.max(0, -z), CHUNK_LENGTH)
         : this.currentBiome === 'OVERGROWN_RUINS_CITY'
-        ? 21.0
+        ? clamp(38.0 + widthWave * 0.75 * introFade, 33.0, 46.0) // Wide-open 76m-92m multi-street urban wasteland!
+        : this.currentBiome === 'SUNKEN_SHIPWRECK_REEF'
+        ? clamp(41.0 + widthWave * 0.85 * introFade, 35.0, 49.0) // Wide-open 82m-98m storm-drained seafloor!
         : this.currentBiome === 'ROMAN_PARTHENON_HALLS'
         ? 20.0
         : this.currentBiome === 'AVALANCHE_GALLERY'
@@ -2235,15 +2301,17 @@ export class TrailCorridorWorld {
         : clamp(38.0 + widthWave * introFade, 33.0, 48.0);
     const halfWidth =
       this.currentBiome === 'UNDERGROUND_MARKET'
-        ? baseHalfWidth // sampleUndergroundMarketHalfWidth already includes the Y-junction flare!
+        ? baseHalfWidth
         : this.currentBiome === 'SINGULARITY'
         ? baseHalfWidth + splitOffset * 0.35
         : baseHalfWidth + splitOffset * 0.65;
 
-    const mudNoise = fbm2D(z * 0.032, 7.2, 3) * 0.5 + 0.5;
+    const mudNoise = fbm2D(z * 0.032, 7.2 + seedCoord, 3) * 0.5 + 0.5;
     const mudPatch =
       (this.currentBiome === 'SWAMP'
         ? smoothstep(0.32, 0.68, mudNoise)
+        : this.currentBiome === 'SUNKEN_SHIPWRECK_REEF'
+        ? smoothstep(0.62, 0.88, mudNoise) * 0.42
         : this.currentBiome === 'DESERT' ||
           this.currentBiome === 'SINGULARITY' ||
           this.currentBiome === 'GLACIAL_ICE' ||
@@ -2383,7 +2451,11 @@ export class TrailCorridorWorld {
         : this.currentBiome === 'UNDERGROUND_MARKET'
         ? 0.004 // Smooth tiled subterranean concourse floor!
         : this.currentBiome === 'OVERGROWN_RUINS_CITY'
-        ? (absD < 18.0 ? ridge2D(x * 0.55, z * 0.55, 2) * 0.065 : 0.0) // Cracked & buckled tar road!
+        ? (absD < hw + 4.0
+            ? ridge2D(x * 0.48, z * 0.48, 2) * 0.085 + fbm2D(x * 0.16, z * 0.16, 2) * 0.06
+            : 0.0) // Buckled, cracked nuclear-blast asphalt & concrete slabs!
+        : this.currentBiome === 'SUNKEN_SHIPWRECK_REEF'
+        ? Math.sin(x * 0.14 + z * 0.11) * 0.14 + fbm2D(x * 0.22, z * 0.22, 2) * 0.075 // Rippled storm-drained seafloor sandbars!
         : this.currentBiome === 'GLACIAL_ICE' || this.currentBiome === 'ICE_GOLEM_GLACIER'
         ? fbm2D(x * 0.15, z * 0.15, 2) * 0.012 // Mirror-smooth flat glacial ice sheet!
         : this.currentBiome === 'CARNIVOROUS_BOG'
@@ -2408,8 +2480,16 @@ export class TrailCorridorWorld {
       forestFlankBlend = 0;
       outerHill = 0;
       rootMounds = 0;
-      // Flat `0.0m` cracked-tar urban street & hollow ruined building footprint (`±21m`), rising into rubble hills outside!
-      cliffRelief = smoothstep(21.5, 44.0, absD) * (7.5 + fbm2D(x * 0.055, z * 0.055, 2) * 3.4);
+      // Wide-open `0.0m` cracked-tar multi-street wasteland & ruined building district (`±hw`), rising into blast-crater hills outside!
+      cliffRelief =
+        smoothstep(hw + 6.0, hw + 34.0, absD) * (11.5 + fbm2D(x * 0.055, z * 0.055, 2) * 4.5);
+    } else if (this.currentBiome === 'SUNKEN_SHIPWRECK_REEF') {
+      forestFlankBlend = 0;
+      outerHill = 0;
+      rootMounds = 0;
+      // Wide-open storm-drained abyssal seafloor rising into jagged coral-encrusted trench walls outside `hw + 8m`!
+      cliffRelief =
+        smoothstep(hw + 8.0, hw + 38.0, absD) * (18.5 + ridge2D(x * 0.06, z * 0.06, 3) * 7.5);
     } else if (this.currentBiome === 'ICE_GOLEM_GLACIER') {
       forestFlankBlend = 0;
       outerHill = 0;
@@ -2727,15 +2807,19 @@ export class TrailCorridorWorld {
           }
         }
       }
-      if (rec.overgrownCityData && absD < 30.0) {
-        const cityH = this.overgrownCityBuilder.sampleHeightInChunk(
+      if (rec.overgrownCityData && absD < 58.0) {
+        const citySample = this.overgrownCityBuilder.sampleHeightInChunk(
           rec.overgrownCityData,
           x,
           z,
           referenceY
         );
-        if (cityH !== null && cityH > height) {
-          height = cityH;
+        if (citySample.height !== null) {
+          height = citySample.height;
+        }
+        if (citySample.radioactiveDepth > waterDepth) {
+          waterDepth = citySample.radioactiveDepth;
+          localMud = Math.max(localMud, 0.52);
         }
       }
       if (rec.romanParthenonData && absD < 24.0) {
@@ -2747,6 +2831,19 @@ export class TrailCorridorWorld {
         );
         if (romanH !== null) {
           height = romanH;
+        }
+      }
+      if (rec.shipwreckReefData && absD < 62.0) {
+        const reefSample = this.shipwreckReefBuilder.sampleHeightInChunk(
+          rec.shipwreckReefData,
+          x,
+          z,
+          height,
+          referenceY
+        );
+        height = reefSample.height;
+        if (reefSample.waterDepth > waterDepth) {
+          waterDepth = reefSample.waterDepth;
         }
       }
       for (const p of rec.puddles) {
@@ -3110,7 +3207,8 @@ export class TrailCorridorWorld {
         this.currentBiome !== 'DYNAMITE_CLIFFSIDE' &&
         this.currentBiome !== 'ICE_GOLEM_GLACIER' &&
         this.currentBiome !== 'OVERGROWN_RUINS_CITY' &&
-        this.currentBiome !== 'ROMAN_PARTHENON_HALLS') ||
+        this.currentBiome !== 'ROMAN_PARTHENON_HALLS' &&
+        this.currentBiome !== 'SUNKEN_SHIPWRECK_REEF') ||
       passiveObserver
     ) {
       return;
@@ -3226,6 +3324,14 @@ export class TrailCorridorWorld {
       if (rec?.romanParthenonData) {
         this.romanParthenonBuilder.resolveCollisionsInChunk(
           rec.romanParthenonData,
+          carPos,
+          linearVel,
+          1.95
+        );
+      }
+      if (rec?.shipwreckReefData) {
+        this.shipwreckReefBuilder.resolveCollisionsInChunk(
+          rec.shipwreckReefData,
           carPos,
           linearVel,
           1.95
@@ -3681,6 +3787,15 @@ export class TrailCorridorWorld {
           vehiclePos
         );
       }
+      // 24. ABYSSAL SHIPWRECK GRAVEYARD & TSUNAMI REEF: Snapping Clams, Hydrothermal Geysers & Rogue Tsunami Bores!
+      if (rec.shipwreckReefData) {
+        this.shipwreckReefBuilder.updateShipwreckReefChunk(
+          rec.shipwreckReefData,
+          elapsedTime,
+          dt,
+          vehiclePos
+        );
+      }
     }
 
     this.singularityBuilder.stepGlobalStormFx(
@@ -3787,6 +3902,23 @@ export class TrailCorridorWorld {
    */
   public sampleDustDevilForce(pos: THREE.Vector3, outForce: THREE.Vector3): boolean {
     outForce.set(0, 0, 0);
+    if (this.currentBiome === 'SUNKEN_SHIPWRECK_REEF') {
+      const cIdx = Math.floor(-pos.z / CHUNK_LENGTH);
+      for (let ci = cIdx - 1; ci <= cIdx + 1; ci++) {
+        const rec = this.activeChunks.get(ci);
+        if (
+          rec?.shipwreckReefData &&
+          this.shipwreckReefBuilder.sampleReefForcesInChunk(
+            rec.shipwreckReefData,
+            pos,
+            outForce
+          )
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
     if (this.currentBiome === 'OVERGROWN_RUINS_CITY') {
       const cIdx = Math.floor(-pos.z / CHUNK_LENGTH);
       for (let ci = cIdx - 1; ci <= cIdx + 1; ci++) {
@@ -4047,8 +4179,12 @@ export class TrailCorridorWorld {
         ? 92717
         : biome === 'ROMAN_PARTHENON_HALLS'
         ? 97543
+        : biome === 'SUNKEN_SHIPWRECK_REEF'
+        ? 104729
         : 0;
-    const rng = mulberry32(((chunkIndex + 4096 + biomeSalt) * 2654435761) >>> 0);
+    const rng = mulberry32(
+      (((chunkIndex + 4096 + biomeSalt) * 2654435761) ^ Math.imul(this.runSeed, 1597334677)) >>> 0
+    );
     const isSafeZone = (z: number) => Math.abs(z) < 28;
 
     const chunkRecord: ChunkRecord = {
@@ -4075,6 +4211,7 @@ export class TrailCorridorWorld {
       biome !== 'ICE_GOLEM_GLACIER' &&
       biome !== 'OVERGROWN_RUINS_CITY' &&
       biome !== 'ROMAN_PARTHENON_HALLS' &&
+      biome !== 'SUNKEN_SHIPWRECK_REEF' &&
       biome !== 'CARNIVOROUS_BOG' &&
       biome !== 'UNDERGROUND_MARKET' &&
       biome !== 'CANYON_BRIDGES' &&
@@ -4295,13 +4432,24 @@ export class TrailCorridorWorld {
           // Warm sunlit Roman Forum travertine & classical marble courtyard stone below the temples!
           tmpColor.setHex(0xd6cbb8).lerp(new THREE.Color(0x9e8f76), outerMask * 0.65);
           tmpColor.offsetHSL(0, 0, patchVar * 0.28);
+        } else if (biome === 'SUNKEN_SHIPWRECK_REEF') {
+          // Storm-drained turquoise-wet seafloor sandbars transitioning into bioluminescent coral trench cliffs!
+          const sandRipple = Math.sin(x * 0.34 + z * 0.27) * 0.5 + 0.5;
+          const kelpAlgae = smoothstep(0.45, 0.82, fbm2D(x * 0.16, z * 0.16, 2) * 0.5 + 0.5);
+          const coralWall = smoothstep(hw + 4.0, hw + 28.0, absD);
+          tmpColor.setHex(0x889985).lerp(new THREE.Color(0xbdb493), sandRipple * 0.58);
+          tmpColor.lerp(new THREE.Color(0x285c54), kelpAlgae * 0.52);
+          tmpColor.lerp(new THREE.Color(0x3a4859), coralWall * 0.78);
+          tmpColor.offsetHSL(0, 0, patchVar * 0.38);
         } else if (biome === 'OVERGROWN_RUINS_CITY') {
-          // Cracked dark asphalt tar (`±14m`) with emerald grass fissures, rising into moss-reclaimed concrete ruins!
-          const grassCrack = smoothstep(0.42, 0.78, fbm2D(x * 0.24, z * 0.24, 2) * 0.5 + 0.5);
-          const curbBlend = smoothstep(13.5, 22.0, absD);
-          tmpColor.setHex(0x2d3033).lerp(new THREE.Color(0x476e2e), grassCrack * 0.62);
-          tmpColor.lerp(new THREE.Color(0x415b2d), curbBlend * 0.78);
-          tmpColor.offsetHSL(0, 0, patchVar * 0.4);
+          // Wide-open cracked nuclear-blast asphalt & concrete blocks laced with emerald/rad-moss fissures!
+          const grassCrack = smoothstep(0.38, 0.74, fbm2D(x * 0.22, z * 0.22, 2) * 0.5 + 0.5);
+          const radStain = smoothstep(0.66, 0.88, fbm2D(x * 0.09 + 11.2, z * 0.09, 2) * 0.5 + 0.5);
+          const rubbleFlank = smoothstep(hw - 4.0, hw + 18.0, absD);
+          tmpColor.setHex(0x2c2f33).lerp(new THREE.Color(0x476e2c), grassCrack * 0.64);
+          tmpColor.lerp(new THREE.Color(0x6d8226), radStain * 0.35);
+          tmpColor.lerp(new THREE.Color(0x3f542c), rubbleFlank * 0.76);
+          tmpColor.offsetHSL(0, 0, patchVar * 0.42);
         } else if (biome === 'DYNAMITE_CLIFFSIDE') {
           // Sun-baked red-ochre canyon cliff strata (`+74m`) plunging into mineral canyon gorge (`-46m`)!
           const cliffMask = smoothstep(-28.0, 12.0, s.height);
@@ -4819,7 +4967,8 @@ export class TrailCorridorWorld {
         CHUNK_LENGTH,
         (z) => this.getTrailSpec(z).centerX,
         obstacles,
-        () => this.nextObstacleId++
+        () => this.nextObstacleId++,
+        this.runSeed
       );
     } else if (biome === 'OVERGROWN_RUINS_CITY') {
       chunkRecord.overgrownCityData = this.overgrownCityBuilder.populateOvergrownCityChunk(
@@ -4829,7 +4978,12 @@ export class TrailCorridorWorld {
         CHUNK_LENGTH,
         (z) => this.getTrailSpec(z).centerX,
         obstacles,
-        () => this.nextObstacleId++
+        () => this.nextObstacleId++,
+        this.runSeed,
+        anchors,
+        rootAnchors,
+        () => this.nextAnchorId++,
+        () => this.nextRootId++
       );
     } else if (biome === 'ROMAN_PARTHENON_HALLS') {
       chunkRecord.romanParthenonData = this.romanParthenonBuilder.populateRomanParthenonChunk(
@@ -4839,7 +4993,24 @@ export class TrailCorridorWorld {
         CHUNK_LENGTH,
         (z) => this.getTrailSpec(z).centerX,
         obstacles,
-        () => this.nextObstacleId++
+        () => this.nextObstacleId++,
+        this.runSeed
+      );
+    } else if (biome === 'SUNKEN_SHIPWRECK_REEF') {
+      chunkRecord.shipwreckReefData = this.shipwreckReefBuilder.populateShipwreckReefChunk(
+        chunkGroup,
+        chunkIndex,
+        zStart,
+        CHUNK_LENGTH,
+        (z) => this.getTrailSpec(z).centerX,
+        (x, z) => this.sampleHeightRaw(x, z).height,
+        obstacles,
+        () => this.nextObstacleId++,
+        this.runSeed,
+        anchors,
+        rootAnchors,
+        () => this.nextAnchorId++,
+        () => this.nextRootId++
       );
     }
 
@@ -4966,7 +5137,8 @@ export class TrailCorridorWorld {
       biome === 'DYNAMITE_CLIFFSIDE' ||
       biome === 'ICE_GOLEM_GLACIER' ||
       biome === 'OVERGROWN_RUINS_CITY' ||
-      biome === 'ROMAN_PARTHENON_HALLS'
+      biome === 'ROMAN_PARTHENON_HALLS' ||
+      biome === 'SUNKEN_SHIPWRECK_REEF'
         ? 0
         : biome === 'RUNAWAY_TRAINS'
         ? 16
@@ -5073,6 +5245,8 @@ export class TrailCorridorWorld {
       biome === 'OVERGROWN_RUINS_CITY' ||
       biome === 'ROMAN_PARTHENON_HALLS'
         ? 0
+        : biome === 'SUNKEN_SHIPWRECK_REEF'
+        ? 3
         : biome === 'SINGULARITY'
         ? 2
         : biome === 'DESERT'
@@ -5239,7 +5413,9 @@ export class TrailCorridorWorld {
           biome === 'ROMAN_PARTHENON_HALLS'
         ? 0
         : biome === 'OVERGROWN_RUINS_CITY'
-        ? 65
+        ? 95
+        : biome === 'SUNKEN_SHIPWRECK_REEF'
+        ? 82
         : biome === 'CARNIVOROUS_BOG'
         ? 45
         : biome === 'SWAMP'

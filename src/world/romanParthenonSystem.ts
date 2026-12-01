@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, lerp, smoothstep } from '../math/noise';
+import { clamp, lerp, mulberry32, smoothstep } from '../math/noise';
 import { ProceduralTextureLibrary } from '../graphics/proceduralTextures';
 import { WorldObstacle } from './trailCorridor';
 
@@ -198,8 +198,10 @@ export class RomanParthenonBuilder {
     chunkLength: number,
     sampleCourseX: (z: number) => number,
     obstacles: WorldObstacle[],
-    nextObstacleId: () => number
+    nextObstacleId: () => number,
+    runSeed = 0
   ): RomanParthenonChunkData {
+    const rng = mulberry32(((chunkIndex + 2048) * 1640531527 + runSeed * 97531) >>> 0);
     const cx = sampleCourseX(zStart - chunkLength * 0.5);
 
     if (chunkIndex < 0) {
@@ -242,14 +244,40 @@ export class RomanParthenonBuilder {
       nextObstacleId
     );
 
-    // Toppling Giant Marble Column #1 inside Building 1 (`zStart - 28.0m`)!
-    const side1 = chunkIndex % 2 === 0 ? -1 : 1;
+    // Procedurally scattered broken marble column drums & pedestal blocks across the nave!
+    const drumCount = 2 + Math.floor(rng() * 3);
+    for (let d = 0; d < drumCount; d++) {
+      const dz = zStart - lerp(12.0, 38.0, rng());
+      if (dz > -26.0) continue;
+      const dx = cx + (rng() - 0.5) * 14.5;
+      const drum = new THREE.Mesh(this.flutedColGeo, this.carraraMarbleMat);
+      const rad = lerp(0.95, 1.35, rng());
+      const h = lerp(1.6, 2.8, rng());
+      drum.scale.set(rad, h, rad);
+      drum.position.set(dx, rad * 0.85, dz);
+      drum.rotation.set(Math.PI * 0.5 + (rng() - 0.5) * 0.25, rng() * Math.PI, 0);
+      drum.castShadow = true;
+      chunkGroup.add(drum);
+
+      obstacles.push({
+        id: nextObstacleId(),
+        chunkIndex,
+        kind: 'boulder',
+        position: new THREE.Vector3(dx, 0, dz),
+        radius: rad + 0.35,
+        height: 2.2,
+        canShearVine: false,
+      });
+    }
+
+    // Toppling Giant Marble Column #1 inside Building 1 (procedural side & Z)!
+    const side1 = rng() < 0.5 ? -1 : 1;
     topplingColumns.push(
       this.createTopplingMarbleColumn(
         chunkGroup,
         chunkIndex * 2,
         cx + side1 * 9.2,
-        zStart - 28.0,
+        zStart - lerp(20.0, 34.0, rng()),
         -side1
       )
     );
@@ -274,28 +302,32 @@ export class RomanParthenonBuilder {
       nextObstacleId
     );
 
-    // Swinging Gilded-Bronze Flaming Temple Brazier under the Pantheon Oculus (`zStart - 84.0m`)!
-    swingingBraziers.push(
-      this.createSwingingBronzeBrazier(
-        chunkGroup,
-        cx,
-        22.5,
-        zStart - 84.0,
-        19.8,
-        0.52,
-        1.45,
-        chunkIndex * 1.3
-      )
-    );
+    // 1 or 2 Swinging Gilded-Bronze Flaming Temple Braziers under the Pantheon Oculus!
+    const brazierCount = rng() < 0.55 ? 2 : 1;
+    for (let b = 0; b < brazierCount; b++) {
+      swingingBraziers.push(
+        this.createSwingingBronzeBrazier(
+          chunkGroup,
+          cx + (brazierCount === 2 ? (b === 0 ? -2.2 : 2.2) : 0),
+          22.5,
+          zStart - (brazierCount === 2 ? 78.0 + b * 11.0 : lerp(80.0, 88.0, rng())),
+          19.8,
+          lerp(0.46, 0.58, rng()),
+          lerp(1.25, 1.72, rng()),
+          rng() * Math.PI * 2
+        )
+      );
+    }
 
-    // Toppling Giant Marble Column #2 inside Building 2 (`zStart - 98.0m`)!
+    // Toppling Giant Marble Column #2 inside Building 2 (procedural side & Z)!
+    const side2 = rng() < 0.65 ? -side1 : side1;
     topplingColumns.push(
       this.createTopplingMarbleColumn(
         chunkGroup,
         chunkIndex * 2 + 1,
-        cx - side1 * 9.2,
-        zStart - 98.0,
-        side1
+        cx + side2 * 9.2,
+        zStart - lerp(92.0, 103.0, rng()),
+        -side2
       )
     );
 
