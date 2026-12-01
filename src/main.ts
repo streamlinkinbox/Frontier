@@ -742,8 +742,8 @@ class FrontierSimulationApp {
       this.audio.playTimberCrackSound();
     };
 
-    // Boot into Level [20] Post-Nuclear Overgrown Ruined Metropolis (press [N] for [21] Roman Halls)!
-    this.loadBiomeLevel('OVERGROWN_RUINS_CITY', true);
+    // Boot directly into Level [22] Abyssal Shipwreck Graveyard & Tsunami Reef ([B])!
+    this.loadBiomeLevel('SUNKEN_SHIPWRECK_REEF', true);
 
     this.bindInputEvents();
     window.addEventListener('resize', () => this.onResize());

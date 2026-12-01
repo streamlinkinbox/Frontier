@@ -7,6 +7,7 @@ export type ClamState = 'OPEN_BASKING' | 'TREMBLING_HINGE' | 'SNAPPING_SHUT' | '
 
 export interface DriveThroughShipwreck {
   centerX: number;
+  baseY: number;
   centerZ: number;
   yaw: number;
   cosYaw: number;
@@ -16,10 +17,12 @@ export interface DriveThroughShipwreck {
   hasQuarterdeckRamp: boolean;
   deckHeight: number;
   rampSide: number;
+  isSubmarine: boolean;
 }
 
 export interface CoralArchBridge {
   centerX: number;
+  baseY: number;
   centerZ: number;
   yaw: number;
   cosYaw: number;
@@ -27,6 +30,15 @@ export interface CoralArchBridge {
   halfWidth: number;
   halfSpanZ: number;
   peakHeight: number;
+}
+
+export interface AbyssalJellyfish {
+  group: THREE.Group;
+  baseX: number;
+  baseY: number;
+  baseZ: number;
+  phase: number;
+  bobSpeed: number;
 }
 
 export interface GiantSnappingClam {
@@ -57,6 +69,7 @@ export interface HydrothermalGeyserVent {
 
 export interface TsunamiSurgeWave {
   zCenter: number;
+  baseY: number;
   halfLengthZ: number;
   sweepRangeX: number;
   baseCenterX: number;
@@ -76,6 +89,7 @@ export interface ShipwreckReefChunkData {
   snappingClams: GiantSnappingClam[];
   geysers: HydrothermalGeyserVent[];
   tsunamiWaves: TsunamiSurgeWave[];
+  jellyfish: AbyssalJellyfish[];
 }
 
 export class ShipwreckReefBuilder {
@@ -91,6 +105,9 @@ export class ShipwreckReefBuilder {
   private tatteredSailMat: THREE.MeshStandardMaterial;
   private tsunamiFoamMat: THREE.MeshPhysicalMaterial;
   private geyserSteamMat: THREE.MeshStandardMaterial;
+  private goldBullionMat: THREE.MeshStandardMaterial;
+  private ghostLanternMat: THREE.MeshStandardMaterial;
+  private jellyfishBellMat: THREE.MeshPhysicalMaterial;
 
   private boxGeo: THREE.BoxGeometry;
   private cylGeo: THREE.CylinderGeometry;
@@ -210,6 +227,32 @@ export class ShipwreckReefBuilder {
       opacity: 0.78,
     });
 
+    this.goldBullionMat = new THREE.MeshStandardMaterial({
+      color: 0xffcf40,
+      emissive: new THREE.Color(0x8c5e00),
+      emissiveIntensity: 0.55,
+      roughness: 0.22,
+      metalness: 0.92,
+    });
+
+    this.ghostLanternMat = new THREE.MeshStandardMaterial({
+      color: 0xffd166,
+      emissive: new THREE.Color(0xff9914),
+      emissiveIntensity: 1.65,
+      roughness: 0.2,
+    });
+
+    this.jellyfishBellMat = new THREE.MeshPhysicalMaterial({
+      color: 0x4ef2ff,
+      emissive: new THREE.Color(0x9e2dff),
+      emissiveIntensity: 0.85,
+      roughness: 0.12,
+      transmission: 0.45,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+    });
+
     this.boxGeo = new THREE.BoxGeometry(1, 1, 1);
     this.cylGeo = new THREE.CylinderGeometry(1, 1, 1, 10);
     this.coneGeo = new THREE.ConeGeometry(1, 1, 8);
@@ -281,9 +324,14 @@ export class ShipwreckReefBuilder {
         const lx = dx * sw.cosYaw - dz * sw.sinYaw;
         const lz = dx * sw.sinYaw + dz * sw.cosYaw;
         if (Math.abs(lx) < sw.halfWidth && Math.abs(lz) < sw.halfLength) {
-          return carPos.y > 2.2
-            ? 'SUNKEN GALLEON QUARTERDECK · BOWSPRIT LAUNCH!'
-            : 'INSIDE SUNKEN GALLEON RIBS · WATCH CANNON DECK!';
+          if (sw.isSubmarine) {
+            return carPos.y > sw.baseY + 2.2
+              ? 'SUNKEN SUBMARINE CONNING DECK · HYDROPLANE LAUNCH!'
+              : 'INSIDE SPLIT-OPEN SUBMARINE TORPEDO HULL!';
+          }
+          return carPos.y > sw.baseY + 2.2
+            ? 'SPANISH GALLEON QUARTERDECK · HELM & BOWSPRIT LAUNCH!'
+            : 'INSIDE TREASURE GALLEON RIBS · GOLD HOLD & CANNON DECK!';
         }
       }
       for (const ar of d.coralArches) {
@@ -291,8 +339,8 @@ export class ShipwreckReefBuilder {
         const dz = carPos.z - ar.centerZ;
         const lx = dx * ar.cosYaw - dz * ar.sinYaw;
         const lz = dx * ar.sinYaw + dz * ar.cosYaw;
-        if (Math.abs(lx) < ar.halfWidth && Math.abs(lz) < ar.halfSpanZ && carPos.y > 1.8) {
-          return 'HIGH CORAL REEF ARCH · SAFE ABOVE TSUNAMI SURGE!';
+        if (Math.abs(lx) < ar.halfWidth && Math.abs(lz) < ar.halfSpanZ && carPos.y > ar.baseY + 1.8) {
+          return 'HIGH CORAL & WHALE-RIBCAGE ARCH · SAFE ABOVE TSUNAMI SURGE!';
         }
       }
     }
@@ -331,6 +379,7 @@ export class ShipwreckReefBuilder {
         snappingClams: [],
         geysers: [],
         tsunamiWaves: [],
+        jellyfish: [],
       };
     }
 
@@ -339,33 +388,38 @@ export class ShipwreckReefBuilder {
     const snappingClams: GiantSnappingClam[] = [];
     const geysers: HydrothermalGeyserVent[] = [];
     const tsunamiWaves: TsunamiSurgeWave[] = [];
+    const jellyfish: AbyssalJellyfish[] = [];
     const usedZones: Array<{ x: number; z: number; r: number }> = [];
 
-    // 1. COLOSSAL SUNKEN WOODEN GALLEONS & IRONCLAD HULLS (`1 to 2` per chunk at procedural offsets & angles!)
-    const numWrecks = 1 + (rng() < 0.65 ? 1 : 0);
+    // 1. COLOSSAL SUNKEN TREASURE GALLEONS & SPLIT-OPEN SUBMARINES (`1 to 2` per chunk at procedural offsets & angles!)
+    const numWrecks = 1 + (rng() < 0.68 ? 1 : 0);
     for (let w = 0; w < numWrecks; w++) {
-      const zw = zStart - lerp(22.0, chunkLength - 22.0, (w + 0.2 + rng() * 0.55) / numWrecks);
-      if (zw > -30.0) continue;
-      const cx = sampleCourseX(zw);
-      const roadYaw = Math.atan2(-(sampleCourseX(zw - 5.0) - sampleCourseX(zw + 5.0)), 10.0);
-      const wx = cx + (rng() - 0.5) * 44.0;
-      const yaw = roadYaw + (rng() - 0.5) * 0.36;
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const zw = zStart - lerp(22.0, chunkLength - 22.0, (w + 0.2 + rng() * 0.55) / numWrecks);
+        if (zw > -30.0) continue;
+        const cx = sampleCourseX(zw);
+        const roadYaw = Math.atan2(-(sampleCourseX(zw - 5.0) - sampleCourseX(zw + 5.0)), 10.0);
+        const wx = cx + (rng() - 0.5) * 48.0;
+        const yaw = roadYaw + (rng() - 0.5) * 0.36;
 
-      if (usedZones.some((uz) => Math.hypot(uz.x - wx, uz.z - zw) < uz.r + 17.0)) continue;
-      usedZones.push({ x: wx, z: zw, r: 17.5 });
-
-      shipwrecks.push(
-        this.buildDriveThroughGalleonWreck(
-          chunkGroup,
-          chunkIndex,
-          wx,
-          zw,
-          yaw,
-          rng,
-          anchors,
-          nextAnchorId
-        )
-      );
+        if (!usedZones.some((uz) => Math.hypot(uz.x - wx, uz.z - zw) < uz.r + 16.5)) {
+          usedZones.push({ x: wx, z: zw, r: 17.5 });
+          shipwrecks.push(
+            this.buildDriveThroughGalleonWreck(
+              chunkGroup,
+              chunkIndex,
+              wx,
+              sampleGroundY(wx, zw),
+              zw,
+              yaw,
+              rng,
+              anchors,
+              nextAnchorId
+            )
+          );
+          break;
+        }
+      }
     }
 
     // 2. NATURAL CORAL-ENCRUSTED SEA-STONE ARCH BRIDGES (`1 to 2` per chunk, multi-try across the wide 96m reef!)
@@ -385,6 +439,7 @@ export class ShipwreckReefBuilder {
               chunkGroup,
               chunkIndex,
               ax,
+              sampleGroundY(ax, za),
               za,
               roadYaw + (rng() - 0.5) * 0.25,
               rng,
@@ -444,13 +499,20 @@ export class ShipwreckReefBuilder {
     // 5. SWEEPING ROGUE TSUNAMI WHITEWATER SURGE-BORE (`1` per chunk sweeping low channels!)
     const zWave = zStart - lerp(32.0, chunkLength - 32.0, rng());
     if (zWave < -36.0) {
+      const cxWave = sampleCourseX(zWave);
       tsunamiWaves.push(
-        this.createTsunamiSurgeWave(chunkGroup, sampleCourseX(zWave), zWave, rng)
+        this.createTsunamiSurgeWave(
+          chunkGroup,
+          cxWave,
+          sampleGroundY(cxWave, zWave),
+          zWave,
+          rng
+        )
       );
     }
 
     // 6. MESSY CORAL TOWERS, SUNKEN ANCHORS, CHAINED SEA-MINES & LEVIATHAN WHALE RIBCAGES!
-    const numCoralObs = 7 + Math.floor(rng() * 6);
+    const numCoralObs = 8 + Math.floor(rng() * 6);
     for (let k = 0; k < numCoralObs; k++) {
       const zk = zStart - lerp(8.0, chunkLength - 8.0, rng());
       if (zk > -26.0) continue;
@@ -473,6 +535,15 @@ export class ShipwreckReefBuilder {
       );
     }
 
+    // 7. DRIFTING BIOLUMINESCENT GIANT JELLYFISH OVERHEAD (`4` per chunk pulsing in abyssal currents!)
+    for (let j = 0; j < 4; j++) {
+      const zj = zStart - lerp(10.0, chunkLength - 10.0, (j + rng() * 0.8) / 4);
+      const cx = sampleCourseX(zj);
+      const xj = cx + (rng() - 0.5) * 76.0;
+      const yj = sampleGroundY(xj, zj) + lerp(11.5, 21.0, rng());
+      jellyfish.push(this.createAbyssalJellyfish(chunkGroup, xj, yj, zj, rng));
+    }
+
     this.scatterPerimeterCoralAndBones(
       chunkGroup,
       zStart,
@@ -492,114 +563,211 @@ export class ShipwreckReefBuilder {
       snappingClams,
       geysers,
       tsunamiWaves,
+      jellyfish,
     };
   }
 
   // ===========================================================================
-  // COLOSSAL DRIVE-THROUGH SUNKEN WOODEN GALLEONS & BOWSPRIT RAMPS
+  // COLOSSAL DRIVE-THROUGH TREASURE GALLEONS & SPLIT-OPEN SUBMARINES
   // ===========================================================================
 
   private buildDriveThroughGalleonWreck(
     chunkGroup: THREE.Group,
     chunkIndex: number,
     centerX: number,
+    baseY: number,
     centerZ: number,
     yaw: number,
     rng: () => number,
     anchors?: CanopyAnchor[],
     nextAnchorId?: () => number
   ): DriveThroughShipwreck {
-    const halfWidth = lerp(6.6, 8.2, rng());
-    const halfLength = lerp(16.0, 20.5, rng());
-    const hasQuarterdeckRamp = rng() < 0.78;
+    const isSubmarine = rng() < 0.32;
+    const halfWidth = isSubmarine ? lerp(6.2, 7.4, rng()) : lerp(6.8, 8.4, rng());
+    const halfLength = isSubmarine ? lerp(17.5, 22.0, rng()) : lerp(16.0, 20.5, rng());
+    const hasQuarterdeckRamp = rng() < 0.82;
     const deckHeight = 4.55;
     const rampSide = rng() < 0.5 ? -1 : 1;
-    const hullMat = rng() < 0.68 ? this.rottingOakTimberMat : this.barnacleIronHullMat;
+    const hullMat = isSubmarine ? this.barnacleIronHullMat : this.rottingOakTimberMat;
 
     const shipGrp = new THREE.Group();
-    shipGrp.position.set(centerX, 0, centerZ);
+    shipGrp.position.set(centerX, baseY, centerZ);
     shipGrp.rotation.y = yaw;
-    shipGrp.rotation.z = (rng() - 0.5) * 0.08; // Slight dramatic shipwreck list!
+    shipGrp.rotation.z = (rng() - 0.5) * 0.06;
 
-    // Keel timber floor plank deck (`y = 0.12m`)
+    // Keel timber / iron deck (`y = +0.12m` relative to baseY)
     const keelDeck = new THREE.Mesh(this.boxGeo, hullMat);
-    keelDeck.scale.set(halfWidth * 1.85, 0.32, halfLength * 2.0);
+    keelDeck.scale.set(halfWidth * 1.88, 0.34, halfLength * 2.0);
     keelDeck.position.set(0, -0.02, 0);
     keelDeck.receiveShadow = true;
     shipGrp.add(keelDeck);
 
-    // Curved Oak Ship Ribs & Gunport Hull Strakes along both sides!
-    const ribCount = 9;
-    for (let r = 0; r < ribCount; r++) {
-      const rz = lerp(-halfLength + 1.8, halfLength - 1.8, r / (ribCount - 1));
-      for (const side of [-1, 1]) {
-        const rib = new THREE.Mesh(this.boxGeo, hullMat);
-        rib.scale.set(0.58, 7.6, 0.75);
-        rib.position.set(side * (halfWidth - 0.4), 3.6, rz);
-        rib.rotation.z = -side * 0.18;
-        rib.castShadow = true;
-        shipGrp.add(rib);
+    if (isSubmarine) {
+      // SPLIT-OPEN RUSTED WWII SUBMARINE / ARMORED STEAMSHIP!
+      // Cylindrical riveted pressure-hull rings arched overhead + conning tower + periscope + bronze prop!
+      const ringCount = 8;
+      for (let r = 0; r < ringCount; r++) {
+        const rz = lerp(-halfLength + 2.2, halfLength - 2.2, r / (ringCount - 1));
+        const pressureArch = new THREE.Mesh(this.torusRibGeo, this.barnacleIronHullMat);
+        pressureArch.scale.set(halfWidth, 7.2, 2.8);
+        pressureArch.position.set(0, 0.4, rz);
+        pressureArch.castShadow = true;
+        shipGrp.add(pressureArch);
 
-        // Protruding Rusted Broadside Cannon Barrels!
-        if (r % 2 === 1) {
-          const cannon = new THREE.Mesh(this.cylGeo, this.barnacleIronHullMat);
-          cannon.scale.set(0.24, 1.85, 0.24);
-          cannon.rotation.z = Math.PI * 0.5;
-          cannon.position.set(side * (halfWidth + 0.55), 2.55, rz);
-          shipGrp.add(cannon);
+        // Glowing cyan emergency bulkhead lights inside the flooded torpedo bay!
+        if (r % 2 === 0) {
+          const bulkLight = new THREE.Mesh(this.boxGeo, this.coralCyanBioMat);
+          bulkLight.scale.set(0.35, 0.25, 0.85);
+          bulkLight.position.set((r % 4 === 0 ? -1 : 1) * (halfWidth - 0.85), 3.6, rz);
+          shipGrp.add(bulkLight);
         }
       }
-    }
 
-    for (const side of [-1, 1]) {
-      for (const plankY of [1.25, 3.35, 5.45]) {
-        const strake = new THREE.Mesh(this.boxGeo, hullMat);
-        strake.scale.set(0.42, 1.35, halfLength * 1.95);
-        strake.position.set(side * (halfWidth - 0.2 + plankY * 0.08), plankY, 0);
-        strake.rotation.z = -side * 0.15;
-        strake.castShadow = true;
-        shipGrp.add(strake);
+      for (const side of [-1, 1]) {
+        const ballastTank = new THREE.Mesh(this.cylGeo, this.barnacleIronHullMat);
+        ballastTank.scale.set(1.35, halfLength * 1.95, 1.35);
+        ballastTank.rotation.x = Math.PI * 0.5;
+        ballastTank.position.set(side * (halfWidth - 0.35), 1.85, 0);
+        ballastTank.castShadow = true;
+        shipGrp.add(ballastTank);
       }
 
-      // Glowing bioluminescent coral & barnacles crusting the outer hull!
-      const hullCoral = new THREE.Mesh(
-        this.cragCoralGeo,
-        side > 0 ? this.coralMagentaMat : this.coralCyanBioMat
-      );
-      hullCoral.scale.set(1.45, 1.8, 3.6);
-      hullCoral.position.set(side * (halfWidth + 0.5), 1.4, (rng() - 0.5) * 6.0);
-      shipGrp.add(hullCoral);
+      // Towering Submarine Conning Tower Sail, Dive Hydroplanes & Bent Brass Periscope!
+      const sail = new THREE.Mesh(this.boxGeo, this.barnacleIronHullMat);
+      sail.scale.set(2.8, 5.6, 8.8);
+      sail.position.set(rampSide * (halfWidth * 0.44), 9.6, -1.5);
+      sail.castShadow = true;
+      shipGrp.add(sail);
+
+      const hydroplane = new THREE.Mesh(this.boxGeo, this.barnacleIronHullMat);
+      hydroplane.scale.set(6.8, 0.28, 1.8);
+      hydroplane.position.set(rampSide * (halfWidth * 0.44), 10.2, -3.2);
+      shipGrp.add(hydroplane);
+
+      const periscope = new THREE.Mesh(this.cylGeo, this.goldBullionMat);
+      periscope.scale.set(0.18, 5.2, 0.18);
+      periscope.position.set(rampSide * (halfWidth * 0.44), 14.6, -2.4);
+      shipGrp.add(periscope);
+
+      // Giant Aft Bronze Submarine Propeller Blades at stern (`+Z`)!
+      for (let b = 0; b < 4; b++) {
+        const blade = new THREE.Mesh(this.boxGeo, this.goldBullionMat);
+        blade.scale.set(3.2, 0.55, 0.18);
+        blade.position.set(rampSide * (halfWidth * 0.5), 2.4, halfLength + 0.65);
+        blade.rotation.z = (b * Math.PI) * 0.5 + 0.4;
+        shipGrp.add(blade);
+      }
+    } else {
+      // 17TH-CENTURY SPANISH TREASURE GALLEON!
+      const ribCount = 9;
+      for (let r = 0; r < ribCount; r++) {
+        const rz = lerp(-halfLength + 1.8, halfLength - 1.8, r / (ribCount - 1));
+        for (const side of [-1, 1]) {
+          const rib = new THREE.Mesh(this.boxGeo, hullMat);
+          rib.scale.set(0.58, 7.8, 0.75);
+          rib.position.set(side * (halfWidth - 0.4), 3.7, rz);
+          rib.rotation.z = -side * 0.18;
+          rib.castShadow = true;
+          shipGrp.add(rib);
+
+          // Protruding Rusted Broadside Cannon Barrels + Wooden Gun Carriages!
+          if (r % 2 === 1) {
+            const cannon = new THREE.Mesh(this.cylGeo, this.barnacleIronHullMat);
+            cannon.scale.set(0.26, 2.05, 0.26);
+            cannon.rotation.z = Math.PI * 0.5;
+            cannon.position.set(side * (halfWidth + 0.55), 2.55, rz);
+            shipGrp.add(cannon);
+          }
+        }
+      }
+
+      for (const side of [-1, 1]) {
+        for (const plankY of [1.25, 3.35, 5.45]) {
+          const strake = new THREE.Mesh(this.boxGeo, hullMat);
+          strake.scale.set(0.42, 1.35, halfLength * 1.95);
+          strake.position.set(side * (halfWidth - 0.2 + plankY * 0.08), plankY, 0);
+          strake.rotation.z = -side * 0.15;
+          strake.castShadow = true;
+          shipGrp.add(strake);
+        }
+
+        // Ornate High Stern Captain's Cabin Gallery Pillars & Glowing Ghost-Lantern Windows!
+        const sternPillar = new THREE.Mesh(this.boxGeo, hullMat);
+        sternPillar.scale.set(1.1, 4.2, 4.8);
+        sternPillar.position.set(side * (halfWidth - 0.15), 7.8, halfLength - 3.0);
+        shipGrp.add(sternPillar);
+
+        const ghostLantern = new THREE.Mesh(this.cylGeo, this.ghostLanternMat);
+        ghostLantern.scale.set(0.38, 0.95, 0.38);
+        ghostLantern.position.set(side * (halfWidth + 0.35), 8.6, halfLength - 1.2);
+        shipGrp.add(ghostLantern);
+
+        const hullCoral = new THREE.Mesh(
+          this.cragCoralGeo,
+          side > 0 ? this.coralMagentaMat : this.coralCyanBioMat
+        );
+        hullCoral.scale.set(1.45, 1.8, 3.6);
+        hullCoral.position.set(side * (halfWidth + 0.5), 1.4, (rng() - 0.5) * 6.0);
+        shipGrp.add(hullCoral);
+      }
+
+      // Spilled Wooden Treasure Chests & Gleaming Gold Bullion Mounds along the inner hull wall!
+      for (let t = 0; t < 2; t++) {
+        const tx = -rampSide * (halfWidth - 1.65);
+        const tz = (t - 0.5) * 8.5;
+        const chest = new THREE.Mesh(this.boxGeo, this.rottingOakTimberMat);
+        chest.scale.set(1.35, 0.85, 0.95);
+        chest.position.set(tx, 0.55, tz);
+        chest.rotation.y = 0.35 * (t === 0 ? 1 : -1);
+        shipGrp.add(chest);
+
+        const goldPile = new THREE.Mesh(this.cragCoralGeo, this.goldBullionMat);
+        goldPile.scale.set(1.15, 0.48, 1.05);
+        goldPile.position.set(tx + rampSide * 0.55, 0.32, tz + 0.4);
+        shipGrp.add(goldPile);
+      }
+
+      // Towering Snapped Mainmast, Crow's Nest Basket, Yardarm, Ratline Shrouds & Tattered Ghost-Sails!
+      const mastH = lerp(18.5, 25.0, rng());
+      const mast = new THREE.Mesh(this.cylGeo, this.rottingOakTimberMat);
+      mast.scale.set(0.58, mastH, 0.58);
+      mast.position.set(rampSide * (halfWidth * 0.55), mastH * 0.48, -1.5);
+      mast.rotation.z = (rng() - 0.5) * 0.16;
+      mast.castShadow = true;
+      shipGrp.add(mast);
+
+      const crowsNest = new THREE.Mesh(this.cylGeo, this.rottingOakTimberMat);
+      crowsNest.scale.set(1.55, 1.35, 1.55);
+      crowsNest.position.set(rampSide * (halfWidth * 0.55), mastH * 0.76, -1.5);
+      shipGrp.add(crowsNest);
+
+      const yardarm = new THREE.Mesh(this.cylGeo, this.rottingOakTimberMat);
+      yardarm.scale.set(0.26, 14.0, 0.26);
+      yardarm.rotation.z = Math.PI * 0.5 + (rng() - 0.5) * 0.24;
+      yardarm.position.set(0, mastH * 0.68, -1.5);
+      shipGrp.add(yardarm);
+
+      const tornSail = new THREE.Mesh(this.boxGeo, this.tatteredSailMat);
+      tornSail.scale.set(9.8, 5.4, 0.08);
+      tornSail.position.set(0, mastH * 0.54, -1.3);
+      tornSail.rotation.x = 0.22;
+      shipGrp.add(tornSail);
+
+      // Snapped Bowsprit Spar & Carved Golden Prow Figurehead jutting forward (`-Z`)!
+      const bowsprit = new THREE.Mesh(this.coneGeo, this.rottingOakTimberMat);
+      bowsprit.scale.set(0.64, 11.0, 0.64);
+      bowsprit.rotation.x = -Math.PI * 0.36;
+      bowsprit.position.set(0, deckHeight + 1.8, -halfLength - 3.2);
+      shipGrp.add(bowsprit);
+
+      const figurehead = new THREE.Mesh(this.coneGeo, this.goldBullionMat);
+      figurehead.scale.set(0.75, 2.6, 0.75);
+      figurehead.rotation.x = -Math.PI * 0.42;
+      figurehead.position.set(0, deckHeight + 0.6, -halfLength - 1.4);
+      shipGrp.add(figurehead);
     }
 
-    // Towering Snapped Mainmast, Yardarm & Tattered Ghost-Sails!
-    const mastH = lerp(17.5, 24.0, rng());
-    const mast = new THREE.Mesh(this.cylGeo, this.rottingOakTimberMat);
-    mast.scale.set(0.58, mastH, 0.58);
-    mast.position.set(rampSide * (halfWidth * 0.55), mastH * 0.48, -1.5);
-    mast.rotation.z = (rng() - 0.5) * 0.16;
-    mast.castShadow = true;
-    shipGrp.add(mast);
-
-    const yardarm = new THREE.Mesh(this.cylGeo, this.rottingOakTimberMat);
-    yardarm.scale.set(0.26, 13.5, 0.26);
-    yardarm.rotation.z = Math.PI * 0.5 + (rng() - 0.5) * 0.24;
-    yardarm.position.set(0, mastH * 0.68, -1.5);
-    shipGrp.add(yardarm);
-
-    const tornSail = new THREE.Mesh(this.boxGeo, this.tatteredSailMat);
-    tornSail.scale.set(9.5, 5.2, 0.08);
-    tornSail.position.set(0, mastH * 0.54, -1.3);
-    tornSail.rotation.x = 0.22;
-    shipGrp.add(tornSail);
-
-    // Snapped Bowsprit Spar jutting forward from the prow (`-Z`)!
-    const bowsprit = new THREE.Mesh(this.coneGeo, this.rottingOakTimberMat);
-    bowsprit.scale.set(0.62, 10.5, 0.62);
-    bowsprit.rotation.x = -Math.PI * 0.36;
-    bowsprit.position.set(0, deckHeight + 1.8, -halfLength - 3.2);
-    shipGrp.add(bowsprit);
-
-    // Optional Collapsed Quarterdeck Plank Ramp (`0m -> +4.55m`) inside one half of the galleon!
+    // Collapsed Quarterdeck / Conning-Deck Ramp (`0m -> +4.55m`) inside one half of the vessel!
     if (hasQuarterdeckRamp) {
       const rampW = halfWidth * 0.85;
       const rampX = rampSide * (halfWidth * 0.44);
@@ -620,15 +788,28 @@ export class ShipwreckReefBuilder {
       foreDeck.castShadow = true;
       foreDeck.receiveShadow = true;
       shipGrp.add(foreDeck);
+
+      if (!isSubmarine) {
+        // Ship's Helm Steering Wheel on the Quarterdeck!
+        const helmPost = new THREE.Mesh(this.boxGeo, this.rottingOakTimberMat);
+        helmPost.scale.set(0.35, 1.35, 0.35);
+        helmPost.position.set(rampX + rampSide * (rampW * 0.32), deckHeight + 0.65, -2.0);
+        shipGrp.add(helmPost);
+
+        const helmWheel = new THREE.Mesh(this.torusRibGeo, this.goldBullionMat);
+        helmWheel.scale.set(0.72, 0.72, 1.0);
+        helmWheel.position.set(rampX + rampSide * (rampW * 0.32), deckHeight + 1.25, -1.78);
+        shipGrp.add(helmWheel);
+      }
     }
 
     if (anchors && nextAnchorId) {
       anchors.push({
         id: nextAnchorId(),
         chunkIndex,
-        position: new THREE.Vector3(centerX, mastH * 0.64, centerZ),
+        position: new THREE.Vector3(centerX, baseY + 13.5, centerZ),
         branchTangent: new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)),
-        trailCenterBelow: new THREE.Vector3(centerX, 0.15, centerZ),
+        trailCenterBelow: new THREE.Vector3(centerX, baseY + 0.15, centerZ),
         trailHalfWidth: halfWidth,
         preferredArchetype: 'CURTAIN',
       });
@@ -638,6 +819,7 @@ export class ShipwreckReefBuilder {
 
     return {
       centerX,
+      baseY,
       centerZ,
       yaw,
       cosYaw: Math.cos(yaw),
@@ -647,6 +829,7 @@ export class ShipwreckReefBuilder {
       hasQuarterdeckRamp,
       deckHeight,
       rampSide,
+      isSubmarine,
     };
   }
 
@@ -658,6 +841,7 @@ export class ShipwreckReefBuilder {
     chunkGroup: THREE.Group,
     chunkIndex: number,
     centerX: number,
+    baseY: number,
     centerZ: number,
     yaw: number,
     rng: () => number,
@@ -669,7 +853,7 @@ export class ShipwreckReefBuilder {
     const peakHeight = lerp(4.4, 5.4, rng());
 
     const grp = new THREE.Group();
-    grp.position.set(centerX, 0, centerZ);
+    grp.position.set(centerX, baseY, centerZ);
     grp.rotation.y = yaw;
 
     const segs = 10;
@@ -719,9 +903,9 @@ export class ShipwreckReefBuilder {
       anchors.push({
         id: nextAnchorId(),
         chunkIndex,
-        position: new THREE.Vector3(centerX, peakHeight + 3.6, centerZ),
+        position: new THREE.Vector3(centerX, baseY + peakHeight + 3.6, centerZ),
         branchTangent: new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)),
-        trailCenterBelow: new THREE.Vector3(centerX, peakHeight, centerZ),
+        trailCenterBelow: new THREE.Vector3(centerX, baseY + peakHeight, centerZ),
         trailHalfWidth: halfWidth,
         preferredArchetype: 'STRIKER',
       });
@@ -731,6 +915,7 @@ export class ShipwreckReefBuilder {
 
     return {
       centerX,
+      baseY,
       centerZ,
       yaw,
       cosYaw: Math.cos(yaw),
@@ -854,12 +1039,13 @@ export class ShipwreckReefBuilder {
   private createTsunamiSurgeWave(
     chunkGroup: THREE.Group,
     baseCenterX: number,
+    baseY: number,
     zCenter: number,
     rng: () => number
   ): TsunamiSurgeWave {
     const halfLengthZ = lerp(9.5, 13.5, rng());
     const waveGroup = new THREE.Group();
-    waveGroup.position.set(baseCenterX, 0.1, zCenter);
+    waveGroup.position.set(baseCenterX, baseY + 0.1, zCenter);
 
     // Towering curling rogue whitewater wall!
     const crest = new THREE.Mesh(this.boxGeo, this.tsunamiFoamMat);
@@ -878,6 +1064,7 @@ export class ShipwreckReefBuilder {
 
     return {
       zCenter,
+      baseY,
       halfLengthZ,
       sweepRangeX: 38.0,
       baseCenterX,
@@ -886,6 +1073,49 @@ export class ShipwreckReefBuilder {
       currentX: baseCenterX,
       dirSign: 1,
       waveGroup,
+    };
+  }
+
+  private createAbyssalJellyfish(
+    chunkGroup: THREE.Group,
+    x: number,
+    y: number,
+    z: number,
+    rng: () => number
+  ): AbyssalJellyfish {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+    const bellR = lerp(1.8, 3.1, rng());
+
+    const bell = new THREE.Mesh(this.clamShellGeo, this.jellyfishBellMat);
+    bell.scale.set(bellR, bellR * 1.15, bellR);
+    bell.position.set(0, 0, -bellR * 0.85);
+    group.add(bell);
+
+    for (let t = 0; t < 6; t++) {
+      const ang = (t / 6) * Math.PI * 2;
+      const tentacle = new THREE.Mesh(
+        this.cylGeo,
+        t % 2 === 0 ? this.coralCyanBioMat : this.coralMagentaMat
+      );
+      const tLen = lerp(3.4, 5.8, rng());
+      tentacle.scale.set(0.08, tLen, 0.08);
+      tentacle.position.set(
+        Math.cos(ang) * bellR * 0.52,
+        -tLen * 0.5,
+        Math.sin(ang) * bellR * 0.52
+      );
+      group.add(tentacle);
+    }
+
+    chunkGroup.add(group);
+    return {
+      group,
+      baseX: x,
+      baseY: y,
+      baseZ: z,
+      phase: rng() * Math.PI * 2,
+      bobSpeed: lerp(1.1, 1.9, rng()),
     };
   }
 
@@ -904,9 +1134,11 @@ export class ShipwreckReefBuilder {
     const grp = new THREE.Group();
     grp.position.set(x, groundY, z);
 
-    const isAnchor = rng() < 0.34;
-    const rad = isAnchor ? 1.35 : lerp(1.55, 2.85, rng());
-    const h = isAnchor ? 6.8 : lerp(4.2, 9.5, rng());
+    const roll = rng();
+    const isAnchor = roll < 0.25;
+    const isSeaMine = !isAnchor && roll < 0.48;
+    const rad = isAnchor ? 1.35 : isSeaMine ? 1.65 : lerp(1.55, 2.85, rng());
+    const h = isAnchor ? 6.8 : isSeaMine ? 5.6 : lerp(4.2, 9.5, rng());
 
     if (isAnchor) {
       // Giant Rusted Naval Ship Anchor wedged into the reef!
@@ -922,6 +1154,28 @@ export class ShipwreckReefBuilder {
       flukeArm.rotation.z = Math.PI;
       flukeArm.position.set(0, 2.1, 0);
       grp.add(flukeArm);
+    } else if (isSeaMine) {
+      // Tethered Rusted WWII Spiked Contact Sea-Mine hovering on an iron mooring chain!
+      const chain = new THREE.Mesh(this.cylGeo, this.barnacleIronHullMat);
+      chain.scale.set(0.14, 3.6, 0.14);
+      chain.position.set(0, 1.8, 0);
+      grp.add(chain);
+
+      const mineCore = new THREE.Mesh(this.cragCoralGeo, this.barnacleIronHullMat);
+      mineCore.scale.set(1.45, 1.45, 1.45);
+      mineCore.position.set(0, 4.1, 0);
+      mineCore.castShadow = true;
+      grp.add(mineCore);
+
+      for (let s = 0; s < 6; s++) {
+        const horn = new THREE.Mesh(this.coneGeo, this.ghostLanternMat);
+        horn.scale.set(0.22, 0.85, 0.22);
+        const a = (s / 6) * Math.PI * 2;
+        horn.position.set(Math.cos(a) * 1.45, 4.1 + (s % 2 === 0 ? 0.55 : -0.45), Math.sin(a) * 1.45);
+        horn.rotation.z = -Math.cos(a) * 1.2;
+        horn.rotation.x = Math.sin(a) * 1.2;
+        grp.add(horn);
+      }
     } else {
       const mat =
         rng() < 0.36
@@ -1086,6 +1340,19 @@ export class ShipwreckReefBuilder {
       tw.dirSign = Math.cos(ph) >= 0 ? 1 : -1;
       tw.waveGroup.position.x = tw.currentX;
     }
+
+    // 4. Pulse & Drift Bioluminescent Giant Jellyfish overhead!
+    for (let i = 0; i < data.jellyfish.length; i++) {
+      const jf = data.jellyfish[i];
+      const p = elapsed * jf.bobSpeed + jf.phase;
+      jf.group.position.set(
+        jf.baseX + Math.sin(p * 0.55) * 2.2,
+        jf.baseY + Math.sin(p) * 1.35,
+        jf.baseZ + Math.cos(p * 0.45) * 1.8
+      );
+      const squeeze = 1.0 + Math.sin(p * 2.0) * 0.11;
+      jf.group.scale.set(squeeze, 2.0 - squeeze, squeeze);
+    }
   }
 
   public sampleHeightInChunk(
@@ -1099,7 +1366,7 @@ export class ShipwreckReefBuilder {
     let bestH = baseGroundY;
     let waterDepth = 0;
 
-    // 1. Coral-Encrusted Natural Sea-Stone Arch Bridges (`0m -> +peakHeight -> 0m`)
+    // 1. Coral-Encrusted Natural Sea-Stone Arch Bridges (`ar.baseY -> +peakHeight -> ar.baseY`)
     for (let i = 0; i < data.coralArches.length; i++) {
       const ar = data.coralArches[i];
       const dx = x - ar.centerX;
@@ -1109,14 +1376,15 @@ export class ShipwreckReefBuilder {
 
       if (Math.abs(lx) <= ar.halfWidth - 0.3 && Math.abs(lz) <= ar.halfSpanZ) {
         const u = clamp((ar.halfSpanZ - lz) / (ar.halfSpanZ * 2.0), 0, 1);
-        const archH = baseGroundY + ar.peakHeight * Math.sin(Math.PI * u);
-        if (archH - baseGroundY < 1.75 || refY >= archH - 1.55) {
+        const archRise = ar.peakHeight * Math.sin(Math.PI * u);
+        const archH = ar.baseY + archRise;
+        if (archRise < 1.75 || refY >= archH - 1.55) {
           bestH = Math.max(bestH, archH);
         }
       }
     }
 
-    // 2. Drive-Through Sunken Galleon Hulls (`keel floor + +4.55m quarterdeck/bowsprit ramp!`)
+    // 2. Drive-Through Sunken Galleon & Submarine Hulls (`keel floor + +4.55m quarterdeck/conning ramp!`)
     for (let i = 0; i < data.shipwrecks.length; i++) {
       const sw = data.shipwrecks[i];
       const dx = x - sw.centerX;
@@ -1125,14 +1393,15 @@ export class ShipwreckReefBuilder {
       const lz = dx * sw.sinYaw + dz * sw.cosYaw;
 
       if (Math.abs(lx) <= sw.halfWidth - 0.45 && Math.abs(lz) <= sw.halfLength + 0.5) {
-        let h = Math.max(baseGroundY, 0.14);
+        let h = Math.max(baseGroundY, sw.baseY + 0.14);
         if (sw.hasQuarterdeckRamp && lx * sw.rampSide >= 0.0) {
           if (lz > 0) {
             const u = clamp((sw.halfLength * 0.9 - lz) / (sw.halfLength * 0.9), 0, 1);
-            const rH = 0.14 + u * sw.deckHeight;
-            if (rH < 1.65 || refY >= rH - 1.5) h = Math.max(h, rH);
-          } else if (refY >= sw.deckHeight - 1.5) {
-            h = 0.14 + sw.deckHeight;
+            const rise = u * sw.deckHeight;
+            const rH = sw.baseY + 0.14 + rise;
+            if (rise < 1.65 || refY >= rH - 1.5) h = Math.max(h, rH);
+          } else if (refY >= sw.baseY + sw.deckHeight - 1.5) {
+            h = sw.baseY + 0.14 + sw.deckHeight;
           }
         }
         bestH = Math.max(bestH, h);
@@ -1153,7 +1422,7 @@ export class ShipwreckReefBuilder {
     for (let i = 0; i < data.tsunamiWaves.length; i++) {
       const tw = data.tsunamiWaves[i];
       if (
-        bestH < 2.2 &&
+        bestH < tw.baseY + 2.2 &&
         Math.abs(x - tw.currentX) < 3.4 &&
         Math.abs(z - tw.zCenter) < tw.halfLengthZ
       ) {
@@ -1192,7 +1461,7 @@ export class ShipwreckReefBuilder {
     for (let i = 0; i < data.tsunamiWaves.length; i++) {
       const tw = data.tsunamiWaves[i];
       if (
-        carPos.y < 2.6 &&
+        carPos.y < tw.baseY + 2.6 &&
         Math.abs(carPos.x - tw.currentX) < 3.8 &&
         Math.abs(carPos.z - tw.zCenter) < tw.halfLengthZ
       ) {
@@ -1242,7 +1511,7 @@ export class ShipwreckReefBuilder {
       const lx = dx * sw.cosYaw - dz * sw.sinYaw;
       const lz = dx * sw.sinYaw + dz * sw.cosYaw;
 
-      if (Math.abs(lz) > sw.halfLength || pos.y > 7.2) continue;
+      if (Math.abs(lz) > sw.halfLength || pos.y > sw.baseY + 7.2) continue;
 
       for (const side of [-1, 1]) {
         const wallX = side * (sw.halfWidth - 0.35);
