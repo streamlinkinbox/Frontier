@@ -743,39 +743,21 @@ class FrontierSimulationApp {
       this.audio.playTimberCrackSound();
     };
 
-    // Level [23] Bioluminescent Giant Fungi Forest & Mycelium Hollow ([G]) audio & VFX callbacks!
-    this.world.giantFungiBuilder.onToadstoolCapBounce = (bouncePos: THREE.Vector3) => {
-      this.particles.emitIceShatterBurst(bouncePos, 24);
-      this.audio.playTimberSlamSound();
-      this.hud.showCallout('LAUNCHED SKYWARD OFF ELASTIC BOUNCE-CAP TOADSTOOL!');
+    // Level [23] Bioluminescent Giant Fungi Forest & Mycelium Hollow ([G]) unique mycology callbacks!
+    this.world.giantFungiBuilder.onCanopyCapReached = (capPos: THREE.Vector3) => {
+      this.particles.emitIceShatterBurst(capPos, 20);
+      this.hud.showCallout('ATOP GIANT MUSHROOM CAP CANOPY · LEAP ACROSS GILL-SILK SKYWAY!');
     };
-    this.world.giantFungiBuilder.onPuffballSporeBurst = (podPos: THREE.Vector3, hitCar: boolean) => {
-      if (podPos.distanceTo(this.camera.position) < 95) {
-        this.particles.emitImpactDust(podPos, 1.85);
-        this.particles.emitTimberSlamShockwave(podPos);
-        this.audio.playTimberCrackSound();
-      }
-      if (hitCar) {
-        this.hud.showCallout('VOLATILE GIANT PUFFBALL BURST · SPORE SHOCKWAVE!');
-      }
+    this.world.giantFungiBuilder.onMyceliumSynapseBloom = (nodePos: THREE.Vector3) => {
+      this.particles.emitIceShatterBurst(nodePos, 22);
+      this.hud.showCallout('MYCELIUM SYNAPSE PULSE FIRED · GIANT PARASOL MUSHROOMS BLOOMING!');
     };
-    this.world.giantFungiBuilder.onGiantMushroomStartCreak = (stalkPos: THREE.Vector3) => {
-      if (stalkPos.distanceTo(this.camera.position) < 80) {
-        this.audio.playTimberCrackSound();
-      }
+    this.world.giantFungiBuilder.onFairyRingLowGravEnter = (ringPos: THREE.Vector3) => {
+      this.particles.emitIceShatterBurst(ringPos, 18);
+      this.hud.showCallout('ENTERED FAIRY RING SPORE UPDRAFT · 0.44g LOW-GRAVITY FLOAT!');
     };
-    this.world.giantFungiBuilder.onGiantMushroomSlam = (slamPos: THREE.Vector3) => {
-      if (slamPos.distanceTo(this.camera.position) < 95) {
-        this.particles.emitTimberSlamShockwave(slamPos);
-        this.particles.emitImpactDust(slamPos, 1.9);
-        this.audio.playTimberSlamSound();
-      }
-      if (slamPos.distanceTo(this.camera.position) < 46) {
-        this.hud.showCallout('COLOSSAL TOADSTOOL TOPPLED · VAULT THE FALLEN STALK!');
-      }
-    };
-    this.world.giantFungiBuilder.onTunnelWallBump = (hitPos: THREE.Vector3) => {
-      this.particles.emitImpactDust(hitPos, 1.05);
+    this.world.giantFungiBuilder.onClathrusCageBoing = (hitPos: THREE.Vector3) => {
+      this.particles.emitImpactDust(hitPos, 1.1);
       this.audio.playTimberCrackSound();
     };
 

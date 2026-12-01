@@ -190,7 +190,7 @@ export class ExpeditionHud {
         id: 'GIANT_FUNGI_FOREST',
         key: 'G',
         name: 'GIANT FUNGI',
-        sub: 'Bioluminescent Fungi Forest · Hollow Stalk Tunnels · Mycelium Arches · Bounce Caps & Puffballs',
+        sub: 'Spiral Up Drivable Mushroom Caps · Reactive Mycelium Blooms · Cordyceps Titans · Rolling Clathrus Cages & Low-Grav Fairy Rings',
       },
     ];
 

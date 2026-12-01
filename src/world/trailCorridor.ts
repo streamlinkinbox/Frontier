@@ -391,7 +391,7 @@ export const BIOME_SPECS: Record<BiomeId, BiomeAtmosphereSpec> = {
   GIANT_FUNGI_FOREST: {
     id: 'GIANT_FUNGI_FOREST',
     title: 'BIOLUMINESCENT GIANT FUNGI FOREST & MYCELIUM HOLLOW',
-    subtitle: 'OPEN PROCEDURAL FUNGAL GROVE · HOLLOW STALK TUNNELS · MYCELIUM ARCHES · BOUNCE CAPS & VOLATILE PUFFBALLS',
+    subtitle: 'SPIRAL UP DRIVABLE MUSHROOM CAPS · REACTIVE MYCELIUM BLOOMS · CORDYCEPS TITANS · CLATHRUS CAGES & LOW-GRAV FAIRY RINGS',
     fogColorHex: 0x3b2a5c,
     fogDensity: 0.0034,
     skyHorizonRGB: [0.34, 0.24, 0.56],
@@ -2899,7 +2899,7 @@ export class TrailCorridorWorld {
           waterDepth = reefSample.waterDepth;
         }
       }
-      if (rec.giantFungiData && absD < 66.0) {
+      if (rec.giantFungiData && absD < 92.0) {
         const fungiSample = this.giantFungiBuilder.sampleHeightInChunk(
           rec.giantFungiData,
           x,
@@ -2907,10 +2907,8 @@ export class TrailCorridorWorld {
           height,
           referenceY
         );
-        height = fungiSample.height;
-        if (fungiSample.waterDepth > waterDepth) {
-          waterDepth = fungiSample.waterDepth;
-        }
+        if (fungiSample.height > height) height = fungiSample.height;
+        if (fungiSample.waterDepth > waterDepth) waterDepth = fungiSample.waterDepth;
       }
       for (const p of rec.puddles) {
         const nx = (x - p.x) / p.radiusX;
@@ -3871,13 +3869,14 @@ export class TrailCorridorWorld {
           vehiclePos
         );
       }
-      // 25. BIOLUMINESCENT GIANT FUNGI FOREST: Bounce-Caps, Swelling Puffball Spore-Pods & Toppling Toadstools!
+      // 25. BIOLUMINESCENT GIANT FUNGI FOREST: Canopy Caps, Mycelium Synapse Blooms, Rolling Clathrus Cages & Fairy Rings!
       if (rec.giantFungiData) {
         this.giantFungiBuilder.updateGiantFungiChunk(
           rec.giantFungiData,
           elapsedTime,
           dt,
-          vehiclePos
+          vehiclePos,
+          (gx, gz) => this.sampleHeightRaw(gx, gz, 0.5).height
         );
       }
     }
