@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FRONTIER — LEVEL 2 : MEGASHIP COLLAPSE</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<!-- ======================= HUD ======================= -->
+<div id="hud" class="hidden">
+
+  <div id="topleft" class="panel">
+    <div class="title-row">
+      <span class="lvl">LEVEL 2</span>
+      <span class="lvlname">MEGASHIP COLLAPSE</span>
+    </div>
+    <div class="shipname">MSV&nbsp;TANTALUS&nbsp;//&nbsp;GRAV-SLING&nbsp;RUN&nbsp;“BOW&nbsp;→&nbsp;STERN”</div>
+    <div class="row"><span id="phaseChip" class="chip chip-space">DEEP SPACE</span><span id="clock" class="mono">T+00:00</span></div>
+    <div class="meter-row"><label>HULL</label><div class="bar"><div id="hullBar" class="fill hull"></div></div><span id="hullTxt" class="mono">100%</span></div>
+    <div class="meter-row"><label>GRAV</label><div class="bar"><div id="gravBar" class="fill grav"></div></div><span id="gravTxt" class="mono">0.35g</span></div>
+    <div class="meter-row"><label>ATMO</label><div class="bar"><div id="pressBar" class="fill press"></div></div><span id="pressTxt" class="mono">101 kPa</span></div>
+  </div>
+
+  <div id="topright" class="panel">
+    <div class="gforce-row">
+      <span class="glabel">G-FORCE</span>
+      <span id="gTxt" class="mono big">0.4</span>
+    </div>
+    <div class="bar gbar"><div id="gBar" class="fill g"></div></div>
+    <div class="kv"><span>PITCH</span><b id="pitchTxt" class="mono">0°</b></div>
+    <div class="kv"><span>ROLL</span><b id="rollTxt" class="mono">0°</b></div>
+    <div class="kv"><span>ALT</span><b id="altTxt" class="mono">412 km</b></div>
+    <div class="kv"><span>VEL</span><b id="velTxt" class="mono">7612 m/s</b></div>
+    <div class="kv"><span>FPS</span><b id="fpsTxt" class="mono">--</b></div>
+  </div>
+
+  <div id="racepanel" class="panel">
+    <div class="racehead">RACE&nbsp;FEED<span id="raceState" class="mono">LIVE</span></div>
+    <div id="racers"></div>
+    <div class="racefoot"><span>POD CONTROLS SIMULATED</span><span class="mono">TAB = SPECTATE</span></div>
+  </div>
+
+  <div id="minimapWrap" class="panel">
+    <canvas id="map" width="620" height="54"></canvas>
+    <div class="maplabels"><span>BOW</span><span>SECTIONS / DOORS / BREACHES</span><span>STERN</span></div>
+  </div>
+
+  <div id="banner"></div>
+  <div id="crosshair">+</div>
+  <div id="vignette"></div>
+  <div id="dmgflash"></div>
+
+  <div id="help" class="panel hidden">
+    <div class="helphead">CONTROLS <span class="mono">[H] close</span></div>
+    <table>
+      <tr><td class="mono">W A S D</td><td>fly / strafe</td></tr>
+      <tr><td class="mono">MOUSE</td><td>look (click canvas to lock · or drag)</td></tr>
+      <tr><td class="mono">Q / E · SPACE / C</td><td>down / up</td></tr>
+      <tr><td class="mono">SHIFT</td><td>boost ×2.6</td></tr>
+      <tr><td class="mono">TAB</td><td>spectate racer 1–4 / free camera</td></tr>
+      <tr><td class="mono">R</td><td>respawn camera at BOW</td></tr>
+      <tr><td class="mono">M</td><td>mute audio</td></tr>
+      <tr><td class="mono">ESC</td><td>release mouse</td></tr>
+    </table>
+  </div>
+
+  <div id="camtag" class="mono">FREE-CAM</div>
+</div>
+
+<!-- ======================= START OVERLAY ======================= -->
+<div id="startOverlay">
+  <div class="startbox">
+    <div class="st-kicker">FRONTIER // LEVEL 2</div>
+    <h1>MEGASHIP&nbsp;COLLAPSE</h1>
+    <div class="st-sub">The grav-sling hauler <b>MSV TANTALUS</b> is coming apart over Earth —
+      hull sections tearing loose, airlocks cycling, cargo adrift, debris hammering the spine.
+      Four racers are running the wreck <b>BOW → STERN</b>. Watch the run — or fly the wreck yourself.</div>
+    <div class="st-cols">
+      <div>
+        <div class="st-h">PHASES</div>
+        <div class="st-p">· DEEP SPACE — debris field, venting breaches, low-g cargo</div>
+        <div class="st-p">· DESCENT — 40° heat-shield tilt, plasma, G-build</div>
+        <div class="st-p">· ATMOSPHERE COLLAPSE — 90° rolls, sections detach &amp; re-clamp, fires</div>
+        <div class="st-p">· GRAV-SLING SHOT — the run resets, race again</div>
+      </div>
+      <div>
+        <div class="st-h">CONTROLS</div>
+        <div class="st-p mono">WASD fly · MOUSE look · Q/E up-down</div>
+        <div class="st-p mono">SHIFT boost · TAB spectate racer · R respawn</div>
+        <div class="st-p mono">H help · M mute · ESC release mouse</div>
+      </div>
+    </div>
+    <button id="startBtn">▸ CLICK TO LAUNCH</button>
+    <div class="st-foot">WebGPU required · audio starts on launch · you don’t drive — the racers do. You explore.</div>
+  </div>
+</div>
+
+<div id="fatal" class="hidden"><div class="fatalbox"><h2>WebGPU unavailable</h2><p id="fatalMsg"></p></div></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
