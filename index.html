@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>FRONTIER — Level 2: MEGASSHIP IN FREEFALL</title><link rel="stylesheet" href="/src/style.css"/></head>
+<body>
+<div id="app"></div>
+<div id="hud">
+  <div class="panel top-left">
+    <div class="kicker">FRONTIER // LEVEL 2</div><h1>MEGASSHIP IN FREEFALL</h1>
+    <div id="zone" class="zone">ZONE: START DOCK — ORBIT / ZERO-G</div>
+    <div id="shipstate" class="dim">HULL 38% · SHIP ROLL 40° · PITCH EVENT 90° AHEAD</div>
+    <div class="bar-wrap"><span>RACE — START → ESCAPE PODS</span><div class="bar"><div id="racebar"></div></div></div>
+    <div id="standings"></div>
+  </div>
+  <div class="panel top-right">
+    <b>🎥 CAMERA (you)</b><br>
+    <button data-cam="free" class="cam active">FREE WASD</button><button data-cam="follow" class="cam">FOLLOW LEADER</button><button data-cam="cine" class="cam">CINEMATIC</button><button data-cam="over" class="cam">OVERVIEW</button>
+    <div class="dim keys">Click scene = mouse look<br><b>W A S D</b> move · <b>Q/E</b> down/up · <b>Shift</b> boost<br><b>Space</b> brake · <b>R</b> reset to Start · <b>F</b> follow<br><b>1–7</b> jump to zone</div>
+    <label class="dim"><input type="checkbox" id="autotour"> Auto-tour</label>
+  </div>
+  <div id="alert"></div>
+  <div class="panel bottom"><span id="legend">🟦 SPACE / ZERO-G &nbsp; 🟧 EARTH ATMOSPHERE / GRAVITY + FIRE &nbsp; 💨 HULL BREACH = AIR SUCTION &nbsp; ☄️ ASTEROID IMPACTS (SPACE ONLY) &nbsp; 🚪 AIRLOCKS OPEN ON PROXIMITY &nbsp; 🏁 4 AI RACERS ARE DRIVING — YOU ONLY FLY THE CAMERA</span><span id="fps"></span></div>
+  <div id="start"><h2>LEVEL 2 — MEGASSHIP IN FREEFALL</h2><p>Race from the Start Dock to the Escape Pods through a collapsing megasship:<br>zero-G breach → 40° twisted decks → 90° vertical shaft → burning atmosphere dive → swinging / detaching sections → reactor.</p><p><b>4 simulated racers are already driving.</b> You are the Unreal-style WASD camera.</p><button id="enter">▶ &nbsp;ENTER LEVEL (MOUSE LOOK)</button><p class="dim">Renderer: WebGPU (Three.js WebGPURenderer) with WebGL fallback · WASD/QE + mouse</p></div>
+</div>
+<script type="module" src="/src/main.js"></script></body></html>
