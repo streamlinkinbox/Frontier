@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>FRONTIER — Level 01 · Procedural Suspension Bridge</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud">
+  <div class="panel">
+    <h1>FRONTIER <span class="dim">// LEVEL 01</span></h1>
+    <div class="sub">Giant suspension bridge · 100% procedurally generated · WebGPU</div>
+    <div id="stats" class="stats"></div>
+  </div>
+
+  <div class="panel controls">
+    <div class="row">
+      <button id="btnShock" class="btn danger">⚡ SHOCK TEST <kbd>space</kbd></button>
+    </div>
+    <div class="row">
+      <span class="lbl">VIEW</span>
+      <button class="btn sm" data-view="overview">1 Overview</button>
+      <button class="btn sm" data-view="tower">2 Tower</button>
+      <button class="btn sm" data-view="water">3 Water</button>
+      <button class="btn sm" data-view="side">4 Side</button>
+      <button class="btn sm" data-view="deck">5 Deck ride</button>
+    </div>
+    <div class="row">
+      <button id="btnOrbit" class="btn sm">↻ Auto-orbit <kbd>C</kbd></button>
+      <button id="btnSeed" class="btn sm">🎲 New seed <kbd>R</kbd></button>
+      <button id="btnUI" class="btn sm">Hide UI <kbd>H</kbd></button>
+    </div>
+    <div class="row slider">
+      <span class="lbl">TRAFFIC</span>
+      <input id="sldDensity" type="range" min="0" max="200" value="90" />
+      <span id="valDensity" class="val">90</span>
+    </div>
+    <div class="row slider">
+      <span class="lbl">SUN</span>
+      <input id="sldSun" type="range" min="6" max="70" value="26" />
+      <span id="valSun" class="val">26°</span>
+    </div>
+    <div class="hint">drag: orbit · wheel: zoom · shift+drag: pan — shock test = the seismic sway/buckle mechanic preview</div>
+  </div>
+</div>
+
+<div id="boot">
+  <div class="boot-card">
+    <h2>FRONTIER</h2>
+    <p>Generating bridge… every vertex is procedural.</p>
+    <div class="bar"><div class="fill"></div></div>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

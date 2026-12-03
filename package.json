@@ -1,0 +1,25 @@
+{
+  "name": "frontier",
+  "version": "1.0.0",
+  "description": "Frontier — procedural racing worlds (WebGPU). Level 01: suspension bridge.",
+  "main": "index.js",
+  "scripts": {
+    "check": "node tools/check.mjs",
+    "start": "python3 -m http.server 8080 --bind 0.0.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/streamlinkinbox/Frontier.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/streamlinkinbox/Frontier/issues"
+  },
+  "homepage": "https://github.com/streamlinkinbox/Frontier#readme",
+  "type": "module",
+  "devDependencies": {
+    "webgpu": "^0.6.2"
+  }
+}
