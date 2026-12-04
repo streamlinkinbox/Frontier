@@ -17,6 +17,8 @@ import { FrontierBuggyVisual } from './vehicle/buggyMesh';
 import { OffroadParticleSystem, RallyVineAudioEngine } from './graphics/particlesAndAudio';
 import { UnrealObserverCamera } from './camera/unrealCamera';
 import { ExploreMode, ExpeditionHud } from './ui/hud';
+import { LightingPropShowcase } from './ui/lightingPropShowcase';
+import { ArchitecturalLightingLibrary } from './world/architecturalLightingProps';
 
 const BIOME_ORDER: BiomeId[] = [
   'FOREST',
@@ -63,6 +65,7 @@ class FrontierSimulationApp {
   private audio: RallyVineAudioEngine;
   private unrealCam: UnrealObserverCamera;
   private hud: ExpeditionHud;
+  private lightingShowcase: LightingPropShowcase;
 
   private exploreMode: ExploreMode = 'UNREAL_CAMERA';
   private keys = new Set<string>();
@@ -217,7 +220,26 @@ class FrontierSimulationApp {
       onChangeFlySpeed: (spd) => {
         this.unrealCam.baseSpeedMps = spd;
       },
+      onOpenLightingShowcase: () => {
+        this.lightingShowcase.setOpen(true);
+      },
     });
+
+    this.lightingShowcase = new LightingPropShowcase(
+      appEl,
+      this.renderer,
+      new ArchitecturalLightingLibrary()
+    );
+    this.hud.setVisible(!this.lightingShowcase.isOpen);
+    this.lightingShowcase.onToggleStateChange = (open) => {
+      this.hud.setVisible(!open);
+    };
+    this.lightingShowcase.onJumpToMarketWorld = () => {
+      this.loadBiomeLevel('UNDERGROUND_MARKET');
+      this.hud.showCallout(
+        'ALL 17 ARCHITECTURAL LIGHTING PROPS INSTALLED OVERHEAD IN UNDERGROUND MARKET!'
+      );
+    };
 
     this.unrealCam.onSpeedChanged = (spd) => {
       this.hud.syncFlySpeedUI(spd);
@@ -761,8 +783,8 @@ class FrontierSimulationApp {
       this.audio.playTimberCrackSound();
     };
 
-    // Boot directly into Level [23] Bioluminescent Giant Fungi Forest & Mycelium Hollow ([G])!
-    this.loadBiomeLevel('GIANT_FUNGI_FOREST', true);
+    // Preload Level [9] Underground Market so pressing [L / ESC] drops directly underneath all 17 installed luminaires!
+    this.loadBiomeLevel('UNDERGROUND_MARKET', true);
 
     this.bindInputEvents();
     window.addEventListener('resize', () => this.onResize());
@@ -926,6 +948,25 @@ class FrontierSimulationApp {
   private bindInputEvents(): void {
     window.addEventListener('keydown', (e) => {
       const code = e.code;
+
+      if (code === 'KeyL') {
+        this.lightingShowcase.toggle();
+        return;
+      }
+      if (this.lightingShowcase.isOpen) {
+        if (code === 'Escape') {
+          this.lightingShowcase.setOpen(false);
+        } else if (code === 'ArrowLeft') {
+          this.lightingShowcase.stepFixture(-1);
+        } else if (code === 'ArrowRight') {
+          this.lightingShowcase.stepFixture(1);
+        } else if (code === 'Digit9') {
+          this.lightingShowcase.setOpen(false);
+          this.loadBiomeLevel('UNDERGROUND_MARKET');
+        }
+        return;
+      }
+
       this.keys.add(code);
 
       if (code === 'Tab') {
@@ -1219,6 +1260,7 @@ class FrontierSimulationApp {
   private onResize(): void {
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
+    this.lightingShowcase.resize(window.innerWidth, window.innerHeight);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   }
 
@@ -1228,6 +1270,12 @@ class FrontierSimulationApp {
     const frameDt = Math.min((nowMs - this.lastFrameTime) / 1000, 0.05);
     this.lastFrameTime = nowMs;
     this.elapsedTime += frameDt;
+
+    if (this.lightingShowcase.isOpen) {
+      this.lightingShowcase.updateAndRender(frameDt, this.renderer);
+      return;
+    }
+
     this.portalWarpCooldown = Math.max(0, this.portalWarpCooldown - frameDt);
 
     this.pollDriveControls(frameDt);

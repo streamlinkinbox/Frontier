@@ -17,10 +17,12 @@ export interface HudCallbacks {
   onSelectVehicle: (id: VehicleDesignId) => void;
   onToggleAudio: () => boolean;
   onChangeFlySpeed: (speedMps: number) => void;
+  onOpenLightingShowcase?: () => void;
 }
 
 export class ExpeditionHud {
   private readonly _tmpDeckVel = new THREE.Vector3();
+  private rootEl!: HTMLElement;
   private portalFlashEl!: HTMLElement;
   private biomeSubEl!: HTMLElement;
   private coordsEl!: HTMLElement;
@@ -106,7 +108,7 @@ export class ExpeditionHud {
         id: 'UNDERGROUND_MARKET',
         key: '9',
         name: 'UNDERGROUND MARKET',
-        sub: 'Y-Split Aisles · Curves & Corners · Abandoned Shops & Neon',
+        sub: 'Y-Split Aisles · 17 Architectural Lighting Props · Abandoned Shops & Neon',
       },
       {
         id: 'CANYON_BRIDGES',
@@ -260,6 +262,7 @@ export class ExpeditionHud {
         <div class="top-right-stack">
           <div class="hud-actions">
             <button class="hud-btn mode-btn" id="btn-mode">[V] MODE: UNREAL FREE-CAM</button>
+            <button class="hud-btn mode-btn" id="btn-lights" style="border-color:#ffb648;color:#ffd899">[L] LIGHTING PROPS (17)</button>
             <button class="hud-btn" id="btn-summon-car">[T] PLACE CAR HERE</button>
             <button class="hud-btn" id="btn-audio">[M] AUDIO: OFF</button>
             <button class="hud-btn" id="btn-lab">[TAB] SETTINGS</button>
@@ -299,6 +302,7 @@ export class ExpeditionHud {
           <span><kbd>SHIFT</kbd> 3.2x Fast Fly</span>
           <span><kbd>SCROLL</kbd> Cam Speed</span>
           <span><kbd>1</kbd>-<kbd>\\</kbd> Switch Level</span>
+          <span><kbd>L</kbd> Lighting Studio</span>
           <span><kbd>T</kbd> Place Car Here</span>
           <span><kbd>V</kbd> Drive Course</span>
         </div>
@@ -306,6 +310,7 @@ export class ExpeditionHud {
     `;
 
     container.appendChild(root);
+    this.rootEl = root;
 
     this.biomeSubEl = root.querySelector('#hud-biome-sub')!;
     this.coordsEl = root.querySelector('#hud-coords')!;
@@ -347,6 +352,11 @@ export class ExpeditionHud {
 
     root.querySelector('#btn-jump-fwd')!.addEventListener('click', (e) => {
       callbacks.onJumpForwardDelta(200);
+      (e.currentTarget as HTMLButtonElement).blur();
+    });
+
+    root.querySelector('#btn-lights')!.addEventListener('click', (e) => {
+      if (callbacks.onOpenLightingShowcase) callbacks.onOpenLightingShowcase();
       (e.currentTarget as HTMLButtonElement).blur();
     });
 
@@ -394,6 +404,10 @@ export class ExpeditionHud {
       growVal.textContent = `${v.toFixed(2)}x`;
       vines.params.growthSpeedScale = v;
     });
+  }
+
+  public setVisible(visible: boolean): void {
+    this.rootEl.style.display = visible ? '' : 'none';
   }
 
   public syncFlySpeedUI(speedMps: number): void {

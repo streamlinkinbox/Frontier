@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { ProceduralTextureLibrary } from '../graphics/proceduralTextures';
 import { clamp, fbm2D, lerp, mulberry32, smoothstep } from '../math/noise';
+import {
+  ArchitecturalLightingLibrary,
+  LIGHTING_FIXTURE_CATALOG,
+  LightingFixtureId,
+} from './architecturalLightingProps';
 import { WorldObstacle } from './trailCorridor';
 
 export interface FlickeringNeonNode {
@@ -111,6 +116,8 @@ export class UndergroundMarketBuilder {
   private readonly signPanelGeo: THREE.BoxGeometry;
   private readonly neonTubeGeo: THREE.CylinderGeometry;
   private readonly puddlePlaneGeo: THREE.PlaneGeometry;
+  private readonly lightingLibrary: ArchitecturalLightingLibrary;
+  private readonly fixtureProtos = new Map<LightingFixtureId, THREE.Group>();
 
   // Floating subterranean dust motes in neon beams
   private readonly dustCount = 900;
@@ -124,6 +131,7 @@ export class UndergroundMarketBuilder {
 
   constructor(textures: ProceduralTextureLibrary) {
     this.atmosphereFxGroup.name = 'UndergroundMarketAtmosphereFX';
+    this.lightingLibrary = new ArchitecturalLightingLibrary();
 
     this.neonAtlasTex = this.createNeonSignAtlasTexture();
     this.puddleGlowTex = this.createSoftRadialGlowTexture();
@@ -1117,14 +1125,33 @@ export class UndergroundMarketBuilder {
       const halfW = sampleUndergroundMarketHalfWidth(u, zLength);
 
       if (u < 28.0 || u > 93.0) {
-        // Single-aisle vaulted concourse: overhead central fluorescent tube + side pillars
-        dummy.position.set(cx, 8.45, z);
-        dummy.rotation.set(0, yaw, 0);
-        dummy.scale.set(0.35, 0.14, 4.2);
-        dummy.updateMatrix();
-        fluorFixtureMats.push(dummy.matrix.clone());
+        // Single-aisle vaulted concourse: showcase suspended Honeycomb LED Grids (#12),
+        // Intersecting-Triangle Ceiling Matrices (#11), Walnut Halo Chandeliers (#16), & Tubular Bars (#04)!
+        const concourseFixtures: LightingFixtureId[] = [
+          'HEXAGONAL_HONEYCOMB_LED_GRID',
+          'GEOMETRIC_TRIANGLE_CEILING_MATRIX',
+          'WALNUT_HALO_SPREADER_PENDANT',
+          'CONTINUOUS_TUBULAR_ROD_BAR',
+          'DELTA_TRUSS_3TUBE_CHANDELIER',
+        ];
+        const fId =
+          concourseFixtures[Math.abs(chunkIndex * 3 + Math.round(u / 8)) % concourseFixtures.length];
+        this.mountCeilingFixture(group, fId, cx, z, yaw);
 
+        // Side storefront accent Track COB Spotlights (#13) & Cobalt Strap T-Spotlights (#09)
         for (const sSide of [-1, 1]) {
+          const sideId: LightingFixtureId =
+            (chunkIndex + (sSide > 0 ? 1 : 0) + Math.round(u / 8)) % 2 === 0
+              ? 'TRACK_MOUNTED_COB_SPOTLIGHT'
+              : 'GALVANIZED_STIRRUP_DOWNLIGHT';
+          this.mountCeilingFixture(
+            group,
+            sideId,
+            cx + cosY * sSide * (halfW - 4.2),
+            z - sinY * sSide * (halfW - 4.2),
+            yaw + (sSide > 0 ? Math.PI : 0)
+          );
+
           dummy.position.set(
             cx + cosY * sSide * (halfW - 2.2),
             7.45,
@@ -1157,17 +1184,36 @@ export class UndergroundMarketBuilder {
           });
         }
       } else {
-        // Y-SPLIT DUAL AISLES: Twin ceiling fluorescent tracks + HVAC ducts down BOTH Left & Right branches!
+        // Y-SPLIT DUAL AISLES:
+        // Left Electronics & Design Arcade (-1): Designer Optical & Modular Tube Luminaires!
+        // Right Wet-Market & Industrial Alley (+1): Brutalist Folded Steel, Galvanized & Barn Dome Luminaires!
+        const leftArcadeSuite: LightingFixtureId[] = [
+          'PRISMATIC_BLADE_WING_PENDANT',
+          'GEARED_TWIN_WING_PENDANT',
+          'DUAL_TUBE_STRAP_YOKE_PAIR',
+          'COUPLED_SLEEVE_BRAIDED_TUBES',
+          'COBALT_STRAP_T_SPOTLIGHTS',
+          'HEXAGONAL_HONEYCOMB_LED_GRID',
+        ];
+        const rightAlleySuite: LightingFixtureId[] = [
+          'INVERTED_T_RAW_STEEL_SLOT',
+          'GALVANIZED_STIRRUP_DOWNLIGHT',
+          'SPUN_RLM_BARN_DOME_PENDANT',
+          'FOLDED_FLARE_SQUARE_PENDANT',
+          'ASYMMETRIC_BRONZE_HOOD_TUBE',
+          'FLAT_BAR_STIRRUP_SPOTLIGHT',
+        ];
+
         const aisleCenterOffset = (halfW + islandHalfW) * 0.5;
+        const slotIdx = Math.abs(chunkIndex * 5 + Math.round(u / 8));
+
         for (const branchSign of [-1, 1]) {
           const bx = cx + cosY * branchSign * aisleCenterOffset;
           const bz = z - sinY * branchSign * aisleCenterOffset;
 
-          dummy.position.set(bx, 8.45, bz);
-          dummy.rotation.set(0, yaw, 0);
-          dummy.scale.set(0.35, 0.14, 4.2);
-          dummy.updateMatrix();
-          fluorFixtureMats.push(dummy.matrix.clone());
+          const suite = branchSign < 0 ? leftArcadeSuite : rightAlleySuite;
+          const chosenId = suite[slotIdx % suite.length];
+          this.mountCeilingFixture(group, chosenId, bx, bz, yaw);
 
           dummy.position.set(
             bx + cosY * branchSign * 4.2,
@@ -1602,6 +1648,79 @@ export class UndergroundMarketBuilder {
       this.dustPositions[ix + 2] = z;
     }
     posAttr.needsUpdate = true;
+  }
+
+  private getLightingProto(id: LightingFixtureId): THREE.Group {
+    let proto = this.fixtureProtos.get(id);
+    if (!proto) {
+      const drop =
+        id === 'GEOMETRIC_TRIANGLE_CEILING_MATRIX' || id === 'TRACK_MOUNTED_COB_SPOTLIGHT'
+          ? 0.0
+          : 0.95;
+      const built = this.lightingLibrary.createFixture(id, drop);
+      built.root.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          obj.castShadow = false;
+          obj.receiveShadow = false;
+        }
+      });
+      proto = built.root;
+      this.fixtureProtos.set(id, proto);
+    }
+    return proto;
+  }
+
+  private mountCeilingFixture(
+    group: THREE.Group,
+    id: LightingFixtureId,
+    x: number,
+    z: number,
+    yaw: number
+  ): void {
+    const proto = this.getLightingProto(id);
+    const inst = proto.clone();
+    const scale =
+      id === 'HEXAGONAL_HONEYCOMB_LED_GRID' || id === 'GEOMETRIC_TRIANGLE_CEILING_MATRIX'
+        ? 2.15
+        : id === 'COBALT_STRAP_T_SPOTLIGHTS' ||
+          id === 'FLAT_BAR_STIRRUP_SPOTLIGHT' ||
+          id === 'GALVANIZED_STIRRUP_DOWNLIGHT' ||
+          id === 'TRACK_MOUNTED_COB_SPOTLIGHT' ||
+          id === 'SPUN_RLM_BARN_DOME_PENDANT' ||
+          id === 'FOLDED_FLARE_SQUARE_PENDANT'
+        ? 2.1
+        : 1.85;
+
+    const mountY =
+      id === 'GEOMETRIC_TRIANGLE_CEILING_MATRIX'
+        ? 8.22
+        : id === 'TRACK_MOUNTED_COB_SPOTLIGHT'
+        ? 8.05
+        : id === 'GALVANIZED_STIRRUP_DOWNLIGHT' || id === 'SPUN_RLM_BARN_DOME_PENDANT'
+        ? 7.35
+        : 6.72;
+
+    inst.position.set(x, mountY, z);
+    inst.rotation.set(0, yaw, 0);
+    inst.scale.setScalar(scale);
+    group.add(inst);
+
+    // Subtle reflected light pool on the damp subterranean tile floor directly below!
+    const spec = LIGHTING_FIXTURE_CATALOG.find((s) => s.id === id);
+    if (spec) {
+      const puddleMat = new THREE.MeshBasicMaterial({
+        map: this.puddleGlowTex,
+        color: spec.lightColorHex,
+        transparent: true,
+        opacity: 0.24,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const puddle = new THREE.Mesh(this.puddlePlaneGeo, puddleMat);
+      puddle.position.set(x, 0.035, z);
+      puddle.scale.setScalar(4.8);
+      group.add(puddle);
+    }
   }
 
   public disposeChunk(data: UndergroundMarketChunkData): void {
