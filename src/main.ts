@@ -20,6 +20,7 @@ import { ExploreMode, ExpeditionHud } from './ui/hud';
 import { LightingPropShowcase } from './ui/lightingPropShowcase';
 import { ArchitecturalLightingLibrary } from './world/architecturalLightingProps';
 import { IndustrialCranesLibrary } from './world/industrialCranesProps';
+import { IndustrialRobotsLibrary } from './world/industrialRobotsProps';
 
 const BIOME_ORDER: BiomeId[] = [
   'FOREST',
@@ -224,6 +225,9 @@ class FrontierSimulationApp {
       onOpenCranesShowcase: () => {
         this.lightingShowcase.setOpen(true, 'CRANES');
       },
+      onOpenRobotsShowcase: () => {
+        this.lightingShowcase.setOpen(true, 'ROBOTS');
+      },
       onOpenLightingShowcase: () => {
         this.lightingShowcase.setOpen(true, 'LIGHTING');
       },
@@ -233,7 +237,8 @@ class FrontierSimulationApp {
       appEl,
       this.renderer,
       new ArchitecturalLightingLibrary(),
-      new IndustrialCranesLibrary()
+      new IndustrialCranesLibrary(),
+      new IndustrialRobotsLibrary()
     );
     this.hud.setVisible(!this.lightingShowcase.isOpen);
     this.lightingShowcase.onToggleStateChange = (open) => {
@@ -242,7 +247,7 @@ class FrontierSimulationApp {
     this.lightingShowcase.onJumpToCranesWorld = () => {
       this.loadBiomeLevel('CARGO_MEGASHIPS');
       this.hud.showCallout(
-        'ALL 5 INDUSTRIAL CRANES & GANTRIES DEPLOYED ON STORM CARGO MEGASHIPS!'
+        'ALL 5 CRANES/GANTRIES & 5 INDUSTRIAL ROBOTS DEPLOYED ON STORM CARGO MEGASHIPS!'
       );
     };
     this.lightingShowcase.onJumpToMarketWorld = () => {
@@ -962,6 +967,10 @@ class FrontierSimulationApp {
 
       if (code === 'KeyK') {
         this.lightingShowcase.toggle('CRANES');
+        return;
+      }
+      if (code === 'KeyI') {
+        this.lightingShowcase.toggle('ROBOTS');
         return;
       }
       if (code === 'KeyL') {
