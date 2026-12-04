@@ -6,13 +6,22 @@ import {
   LIGHTING_FIXTURE_CATALOG,
   LightingFixtureId,
 } from '../world/architecturalLightingProps';
+import {
+  BuiltCraneProp,
+  CRANE_PROP_CATALOG,
+  CranePropId,
+  IndustrialCranesLibrary,
+} from '../world/industrialCranesProps';
 
 type BackdropTheme = 'CHARCOAL' | 'SEAMLESS_GREY' | 'VAULT_NIGHT';
+export type ShowcaseTab = 'CRANES' | 'LIGHTING';
 
 export class LightingPropShowcase {
   public isOpen = true;
+  public activeTab: ShowcaseTab = 'CRANES';
 
-  private readonly library: ArchitecturalLightingLibrary;
+  private readonly lightingLibrary: ArchitecturalLightingLibrary;
+  private readonly cranesLibrary: IndustrialCranesLibrary;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly envMap: THREE.Texture;
@@ -27,20 +36,24 @@ export class LightingPropShowcase {
   private readonly ceilingPlateMesh: THREE.Mesh;
   private readonly cycloramaMat: THREE.MeshStandardMaterial;
 
-  private activeFixture: BuiltLightingFixture | null = null;
-  private activeIndex = 0;
+  private activeLighting: BuiltLightingFixture | null = null;
+  private activeCrane: BuiltCraneProp | null = null;
+  private lightingIndex = 0;
+  private craneIndex = 0;
 
   // Orbit camera state
   private camYaw = -0.62;
-  private camPitch = 0.16;
-  private camDist = 0.85;
+  private camPitch = -0.14;
+  private camDist = 3.35;
   private targetYaw = -0.62;
-  private targetPitch = 0.16;
-  private targetDist = 0.85;
+  private targetPitch = -0.14;
+  private targetDist = 3.35;
   private panOffset = new THREE.Vector3(0, 0, 0);
   private targetPan = new THREE.Vector3(0, 0, 0);
 
   private dimmer = 1.0;
+  private craneDeploy = 0.68;
+  private autoActuateCrane = true;
   private autoRotate = true;
   private gentleSway = true;
   private backdropTheme: BackdropTheme = 'CHARCOAL';
@@ -58,18 +71,30 @@ export class LightingPropShowcase {
   private descEl!: HTMLElement;
   private kelvinBadgeEl!: HTMLElement;
   private indexBadgeEl!: HTMLElement;
-  private dimmerValEl!: HTMLElement;
+  private sliderLabelEl!: HTMLElement;
+  private sliderValEl!: HTMLElement;
+  private sliderInputEl!: HTMLInputElement;
+  private hintEl!: HTMLElement;
+  private stripEl!: HTMLElement;
+  private worldBtnEl!: HTMLButtonElement;
+  private actuateBtnEl!: HTMLButtonElement;
+  private tabCranesBtn!: HTMLButtonElement;
+  private tabLightsBtn!: HTMLButtonElement;
   private chipButtons: HTMLButtonElement[] = [];
 
   public onJumpToMarketWorld: (() => void) | null = null;
+  public onJumpToCranesWorld: (() => void) | null = null;
   public onToggleStateChange: ((open: boolean) => void) | null = null;
 
   constructor(
     container: HTMLElement,
     renderer: THREE.WebGLRenderer,
-    sharedLibrary: ArchitecturalLightingLibrary
+    sharedLightingLib: ArchitecturalLightingLibrary,
+    sharedCranesLib?: IndustrialCranesLibrary
   ) {
-    this.library = sharedLibrary;
+    this.lightingLibrary = sharedLightingLib;
+    this.cranesLibrary = sharedCranesLib || new IndustrialCranesLibrary();
+
     this.scene = new THREE.Scene();
     this.envMap = createStudioSoftboxEnvMap(renderer);
     this.scene.environment = this.envMap;
@@ -80,20 +105,20 @@ export class LightingPropShowcase {
       38,
       window.innerWidth / window.innerHeight,
       0.02,
-      40
+      65
     );
 
-    // Three-point architectural product photography lighting
-    this.hemiLight = new THREE.HemisphereLight(0xf3f6ff, 0x2a2d35, 0.85);
+    // Three-point studio product & heavy-machinery lighting
+    this.hemiLight = new THREE.HemisphereLight(0xf3f6ff, 0x2a2d35, 0.92);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfffaf2, 1.85);
-    this.keyLight.position.set(2.4, 3.6, 2.8);
+    this.keyLight = new THREE.DirectionalLight(0xfffaf2, 1.95);
+    this.keyLight.position.set(4.8, 7.2, 5.4);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(2048, 2048);
-    this.keyLight.shadow.camera.near = 0.2;
-    this.keyLight.shadow.camera.far = 14;
-    const sc = 2.2;
+    this.keyLight.shadow.camera.near = 0.3;
+    this.keyLight.shadow.camera.far = 24;
+    const sc = 4.2;
     this.keyLight.shadow.camera.left = -sc;
     this.keyLight.shadow.camera.right = sc;
     this.keyLight.shadow.camera.top = sc;
@@ -101,37 +126,38 @@ export class LightingPropShowcase {
     this.keyLight.shadow.bias = -0.0004;
     this.scene.add(this.keyLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xdce8ff, 0.95);
-    this.fillLight.position.set(-3.0, 1.8, 2.2);
+    this.fillLight = new THREE.DirectionalLight(0xdce8ff, 1.0);
+    this.fillLight.position.set(-5.0, 3.2, 4.0);
     this.scene.add(this.fillLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xffe9cc, 1.15);
-    this.rimLight.position.set(-0.6, 2.5, -3.2);
+    this.rimLight = new THREE.DirectionalLight(0xffe9cc, 1.2);
+    this.rimLight.position.set(-1.2, 4.5, -5.8);
     this.scene.add(this.rimLight);
 
-    // Live emitted light from the active luminaire onto the studio plinth/floor
-    this.fixtureSpot = new THREE.SpotLight(0xffe0b2, 3.6, 6.5, Math.PI * 0.36, 0.58, 1.3);
-    this.fixtureSpot.position.set(0, 0, 0);
-    this.fixtureSpot.target.position.set(0, -1.2, 0);
+    // Live emitted light for lighting props & crane work-lights
+    this.fixtureSpot = new THREE.SpotLight(0xffe0b2, 3.2, 9.5, Math.PI * 0.38, 0.58, 1.2);
+    this.fixtureSpot.position.set(0, 0.6, 0);
+    this.fixtureSpot.target.position.set(0, -1.8, 0);
     this.scene.add(this.fixtureSpot);
     this.scene.add(this.fixtureSpot.target);
 
-    this.fixturePoint = new THREE.PointLight(0xffe0b2, 1.2, 4.5, 1.5);
-    this.fixturePoint.position.set(0, -0.04, 0);
+    this.fixturePoint = new THREE.PointLight(0xffe0b2, 1.1, 6.5, 1.4);
+    this.fixturePoint.position.set(0, -0.1, 0);
     this.scene.add(this.fixturePoint);
 
-    // Satin architectural studio floor catching realistic light pools & specular reflections
     this.cycloramaMat = new THREE.MeshStandardMaterial({
       color: 0x20242c,
-      roughness: 0.36,
-      metalness: 0.18,
+      roughness: 0.38,
+      metalness: 0.16,
     });
-    this.floorMesh = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, 0.06, 64), this.cycloramaMat);
-    this.floorMesh.position.y = -0.86;
+    this.floorMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(8.5, 8.5, 0.08, 64),
+      this.cycloramaMat
+    );
+    this.floorMesh.position.y = -1.65;
     this.floorMesh.receiveShadow = true;
     this.scene.add(this.floorMesh);
 
-    // Subtle upper architectural ceiling mounting datum plane
     this.ceilingPlateMesh = new THREE.Mesh(
       new THREE.CylinderGeometry(1.65, 1.65, 0.04, 64),
       new THREE.MeshStandardMaterial({
@@ -146,19 +172,28 @@ export class LightingPropShowcase {
 
     this.injectStyles();
     this.buildDom(container);
-    this.selectFixtureByIndex(0);
+    this.switchTab('CRANES');
     this.applyBackdropTheme('CHARCOAL');
   }
 
-  public setOpen(open: boolean): void {
+  public setOpen(open: boolean, tab?: ShowcaseTab): void {
+    if (tab && tab !== this.activeTab) {
+      this.switchTab(tab);
+    }
     if (this.isOpen === open) return;
     this.isOpen = open;
     this.rootEl.style.display = open ? 'flex' : 'none';
     if (this.onToggleStateChange) this.onToggleStateChange(open);
   }
 
-  public toggle(): void {
-    this.setOpen(!this.isOpen);
+  public toggle(preferredTab?: ShowcaseTab): void {
+    if (!this.isOpen) {
+      this.setOpen(true, preferredTab);
+    } else if (preferredTab && this.activeTab !== preferredTab) {
+      this.switchTab(preferredTab);
+    } else {
+      this.setOpen(false);
+    }
   }
 
   public resize(width: number, height: number): void {
@@ -166,54 +201,134 @@ export class LightingPropShowcase {
     this.camera.updateProjectionMatrix();
   }
 
-  public selectFixtureById(id: LightingFixtureId): void {
-    const idx = LIGHTING_FIXTURE_CATALOG.findIndex((f) => f.id === id);
-    if (idx >= 0) this.selectFixtureByIndex(idx);
-  }
+  public switchTab(tab: ShowcaseTab): void {
+    this.activeTab = tab;
+    this.tabCranesBtn.classList.toggle('active', tab === 'CRANES');
+    this.tabLightsBtn.classList.toggle('active', tab === 'LIGHTING');
 
-  public stepFixture(delta: number): void {
-    this.selectFixtureByIndex(this.activeIndex + delta);
-  }
+    this.rebuildCatalogStrip();
 
-  public selectFixtureByIndex(index: number): void {
-    const count = LIGHTING_FIXTURE_CATALOG.length;
-    this.activeIndex = ((index % count) + count) % count;
-    const spec = LIGHTING_FIXTURE_CATALOG[this.activeIndex];
-
-    if (this.activeFixture) {
-      this.scene.remove(this.activeFixture.root);
-    }
-
-    const dropLen =
-      spec.id === 'GEOMETRIC_TRIANGLE_CEILING_MATRIX'
-        ? 0.0
-        : spec.id === 'TRACK_MOUNTED_COB_SPOTLIGHT'
-        ? 0.0
-        : 0.86;
-
-    this.activeFixture = this.library.createFixture(spec.id, dropLen);
-
-    // Align ceiling mount seamlessly to sub-millimeter precision with upper architectural slab
-    if (spec.id === 'GEOMETRIC_TRIANGLE_CEILING_MATRIX') {
-      this.ceilingPlateMesh.visible = false;
-      this.activeFixture.root.position.set(0, 0.1, 0);
+    if (tab === 'CRANES') {
+      this.actuateBtnEl.style.display = '';
+      this.sliderLabelEl.textContent = 'HYDRAULIC / GRAPPLE DEPLOYMENT';
+      this.sliderInputEl.min = '0';
+      this.sliderInputEl.max = '1';
+      this.sliderInputEl.step = '0.01';
+      this.sliderInputEl.value = String(this.craneDeploy);
+      this.worldBtnEl.textContent = '[=] SEE CRANES ON CARGO MEGASHIPS';
+      this.hintEl.innerHTML =
+        'LMB DRAG: 360° ORBIT &nbsp;·&nbsp; RMB DRAG: PAN &nbsp;·&nbsp; SCROLL: ZOOM (0.2m–11m) &nbsp;·&nbsp; [◀ / ▶] CYCLE ALL 5 CRANES &amp; GANTRIES';
+      this.selectCraneByIndex(this.craneIndex);
     } else {
-      this.activeFixture.root.position.set(0, 0, 0);
-      this.activeFixture.root.updateMatrixWorld(true);
-      const bbox = new THREE.Box3().setFromObject(this.activeFixture.root);
-      this.ceilingPlateMesh.visible = true;
-      this.ceilingPlateMesh.position.y = bbox.max.y + 0.018;
+      this.actuateBtnEl.style.display = 'none';
+      this.sliderLabelEl.textContent = 'LUMINAIRE OUTPUT / DIMMER';
+      this.sliderInputEl.min = '0';
+      this.sliderInputEl.max = '1.6';
+      this.sliderInputEl.step = '0.02';
+      this.sliderInputEl.value = String(this.dimmer);
+      this.worldBtnEl.textContent = '[9] SEE INSTALLED IN UNDERGROUND MARKET';
+      this.hintEl.innerHTML =
+        'LMB DRAG: 360° ORBIT &nbsp;·&nbsp; RMB DRAG: PAN &nbsp;·&nbsp; SCROLL: MACRO ZOOM (UP TO 16cm) &nbsp;·&nbsp; [◀ / ▶] CYCLE ALL 17 LIGHTING PROPS';
+      this.selectLightingByIndex(this.lightingIndex);
     }
+  }
 
-    this.scene.add(this.activeFixture.root);
+  public stepItem(delta: number): void {
+    if (this.activeTab === 'CRANES') {
+      this.selectCraneByIndex(this.craneIndex + delta);
+    } else {
+      this.selectLightingByIndex(this.lightingIndex + delta);
+    }
+  }
 
-    // Frame camera cleanly onto the newly selected luminaire
+  public selectFixtureById(id: LightingFixtureId): void {
+    this.switchTab('LIGHTING');
+    const idx = LIGHTING_FIXTURE_CATALOG.findIndex((f) => f.id === id);
+    if (idx >= 0) this.selectLightingByIndex(idx);
+  }
+
+  public selectCraneById(id: CranePropId): void {
+    this.switchTab('CRANES');
+    const idx = CRANE_PROP_CATALOG.findIndex((c) => c.id === id);
+    if (idx >= 0) this.selectCraneByIndex(idx);
+  }
+
+  private clearActive3DObject(): void {
+    if (this.activeLighting) {
+      this.scene.remove(this.activeLighting.root);
+      this.activeLighting = null;
+    }
+    if (this.activeCrane) {
+      this.scene.remove(this.activeCrane.root);
+      this.activeCrane = null;
+    }
+  }
+
+  public selectCraneByIndex(index: number): void {
+    const count = CRANE_PROP_CATALOG.length;
+    this.craneIndex = ((index % count) + count) % count;
+    const spec = CRANE_PROP_CATALOG[this.craneIndex];
+
+    this.clearActive3DObject();
+    this.ceilingPlateMesh.visible = false;
+    this.floorMesh.position.y = spec.floorY - 0.04;
+
+    this.activeCrane = this.cranesLibrary.createCrane(spec.id);
+    this.scene.add(this.activeCrane.root);
+
     this.targetYaw = spec.defaultCamYaw;
     this.targetPitch = spec.defaultCamPitch;
     this.targetDist = spec.defaultCamDist;
     this.targetPan.set(0, spec.targetOffsetY, 0);
 
-    // Update live spotlight/pointlight color & aim
+    this.fixtureSpot.color.setHex(0xffdfad);
+    this.fixtureSpot.intensity = 2.4;
+    this.fixturePoint.intensity = 0.75;
+
+    this.indexBadgeEl.textContent = `CRANE ${String(spec.index).padStart(2, '0')} / 05`;
+    this.titleEl.textContent = spec.name;
+    this.catEl.textContent = spec.category.toUpperCase();
+    this.descEl.textContent = spec.summary;
+    this.kelvinBadgeEl.textContent = spec.code;
+    this.sliderValEl.textContent = `${Math.round(this.craneDeploy * 100)}%`;
+
+    this.highlightActiveChip(this.craneIndex);
+  }
+
+  public selectLightingByIndex(index: number): void {
+    const count = LIGHTING_FIXTURE_CATALOG.length;
+    this.lightingIndex = ((index % count) + count) % count;
+    const spec = LIGHTING_FIXTURE_CATALOG[this.lightingIndex];
+
+    this.clearActive3DObject();
+    this.floorMesh.position.y = -0.86;
+
+    const dropLen =
+      spec.id === 'GEOMETRIC_TRIANGLE_CEILING_MATRIX' ||
+      spec.id === 'TRACK_MOUNTED_COB_SPOTLIGHT'
+        ? 0.0
+        : 0.86;
+
+    this.activeLighting = this.lightingLibrary.createFixture(spec.id, dropLen);
+
+    if (spec.id === 'GEOMETRIC_TRIANGLE_CEILING_MATRIX') {
+      this.ceilingPlateMesh.visible = false;
+      this.activeLighting.root.position.set(0, 0.1, 0);
+    } else {
+      this.activeLighting.root.position.set(0, 0, 0);
+      this.activeLighting.root.updateMatrixWorld(true);
+      const bbox = new THREE.Box3().setFromObject(this.activeLighting.root);
+      this.ceilingPlateMesh.visible = true;
+      this.ceilingPlateMesh.position.y = bbox.max.y + 0.018;
+    }
+
+    this.scene.add(this.activeLighting.root);
+
+    this.targetYaw = spec.defaultCamYaw;
+    this.targetPitch = spec.defaultCamPitch;
+    this.targetDist = spec.defaultCamDist;
+    this.targetPan.set(0, spec.targetOffsetY, 0);
+
     this.fixtureSpot.color.setHex(spec.lightColorHex);
     this.fixturePoint.color.setHex(spec.lightColorHex);
     if (spec.lightDir === 'ANGLED_SPOT') {
@@ -221,29 +336,32 @@ export class LightingPropShowcase {
     } else {
       this.fixtureSpot.target.position.set(0, -0.86, 0);
     }
-    this.applyDimmer(this.dimmer);
+    this.applyLightingDimmer(this.dimmer);
 
-    // Update UI text & active chip highlight
     this.indexBadgeEl.textContent = `PROP ${String(spec.index).padStart(2, '0')} / 17`;
     this.titleEl.textContent = spec.name;
     this.catEl.textContent = spec.category.toUpperCase();
     this.descEl.textContent = spec.summary;
     this.kelvinBadgeEl.textContent = `${spec.kelvin}K`;
 
+    this.highlightActiveChip(this.lightingIndex);
+  }
+
+  private highlightActiveChip(activeIdx: number): void {
     this.chipButtons.forEach((btn, i) => {
-      btn.classList.toggle('active', i === this.activeIndex);
+      btn.classList.toggle('active', i === activeIdx);
     });
-    const activeBtn = this.chipButtons[this.activeIndex];
+    const activeBtn = this.chipButtons[activeIdx];
     if (activeBtn) {
       activeBtn.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
     }
   }
 
-  private applyDimmer(val: number): void {
+  private applyLightingDimmer(val: number): void {
     this.dimmer = val;
-    this.dimmerValEl.textContent = val <= 0.01 ? 'OFF (0%)' : `${Math.round(val * 100)}%`;
-    if (this.activeFixture) {
-      for (const item of this.activeFixture.emissiveMaterials) {
+    this.sliderValEl.textContent = val <= 0.01 ? 'OFF (0%)' : `${Math.round(val * 100)}%`;
+    if (this.activeLighting) {
+      for (const item of this.activeLighting.emissiveMaterials) {
         item.mat.emissiveIntensity = item.baseIntensity * val;
       }
     }
@@ -254,27 +372,26 @@ export class LightingPropShowcase {
   private applyBackdropTheme(theme: BackdropTheme): void {
     this.backdropTheme = theme;
     if (theme === 'SEAMLESS_GREY') {
-      // Exact studio light-grey seamless paper from reference photos #01, #05, #07-#10, #13-#15, #17!
       this.scene.background = new THREE.Color(0xdadce2);
       this.cycloramaMat.color.setHex(0xd2d5dc);
       this.cycloramaMat.roughness = 0.68;
       this.cycloramaMat.metalness = 0.04;
-      this.hemiLight.intensity = 1.35;
-      this.keyLight.intensity = 2.05;
+      this.hemiLight.intensity = 1.38;
+      this.keyLight.intensity = 2.1;
     } else if (theme === 'VAULT_NIGHT') {
       this.scene.background = new THREE.Color(0x0b0d12);
       this.cycloramaMat.color.setHex(0x151821);
       this.cycloramaMat.roughness = 0.22;
       this.cycloramaMat.metalness = 0.32;
-      this.hemiLight.intensity = 0.35;
-      this.keyLight.intensity = 0.85;
+      this.hemiLight.intensity = 0.42;
+      this.keyLight.intensity = 1.05;
     } else {
       this.scene.background = new THREE.Color(0x181b22);
       this.cycloramaMat.color.setHex(0x21252e);
       this.cycloramaMat.roughness = 0.36;
       this.cycloramaMat.metalness = 0.18;
-      this.hemiLight.intensity = 0.92;
-      this.keyLight.intensity = 1.85;
+      this.hemiLight.intensity = 0.96;
+      this.keyLight.intensity = 1.95;
     }
 
     const themeBtns = this.rootEl.querySelectorAll<HTMLButtonElement>('[data-backdrop]');
@@ -288,21 +405,28 @@ export class LightingPropShowcase {
     this.elapsed += dt;
 
     if (this.autoRotate && !this.isDragging) {
-      this.targetYaw += dt * 0.26;
+      this.targetYaw += dt * (this.activeTab === 'CRANES' ? 0.2 : 0.26);
     }
 
-    // Smooth subtle pendulum cable breeze on suspended fixtures
-    if (this.activeFixture) {
-      const id = this.activeFixture.id;
+    if (this.activeTab === 'CRANES' && this.activeCrane) {
+      let liveDeploy = this.craneDeploy;
+      if (this.autoActuateCrane) {
+        liveDeploy = 0.5 + 0.48 * Math.sin(this.elapsed * 0.95);
+        this.sliderInputEl.value = liveDeploy.toFixed(2);
+        this.sliderValEl.textContent = `${Math.round(liveDeploy * 100)}%`;
+      }
+      this.activeCrane.updateKinematics(liveDeploy, this.elapsed);
+    } else if (this.activeTab === 'LIGHTING' && this.activeLighting) {
+      const id = this.activeLighting.id;
       const isRigidCeiling =
         id === 'GEOMETRIC_TRIANGLE_CEILING_MATRIX' ||
         id === 'TRACK_MOUNTED_COB_SPOTLIGHT' ||
         id === 'GALVANIZED_STIRRUP_DOWNLIGHT';
       if (this.gentleSway && !isRigidCeiling) {
-        this.activeFixture.swayPivot.rotation.z = Math.sin(this.elapsed * 1.15) * 0.012;
-        this.activeFixture.swayPivot.rotation.x = Math.cos(this.elapsed * 0.87) * 0.009;
+        this.activeLighting.swayPivot.rotation.z = Math.sin(this.elapsed * 1.15) * 0.012;
+        this.activeLighting.swayPivot.rotation.x = Math.cos(this.elapsed * 0.87) * 0.009;
       } else {
-        this.activeFixture.swayPivot.rotation.set(0, 0, 0);
+        this.activeLighting.swayPivot.rotation.set(0, 0, 0);
       }
     }
 
@@ -323,38 +447,64 @@ export class LightingPropShowcase {
     renderer.render(this.scene, this.camera);
   }
 
+  private rebuildCatalogStrip(): void {
+    if (this.activeTab === 'CRANES') {
+      this.stripEl.innerHTML = CRANE_PROP_CATALOG.map(
+        (c, idx) => `
+        <button class="lps-chip ${idx === this.craneIndex ? 'active' : ''}" data-idx="${idx}">
+          <span class="lps-chip-num">#0${c.index}</span>
+          <span class="lps-chip-name">${c.name}</span>
+          <span class="lps-chip-k">${c.code}</span>
+        </button>`
+      ).join('');
+    } else {
+      this.stripEl.innerHTML = LIGHTING_FIXTURE_CATALOG.map(
+        (f, idx) => `
+        <button class="lps-chip ${idx === this.lightingIndex ? 'active' : ''}" data-idx="${idx}">
+          <span class="lps-chip-num">#${String(f.index).padStart(2, '0')}</span>
+          <span class="lps-chip-name">${f.name}</span>
+          <span class="lps-chip-k">${f.kelvin}K</span>
+        </button>`
+      ).join('');
+    }
+
+    this.chipButtons = Array.from(this.stripEl.querySelectorAll<HTMLButtonElement>('.lps-chip'));
+    this.chipButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.idx || '0');
+        if (this.activeTab === 'CRANES') this.selectCraneByIndex(idx);
+        else this.selectLightingByIndex(idx);
+      });
+    });
+  }
+
   private buildDom(container: HTMLElement): void {
     const el = document.createElement('div');
     el.className = 'lps-overlay';
     this.rootEl = el;
 
-    const cardsHtml = LIGHTING_FIXTURE_CATALOG.map(
-      (f, idx) => `
-      <button class="lps-chip ${idx === 0 ? 'active' : ''}" data-idx="${idx}">
-        <span class="lps-chip-num">#${String(f.index).padStart(2, '0')}</span>
-        <span class="lps-chip-name">${f.name}</span>
-        <span class="lps-chip-k">${f.kelvin}K</span>
-      </button>`
-    ).join('');
-
     el.innerHTML = `
-      <div class="lps-drag-stage" id="lps-stage" title="Drag to Orbit 360° · Right-Drag to Pan · Scroll to Macro-Zoom"></div>
+      <div class="lps-drag-stage" id="lps-stage" title="Drag to Orbit 360° · Right-Drag to Pan · Scroll to Zoom"></div>
 
       <div class="lps-top-bar">
         <div class="lps-brand-card">
-          <div class="lps-eyebrow">
-            <span class="lps-badge" id="lps-index-badge">PROP 01 / 17</span>
-            <span class="lps-cat" id="lps-cat">KINETIC INDUSTRIAL LINEAR</span>
-            <span class="lps-kelvin" id="lps-kelvin">2800K</span>
+          <div class="lps-tab-row">
+            <button class="lps-tab active" id="lps-tab-cranes">CRANES &amp; GANTRIES (5)</button>
+            <button class="lps-tab" id="lps-tab-lights">LIGHTING PROPS (17)</button>
           </div>
-          <h2 class="lps-title" id="lps-title">Geared Twin-Wing V-Reflector Pendant</h2>
+          <div class="lps-eyebrow">
+            <span class="lps-badge" id="lps-index-badge">CRANE 01 / 05</span>
+            <span class="lps-cat" id="lps-cat">HEAVY GANTRY</span>
+            <span class="lps-kelvin" id="lps-kelvin">MAG-01</span>
+          </div>
+          <h2 class="lps-title" id="lps-title">Overhead Dual-Rail Magnetic Freight Crane</h2>
           <p class="lps-desc" id="lps-desc"></p>
         </div>
 
         <div class="lps-controls-card">
           <div class="lps-ctrl-row">
-            <button class="lps-btn lps-btn-primary" id="lps-btn-market">[9] SEE INSTALLED IN UNDERGROUND MARKET</button>
-            <button class="lps-btn lps-btn-close" id="lps-btn-close">[L / ESC] RETURN TO DRIVING</button>
+            <button class="lps-btn lps-btn-primary" id="lps-btn-world">[=] SEE CRANES ON CARGO MEGASHIPS</button>
+            <button class="lps-btn lps-btn-close" id="lps-btn-close">[K / L / ESC] RETURN TO DRIVING</button>
           </div>
 
           <div class="lps-ctrl-row">
@@ -365,32 +515,31 @@ export class LightingPropShowcase {
           </div>
 
           <div class="lps-ctrl-row">
-            <span class="lps-lbl">CAMERA ANGLE:</span>
+            <span class="lps-lbl">VIEW:</span>
             <button class="lps-pill" id="lps-cam-hero">HERO 3/4</button>
-            <button class="lps-pill" id="lps-cam-macro">MACRO HARDWARE</button>
-            <button class="lps-pill" id="lps-cam-optic">UNDERSIDE OPTIC</button>
+            <button class="lps-pill" id="lps-cam-macro">MACRO DETAIL</button>
+            <button class="lps-pill" id="lps-cam-optic">LOW / UNDERSIDE</button>
             <button class="lps-pill active" id="lps-btn-spin">TURNTABLE: ON</button>
+            <button class="lps-pill active" id="lps-btn-actuate">AUTO-ACTUATE: ON</button>
           </div>
 
           <div class="lps-slider-wrap">
             <div class="lps-slider-head">
-              <span>LUMINAIRE OUTPUT / DIMMER</span>
-              <strong id="lps-dimmer-val">100%</strong>
+              <span id="lps-slider-lbl">HYDRAULIC / GRAPPLE DEPLOYMENT</span>
+              <strong id="lps-dimmer-val">68%</strong>
             </div>
-            <input type="range" id="lps-dimmer" min="0" max="1.6" step="0.02" value="1.0" />
+            <input type="range" id="lps-dimmer" min="0" max="1.0" step="0.01" value="0.68" />
           </div>
         </div>
       </div>
 
       <div class="lps-bottom-dock">
         <div class="lps-nav-bar">
-          <button class="lps-arrow" id="lps-prev">◀ PREV FIXTURE</button>
-          <span class="lps-hint">LMB DRAG: 360° ORBIT &nbsp;·&nbsp; RMB DRAG: PAN &nbsp;·&nbsp; SCROLL: MACRO ZOOM (UP TO 16cm) &nbsp;·&nbsp; [◀ / ▶] CYCLE ALL 17 PROPS</span>
-          <button class="lps-arrow" id="lps-next">NEXT FIXTURE ▶</button>
+          <button class="lps-arrow" id="lps-prev">◀ PREV</button>
+          <span class="lps-hint" id="lps-hint">LMB DRAG: 360° ORBIT &nbsp;·&nbsp; RMB DRAG: PAN &nbsp;·&nbsp; SCROLL: ZOOM</span>
+          <button class="lps-arrow" id="lps-next">NEXT ▶</button>
         </div>
-        <div class="lps-catalog-strip" id="lps-strip">
-          ${cardsHtml}
-        </div>
+        <div class="lps-catalog-strip" id="lps-strip"></div>
       </div>
     `;
 
@@ -401,29 +550,32 @@ export class LightingPropShowcase {
     this.descEl = el.querySelector('#lps-desc')!;
     this.kelvinBadgeEl = el.querySelector('#lps-kelvin')!;
     this.indexBadgeEl = el.querySelector('#lps-index-badge')!;
-    this.dimmerValEl = el.querySelector('#lps-dimmer-val')!;
-    this.chipButtons = Array.from(el.querySelectorAll<HTMLButtonElement>('.lps-chip'));
+    this.sliderLabelEl = el.querySelector('#lps-slider-lbl')!;
+    this.sliderValEl = el.querySelector('#lps-dimmer-val')!;
+    this.sliderInputEl = el.querySelector('#lps-dimmer')!;
+    this.hintEl = el.querySelector('#lps-hint')!;
+    this.stripEl = el.querySelector('#lps-strip')!;
+    this.worldBtnEl = el.querySelector('#lps-btn-world')!;
+    this.actuateBtnEl = el.querySelector('#lps-btn-actuate')!;
+    this.tabCranesBtn = el.querySelector('#lps-tab-cranes')!;
+    this.tabLightsBtn = el.querySelector('#lps-tab-lights')!;
 
-    this.chipButtons.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const idx = Number(btn.dataset.idx || '0');
-        this.selectFixtureByIndex(idx);
-      });
-    });
+    this.tabCranesBtn.addEventListener('click', () => this.switchTab('CRANES'));
+    this.tabLightsBtn.addEventListener('click', () => this.switchTab('LIGHTING'));
 
-    el.querySelector('#lps-prev')!.addEventListener('click', () => {
-      this.selectFixtureByIndex(this.activeIndex - 1);
-    });
-    el.querySelector('#lps-next')!.addEventListener('click', () => {
-      this.selectFixtureByIndex(this.activeIndex + 1);
-    });
+    el.querySelector('#lps-prev')!.addEventListener('click', () => this.stepItem(-1));
+    el.querySelector('#lps-next')!.addEventListener('click', () => this.stepItem(1));
 
     el.querySelector('#lps-btn-close')!.addEventListener('click', () => {
       this.setOpen(false);
     });
-    el.querySelector('#lps-btn-market')!.addEventListener('click', () => {
+    this.worldBtnEl.addEventListener('click', () => {
       this.setOpen(false);
-      if (this.onJumpToMarketWorld) this.onJumpToMarketWorld();
+      if (this.activeTab === 'CRANES') {
+        if (this.onJumpToCranesWorld) this.onJumpToCranesWorld();
+      } else {
+        if (this.onJumpToMarketWorld) this.onJumpToMarketWorld();
+      }
     });
 
     el.querySelectorAll<HTMLButtonElement>('[data-backdrop]').forEach((btn) => {
@@ -439,35 +591,68 @@ export class LightingPropShowcase {
       spinBtn.classList.toggle('active', this.autoRotate);
     });
 
+    this.actuateBtnEl.addEventListener('click', () => {
+      this.autoActuateCrane = !this.autoActuateCrane;
+      this.actuateBtnEl.textContent = `AUTO-ACTUATE: ${this.autoActuateCrane ? 'ON' : 'OFF'}`;
+      this.actuateBtnEl.classList.toggle('active', this.autoActuateCrane);
+    });
+
     el.querySelector('#lps-cam-hero')!.addEventListener('click', () => {
-      if (!this.activeFixture) return;
-      const s = this.activeFixture.spec;
-      this.targetYaw = s.defaultCamYaw;
-      this.targetPitch = s.defaultCamPitch;
-      this.targetDist = s.defaultCamDist;
-      this.targetPan.set(0, s.targetOffsetY, 0);
+      if (this.activeTab === 'CRANES' && this.activeCrane) {
+        const s = this.activeCrane.spec;
+        this.targetYaw = s.defaultCamYaw;
+        this.targetPitch = s.defaultCamPitch;
+        this.targetDist = s.defaultCamDist;
+        this.targetPan.set(0, s.targetOffsetY, 0);
+      } else if (this.activeLighting) {
+        const s = this.activeLighting.spec;
+        this.targetYaw = s.defaultCamYaw;
+        this.targetPitch = s.defaultCamPitch;
+        this.targetDist = s.defaultCamDist;
+        this.targetPan.set(0, s.targetOffsetY, 0);
+      }
     });
     el.querySelector('#lps-cam-macro')!.addEventListener('click', () => {
-      if (!this.activeFixture) return;
-      const s = this.activeFixture.spec;
-      this.targetDist = Math.max(0.28, s.defaultCamDist * 0.46);
-      this.targetPitch = 0.24;
-      this.targetPan.set(0, s.targetOffsetY + 0.08, 0);
+      if (this.activeTab === 'CRANES' && this.activeCrane) {
+        const s = this.activeCrane.spec;
+        this.targetDist = s.defaultCamDist * 0.48;
+        this.targetPitch = 0.14;
+        this.targetPan.set(0, s.targetOffsetY + 0.15, 0);
+      } else if (this.activeLighting) {
+        const s = this.activeLighting.spec;
+        this.targetDist = Math.max(0.28, s.defaultCamDist * 0.46);
+        this.targetPitch = 0.24;
+        this.targetPan.set(0, s.targetOffsetY + 0.08, 0);
+      }
     });
     el.querySelector('#lps-cam-optic')!.addEventListener('click', () => {
-      if (!this.activeFixture) return;
-      const s = this.activeFixture.spec;
-      this.targetDist = Math.max(0.34, s.defaultCamDist * 0.62);
-      this.targetPitch = -0.62;
-      this.targetPan.set(0, s.targetOffsetY - 0.03, 0);
+      if (this.activeTab === 'CRANES' && this.activeCrane) {
+        const s = this.activeCrane.spec;
+        this.targetDist = s.defaultCamDist * 0.68;
+        this.targetPitch = -0.34;
+        this.targetPan.set(0, s.targetOffsetY - 0.12, 0);
+      } else if (this.activeLighting) {
+        const s = this.activeLighting.spec;
+        this.targetDist = Math.max(0.34, s.defaultCamDist * 0.62);
+        this.targetPitch = -0.62;
+        this.targetPan.set(0, s.targetOffsetY - 0.03, 0);
+      }
     });
 
-    const dimmerInput = el.querySelector<HTMLInputElement>('#lps-dimmer')!;
-    dimmerInput.addEventListener('input', () => {
-      this.applyDimmer( parseFloat(dimmerInput.value) );
+    this.sliderInputEl.addEventListener('input', () => {
+      const val = parseFloat(this.sliderInputEl.value);
+      if (this.activeTab === 'CRANES') {
+        this.autoActuateCrane = false;
+        this.actuateBtnEl.textContent = 'AUTO-ACTUATE: OFF';
+        this.actuateBtnEl.classList.remove('active');
+        this.craneDeploy = val;
+        this.sliderValEl.textContent = `${Math.round(val * 100)}%`;
+        if (this.activeCrane) this.activeCrane.updateKinematics(val, this.elapsed);
+      } else {
+        this.applyLightingDimmer(val);
+      }
     });
 
-    // Interactive 360° Orbit / Pan / Macro-Zoom on stage
     const stage = el.querySelector<HTMLElement>('#lps-stage')!;
     stage.addEventListener('contextmenu', (e) => e.preventDefault());
     stage.addEventListener('pointerdown', (e) => {
@@ -514,7 +699,8 @@ export class LightingPropShowcase {
         e.preventDefault();
         e.stopPropagation();
         const factor = Math.exp(e.deltaY * 0.0011);
-        this.targetDist = THREE.MathUtils.clamp(this.targetDist * factor, 0.16, 4.2);
+        const maxZoom = this.activeTab === 'CRANES' ? 11.5 : 4.2;
+        this.targetDist = THREE.MathUtils.clamp(this.targetDist * factor, 0.16, maxZoom);
       },
       { passive: false }
     );
@@ -558,15 +744,41 @@ export class LightingPropShowcase {
       .lps-controls-card,
       .lps-bottom-dock {
         pointer-events: auto;
-        background: rgba(14, 17, 23, 0.82);
+        background: rgba(14, 17, 23, 0.84);
         backdrop-filter: blur(14px);
-        border: 1px solid rgba(255, 255, 255, 0.13);
+        border: 1px solid rgba(255, 255, 255, 0.14);
         border-radius: 10px;
         box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
       }
       .lps-brand-card {
-        max-width: 540px;
-        padding: 13px 16px;
+        max-width: 560px;
+        padding: 12px 16px;
+      }
+      .lps-tab-row {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 9px;
+      }
+      .lps-tab {
+        flex: 1;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        color: #b8c4d9;
+        border-radius: 6px;
+        padding: 6px 10px;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+      .lps-tab:hover {
+        background: rgba(255, 255, 255, 0.13);
+      }
+      .lps-tab.active {
+        background: rgba(255, 182, 72, 0.24);
+        border-color: #ffb648;
+        color: #ffffff;
       }
       .lps-eyebrow {
         display: flex;
@@ -612,7 +824,7 @@ export class LightingPropShowcase {
         display: flex;
         flex-direction: column;
         gap: 8px;
-        min-width: 410px;
+        min-width: 440px;
       }
       .lps-ctrl-row {
         display: flex;
@@ -735,7 +947,7 @@ export class LightingPropShowcase {
         background: rgba(255,255,255,0.05);
         border: 1px solid rgba(255,255,255,0.12);
         border-radius: 6px;
-        padding: 6px 10px;
+        padding: 6px 12px;
         color: #d6deec;
         font-size: 11px;
         cursor: pointer;
@@ -757,7 +969,7 @@ export class LightingPropShowcase {
       }
       .lps-chip-name {
         font-weight: 600;
-        max-width: 175px;
+        max-width: 235px;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;

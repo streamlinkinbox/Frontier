@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { ProceduralTextureLibrary } from '../graphics/proceduralTextures';
 import { clamp, lerp, mulberry32, smoothstep } from '../math/noise';
+import {
+  BuiltCraneProp,
+  CranePropId,
+  IndustrialCranesLibrary,
+} from './industrialCranesProps';
 import { WorldObstacle } from './trailCorridor';
 
 export interface LocalContainerBox {
@@ -157,6 +162,7 @@ export interface CargoMegashipInstance {
   slidingCargos: SlidingDeckCargo[];
   magneticCranes: MagneticVehicleCrane[];
   breakableCranes: BreakableCargoCrane[];
+  heroCranes: Array<{ crane: BuiltCraneProp; phase: number }>;
   surfWashZ: number;
   surfWashPhase: number;
   surfFoamMesh: THREE.Mesh | null;
@@ -267,6 +273,7 @@ export class CargoMegashipBuilder {
   public readonly atmosphereFxGroup = new THREE.Group();
   public currentLightningFlash = 0.0;
   public activeCapturedCrane: MagneticVehicleCrane | null = null;
+  private readonly cranesLibrary: IndustrialCranesLibrary;
 
   // Materials
   private readonly hullSteelMat: THREE.MeshStandardMaterial;
@@ -330,6 +337,7 @@ export class CargoMegashipBuilder {
 
   constructor(textures: ProceduralTextureLibrary) {
     this.atmosphereFxGroup.name = 'CargoMegashipsAtmosphereFX';
+    this.cranesLibrary = new IndustrialCranesLibrary();
 
     this.hullSteelMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -1112,6 +1120,7 @@ export class CargoMegashipBuilder {
           slidingCargos,
           magneticCranes: [],
           breakableCranes: [],
+          heroCranes: [],
           surfWashZ: -sp.halfLength * 0.52,
           surfWashPhase: sp.phase * 1.4,
           surfFoamMesh,
@@ -1119,6 +1128,7 @@ export class CargoMegashipBuilder {
 
         // Attach Shipboard Rotating Electromagnet Crane + Malfunctioning Breakable Cargo Crane on owned ships!
         if (visualOwned) {
+          this.mountHeroIndustrialCranesOnShip(inst, sp);
           const craneSide = (sp.rowIdx + sp.shipIdx) % 2 === 0 ? 1 : -1;
           inst.magneticCranes.push(
             this.buildMagneticVehicleCrane(
@@ -3060,6 +3070,123 @@ export class CargoMegashipBuilder {
     }
   }
 
+  private mountHeroIndustrialCranesOnShip(
+    inst: CargoMegashipInstance,
+    sp: {
+      rowIdx: number;
+      shipIdx: number;
+      halfBeam: number;
+      halfLength: number;
+      phase: number;
+    }
+  ): void {
+    const tagCraneHierarchy = (root: THREE.Object3D): void => {
+      root.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          obj.userData.uniqueGeo = true;
+        }
+      });
+    };
+
+    // 1. Overhead Deck Portal Gantry spanning high across the cargo deck (`#01 MAGNETIC` or `#03 T9-HYDRAULIC`, or BOTH on wide flagships!)
+    const gantryChoices: Array<{ id: CranePropId; lz: number; scale: number; beamTopY: number }> =
+      sp.halfBeam >= 15.0
+        ? [
+            { id: 'MAGNETIC_GANTRY_CRANE', lz: -3.5, scale: 3.65, beamTopY: 13.8 },
+            { id: 'T9_HYDRAULIC_PISTON_GANTRY', lz: -21.0, scale: 3.55, beamTopY: 13.6 },
+          ]
+        : [
+            {
+              id:
+                (sp.rowIdx + sp.shipIdx) % 2 === 0
+                  ? 'MAGNETIC_GANTRY_CRANE'
+                  : 'T9_HYDRAULIC_PISTON_GANTRY',
+              lz: -4.0,
+              scale: 3.4,
+              beamTopY: 13.4,
+            },
+          ];
+
+    for (let g = 0; g < gantryChoices.length; g++) {
+      const gc = gantryChoices[g];
+      const built = this.cranesLibrary.createCrane(gc.id);
+      tagCraneHierarchy(built.root);
+      built.root.scale.setScalar(gc.scale);
+      built.root.position.set(0, gc.beamTopY, gc.lz);
+      inst.shipGroup.add(built.root);
+      inst.heroCranes.push({
+        crane: built,
+        phase: sp.phase + g * 1.9 + sp.rowIdx * 0.7,
+      });
+
+      // Steel Portal A-Frame Support Legs planted flush on Port & Starboard Gunwales (`localY = 0`)
+      const legHalfSpan = Math.min(sp.halfBeam - 0.95, 3.85 * gc.scale);
+      const topLocalY = gc.id === 'T9_HYDRAULIC_PISTON_GANTRY' ? 1.52 : 1.06;
+      const portalTopY = gc.beamTopY + topLocalY * gc.scale;
+      for (const side of [-1, 1]) {
+        const legCol = new THREE.Mesh(this.unitBoxGeo, this.gantryDarkSteelMat);
+        legCol.scale.set(0.62, portalTopY, 0.85);
+        legCol.position.set(side * legHalfSpan, portalTopY * 0.5, gc.lz);
+        inst.shipGroup.add(legCol);
+
+        const footPlinth = new THREE.Mesh(this.unitBoxGeo, this.hazardStripeMat);
+        footPlinth.scale.set(1.25, 0.55, 1.55);
+        footPlinth.position.set(side * legHalfSpan, 0.275, gc.lz);
+        inst.shipGroup.add(footPlinth);
+      }
+
+      // Upper portal cross-header connecting port & starboard legs to the gantry rails
+      const headerBeam = new THREE.Mesh(this.unitBoxGeo, this.gantryDarkSteelMat);
+      headerBeam.scale.set(legHalfSpan * 2 + 0.8, 0.52, 0.95);
+      headerBeam.position.set(0, portalTopY + 0.22, gc.lz);
+      inst.shipGroup.add(headerBeam);
+    }
+
+    // 2. `#02 KODEX K4` Beacon Tower Crane planted flush on Starboard/Port Midship Gunwale (`floorY = -1.85`)
+    const kodexSide = (sp.rowIdx + sp.shipIdx) % 2 === 0 ? 1 : -1;
+    const kodexScale = 3.25;
+    const kodex = this.cranesLibrary.createCrane('KODEX_BEACON_TOWER_CRANE');
+    tagCraneHierarchy(kodex.root);
+    kodex.root.scale.setScalar(kodexScale);
+    kodex.root.position.set(
+      kodexSide * (sp.halfBeam - 2.15),
+      1.85 * kodexScale,
+      5.8
+    );
+    kodex.root.rotation.y = kodexSide > 0 ? Math.PI * 0.85 : -Math.PI * 0.15;
+    inst.shipGroup.add(kodex.root);
+    inst.heroCranes.push({ crane: kodex, phase: sp.phase + 1.15 });
+
+    // 3. `#04 MARS 500TR` Rotary Pedestal Crane planted flush on Opposite Gunwale (`floorY = -1.35`)
+    const marsScale = 3.15;
+    const mars = this.cranesLibrary.createCrane('MARS_500TR_PEDESTAL_CRANE');
+    tagCraneHierarchy(mars.root);
+    mars.root.scale.setScalar(marsScale);
+    mars.root.position.set(
+      -kodexSide * (sp.halfBeam - 2.25),
+      1.35 * marsScale,
+      -9.5
+    );
+    mars.root.rotation.y = kodexSide > 0 ? -Math.PI * 0.28 : Math.PI * 0.72;
+    inst.shipGroup.add(mars.root);
+    inst.shipGroup.updateMatrix();
+    inst.heroCranes.push({ crane: mars, phase: sp.phase + 2.45 });
+
+    // 4. `#05 ALPHA B1` Tracked Spider Rescue Crane + Glowing `UNSTABLE COMPOUND` Hazmat Pod on Forecastle Salvage Apron (`floorY = -1.32`)
+    const spiderScale = 2.65;
+    const spider = this.cranesLibrary.createCrane('ALPHA_B1_SPIDER_RESCUE_CRANE');
+    tagCraneHierarchy(spider.root);
+    spider.root.scale.setScalar(spiderScale);
+    spider.root.position.set(
+      kodexSide * Math.max(5.8, sp.halfBeam - 4.6),
+      1.32 * spiderScale,
+      -sp.halfLength + 10.5
+    );
+    spider.root.rotation.y = kodexSide > 0 ? -Math.PI * 0.65 : Math.PI * 0.65;
+    inst.shipGroup.add(spider.root);
+    inst.heroCranes.push({ crane: spider, phase: sp.phase + 3.7 });
+  }
+
   public stepChunkHazards(
     data: CargoMegashipChunkData,
     dt: number,
@@ -3086,6 +3213,12 @@ export class CargoMegashipBuilder {
 
       if (s.radarSpinner) {
         s.radarSpinner.rotation.y = elapsed * 2.6;
+      }
+
+      for (let h = 0; h < s.heroCranes.length; h++) {
+        const hc = s.heroCranes[h];
+        const dep = 0.5 + 0.46 * Math.sin(elapsed * 0.85 + hc.phase);
+        hc.crane.updateKinematics(dep, elapsed + hc.phase);
       }
 
       s.surfWashPhase = elapsed * 1.45 + s.phase;

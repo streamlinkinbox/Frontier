@@ -17,6 +17,7 @@ export interface HudCallbacks {
   onSelectVehicle: (id: VehicleDesignId) => void;
   onToggleAudio: () => boolean;
   onChangeFlySpeed: (speedMps: number) => void;
+  onOpenCranesShowcase?: () => void;
   onOpenLightingShowcase?: () => void;
 }
 
@@ -262,6 +263,7 @@ export class ExpeditionHud {
         <div class="top-right-stack">
           <div class="hud-actions">
             <button class="hud-btn mode-btn" id="btn-mode">[V] MODE: UNREAL FREE-CAM</button>
+            <button class="hud-btn mode-btn" id="btn-cranes" style="border-color:#4bd8ff;color:#b8f0ff">[K] CRANES & GANTRIES (5)</button>
             <button class="hud-btn mode-btn" id="btn-lights" style="border-color:#ffb648;color:#ffd899">[L] LIGHTING PROPS (17)</button>
             <button class="hud-btn" id="btn-summon-car">[T] PLACE CAR HERE</button>
             <button class="hud-btn" id="btn-audio">[M] AUDIO: OFF</button>
@@ -352,6 +354,11 @@ export class ExpeditionHud {
 
     root.querySelector('#btn-jump-fwd')!.addEventListener('click', (e) => {
       callbacks.onJumpForwardDelta(200);
+      (e.currentTarget as HTMLButtonElement).blur();
+    });
+
+    root.querySelector('#btn-cranes')!.addEventListener('click', (e) => {
+      if (callbacks.onOpenCranesShowcase) callbacks.onOpenCranesShowcase();
       (e.currentTarget as HTMLButtonElement).blur();
     });
 

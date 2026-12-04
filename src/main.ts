@@ -19,6 +19,7 @@ import { UnrealObserverCamera } from './camera/unrealCamera';
 import { ExploreMode, ExpeditionHud } from './ui/hud';
 import { LightingPropShowcase } from './ui/lightingPropShowcase';
 import { ArchitecturalLightingLibrary } from './world/architecturalLightingProps';
+import { IndustrialCranesLibrary } from './world/industrialCranesProps';
 
 const BIOME_ORDER: BiomeId[] = [
   'FOREST',
@@ -220,19 +221,29 @@ class FrontierSimulationApp {
       onChangeFlySpeed: (spd) => {
         this.unrealCam.baseSpeedMps = spd;
       },
+      onOpenCranesShowcase: () => {
+        this.lightingShowcase.setOpen(true, 'CRANES');
+      },
       onOpenLightingShowcase: () => {
-        this.lightingShowcase.setOpen(true);
+        this.lightingShowcase.setOpen(true, 'LIGHTING');
       },
     });
 
     this.lightingShowcase = new LightingPropShowcase(
       appEl,
       this.renderer,
-      new ArchitecturalLightingLibrary()
+      new ArchitecturalLightingLibrary(),
+      new IndustrialCranesLibrary()
     );
     this.hud.setVisible(!this.lightingShowcase.isOpen);
     this.lightingShowcase.onToggleStateChange = (open) => {
       this.hud.setVisible(!open);
+    };
+    this.lightingShowcase.onJumpToCranesWorld = () => {
+      this.loadBiomeLevel('CARGO_MEGASHIPS');
+      this.hud.showCallout(
+        'ALL 5 INDUSTRIAL CRANES & GANTRIES DEPLOYED ON STORM CARGO MEGASHIPS!'
+      );
     };
     this.lightingShowcase.onJumpToMarketWorld = () => {
       this.loadBiomeLevel('UNDERGROUND_MARKET');
@@ -949,17 +960,24 @@ class FrontierSimulationApp {
     window.addEventListener('keydown', (e) => {
       const code = e.code;
 
+      if (code === 'KeyK') {
+        this.lightingShowcase.toggle('CRANES');
+        return;
+      }
       if (code === 'KeyL') {
-        this.lightingShowcase.toggle();
+        this.lightingShowcase.toggle('LIGHTING');
         return;
       }
       if (this.lightingShowcase.isOpen) {
         if (code === 'Escape') {
           this.lightingShowcase.setOpen(false);
         } else if (code === 'ArrowLeft') {
-          this.lightingShowcase.stepFixture(-1);
+          this.lightingShowcase.stepItem(-1);
         } else if (code === 'ArrowRight') {
-          this.lightingShowcase.stepFixture(1);
+          this.lightingShowcase.stepItem(1);
+        } else if (code === 'Equal') {
+          this.lightingShowcase.setOpen(false);
+          this.loadBiomeLevel('CARGO_MEGASHIPS');
         } else if (code === 'Digit9') {
           this.lightingShowcase.setOpen(false);
           this.loadBiomeLevel('UNDERGROUND_MARKET');
