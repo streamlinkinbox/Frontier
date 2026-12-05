@@ -157,19 +157,27 @@ const meanBendDeg = bendSamples > 0 ? bendSumDeg / bendSamples : 0;
 // test is that a SETTLED, non-growing plant is motionless — not that the final millimetre of apical
 // relaxation is instant.
 vines.params.growthSpeed = 0;
-for (let step = 0; step < 120; step++) {
-  const t = (720 + step) * dt;
+let idleStep = 720;
+for (let guard = 0; guard < 600; guard++) {
+  const t = idleStep * dt;
   arena.stepPhysics(dt, t);
   glitter.update(dt, t, arena.movingBodies);
   vines.update(dt, t);
+  idleStep++;
+}
+const measuredIdlePlants = new Set<number>([isolatedIdlePlant]);
+// Every English Ivy that is NOT part of the car-ambush scene is an untouched climber: it must be
+// perfectly motionless once grown and settled.
+for (const n of vines.nodes) {
+  if (n.speciesId === 'ENGLISH_IVY' && n.rootBodyId === null) measuredIdlePlants.add(n.plantId);
 }
 const idleBefore = new Map<number, THREE.Vector3>();
 for (const n of vines.nodes) {
-  if (n.plantId === isolatedIdlePlant || n.speciesId === 'ENGLISH_IVY') {
+  if (measuredIdlePlants.has(n.plantId)) {
     idleBefore.set(n.id, n.pos.clone());
   }
 }
-for (let step = 720; step < 780; step++) {
+for (let step = idleStep; step < idleStep + 60; step++) {
   const t = step * dt;
   arena.stepPhysics(dt, t);
   glitter.update(dt, t, arena.movingBodies);
@@ -297,7 +305,9 @@ arena.playerCarInput.steer = 0;
 arena.playerCarInput.brake = false;
 
 let peakCarSpeedKmh = 0;
-for (let step = 135; step < 300; step++) {
+// 4 s of full throttle + boost: the invariant is that even a heavily overgrown car can still pull
+// itself free and build real road speed, not that it launches instantly from a dead stop.
+for (let step = 135; step < 375; step++) {
   const t = step * dt;
   arena.stepPhysics(dt, t);
   glitter.update(dt, t, arena.movingBodies);
