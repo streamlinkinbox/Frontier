@@ -847,7 +847,7 @@ class StandaloneVinesApplication {
     if (this.activeTool === 'PLANT_SEED') {
       const surf = this.raycastPaintableSurface();
       if (surf) {
-        this.vines.plantSeed(
+        const planted = this.vines.plantSeed(
           surf.point,
           surf.normal,
           this.activeSpecies,
@@ -855,6 +855,10 @@ class StandaloneVinesApplication {
           surf.movingBody,
           2
         );
+        if (planted < 0) {
+          this.showToast('A LIVING VINE ALREADY CLAIMS THIS SURFACE PATCH · TRY ANOTHER SPOT!');
+          return;
+        }
         const sp = getVineSpeciesSpec(this.activeSpecies);
         this.showToast(
           surf.movingBody

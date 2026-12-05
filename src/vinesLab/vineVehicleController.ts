@@ -140,6 +140,8 @@ export class VineVehicleController {
   public windshieldCoverage = 0; // 0..1
   public hullCoverage = 0; // 0..1
   public totalOvergrowth = 0; // 0..1 (1.0 = car completely disabled!)
+  /** Number of coverage zones still exposed (drives how much extra creeper growth vines get) */
+  public uncoveredZoneCount = 36;
   public activeVineTethers = 0;
   public vinesBrokenByCar = 0;
 
@@ -354,6 +356,7 @@ export class VineVehicleController {
     this.windshieldCoverage = 0;
     this.hullCoverage = 0;
     this.totalOvergrowth = 0;
+    this.uncoveredZoneCount = this.coverageZones.length;
     this.syncTransforms(0.016, false, false);
   }
 
@@ -504,6 +507,7 @@ export class VineVehicleController {
 
     this.windshieldCoverage = wsTotal > 0 ? wsCovered / wsTotal : 0;
     this.hullCoverage = hullTotal > 0 ? hullCovered / hullTotal : 0;
+    this.uncoveredZoneCount = Math.max(0, wsTotal + hullTotal - wsCovered - hullCovered);
 
     // Combined immobilization progress (reaches 100% when windshield + body are heavily covered!)
     const rawProgress = this.windshieldCoverage * 0.46 + this.hullCoverage * 0.54;

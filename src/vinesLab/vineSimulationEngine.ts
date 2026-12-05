@@ -1093,9 +1093,16 @@ export class VineSimulationEngine {
         isOnCar ? 2.1 : 2.75,
         isOnCar ? CAR_BODY_ID : null
       );
-      const baseMax = isOnCar ? Math.max(spec.maxNodesPerPlant, 85) : spec.maxNodesPerPlant;
+      // Car creepers get a coverage-scaled node budget: while panels/glass remain exposed the
+      // creeper keeps spreading, and only throttles once the vehicle is (nearly) fully smothered.
+      const baseMax = isOnCar ? Math.max(spec.maxNodesPerPlant, 110) : spec.maxNodesPerPlant;
+      const carCoverageBudget = isOnCar
+        ? 18 * Math.min(14, this.arena.car.uncoveredZoneCount)
+        : 0;
       const maxAllowed =
-        field.nearbyAttractors > 0 ? baseMax + 110 : baseMax;
+        field.nearbyAttractors > 0
+          ? baseMax + 110 + carCoverageBudget
+          : baseMax + carCoverageBudget;
       if (plantCount >= maxAllowed) {
         n.matureStop = true;
         continue;
