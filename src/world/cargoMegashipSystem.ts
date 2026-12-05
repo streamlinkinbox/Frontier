@@ -11,6 +11,11 @@ import {
   IndustrialRobotsLibrary,
   RobotPropId,
 } from './industrialRobotsProps';
+import {
+  BuiltFactorySystem,
+  FactorySystemId,
+  IndustrialFactorySystemsLibrary,
+} from './industrialFactorySystems';
 import { WorldObstacle } from './trailCorridor';
 
 export interface LocalContainerBox {
@@ -169,6 +174,7 @@ export interface CargoMegashipInstance {
   breakableCranes: BreakableCargoCrane[];
   heroCranes: Array<{ crane: BuiltCraneProp; phase: number }>;
   heroRobots: Array<{ robot: BuiltRobotProp; phase: number }>;
+  heroFactories: Array<{ factory: BuiltFactorySystem; phase: number }>;
   surfWashZ: number;
   surfWashPhase: number;
   surfFoamMesh: THREE.Mesh | null;
@@ -279,8 +285,9 @@ export class CargoMegashipBuilder {
   public readonly atmosphereFxGroup = new THREE.Group();
   public currentLightningFlash = 0.0;
   public activeCapturedCrane: MagneticVehicleCrane | null = null;
-  private readonly cranesLibrary: IndustrialCranesLibrary;
-  private readonly robotsLibrary: IndustrialRobotsLibrary;
+  public readonly cranesLibrary: IndustrialCranesLibrary;
+  public readonly robotsLibrary: IndustrialRobotsLibrary;
+  public readonly factoryLibrary: IndustrialFactorySystemsLibrary;
 
   // Materials
   private readonly hullSteelMat: THREE.MeshStandardMaterial;
@@ -346,6 +353,7 @@ export class CargoMegashipBuilder {
     this.atmosphereFxGroup.name = 'CargoMegashipsAtmosphereFX';
     this.cranesLibrary = new IndustrialCranesLibrary();
     this.robotsLibrary = new IndustrialRobotsLibrary();
+    this.factoryLibrary = new IndustrialFactorySystemsLibrary();
 
     this.hullSteelMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -1130,6 +1138,7 @@ export class CargoMegashipBuilder {
           breakableCranes: [],
           heroCranes: [],
           heroRobots: [],
+          heroFactories: [],
           surfWashZ: -sp.halfLength * 0.52,
           surfWashPhase: sp.phase * 1.4,
           surfFoamMesh,
@@ -3226,6 +3235,29 @@ export class CargoMegashipBuilder {
     ovrRobot.root.position.set(0, 12.6, 15.0);
     inst.shipGroup.add(ovrRobot.root);
     inst.heroRobots.push({ robot: ovrRobot, phase: sp.phase + 2.1 });
+
+    // Mount Procedural Industrial Stairs & ASME Factory Pipe Racks along the outer gunwale deck!
+    const factoryIds: FactorySystemId[] = [
+      'OSHA_MEZZANINE_STAIR_FLIGHT',
+      'SWITCHBACK_STAIR_TOWER',
+      'PIPE_CROSSOVER_STAIR_BRIDGE',
+      'MULTI_TIER_ASME_PIPE_RACK',
+      'HIGH_PRESSURE_MANIFOLD_SKID',
+      'PROCEDURAL_FACTORY_BAY_MODULE',
+    ];
+    const pickedFactoryId = factoryIds[(sp.rowIdx * 2 + sp.shipIdx) % factoryIds.length];
+    const deckFactory = this.factoryLibrary.createSystem(pickedFactoryId, false);
+    tagCraneHierarchy(deckFactory.root);
+    const fScale = 1.95;
+    deckFactory.root.scale.setScalar(fScale);
+    deckFactory.root.position.set(
+      kodexSide * Math.max(6.2, sp.halfBeam - 3.6),
+      -deckFactory.spec.floorY * fScale,
+      19.5
+    );
+    deckFactory.root.rotation.y = kodexSide > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+    inst.shipGroup.add(deckFactory.root);
+    inst.heroFactories.push({ factory: deckFactory, phase: sp.phase + 1.4 });
   }
 
   public stepChunkHazards(
@@ -3266,6 +3298,12 @@ export class CargoMegashipBuilder {
         const hr = s.heroRobots[r];
         const dep = 0.5 + 0.48 * Math.sin(elapsed * 1.15 + hr.phase);
         hr.robot.updateKinematics(dep, elapsed + hr.phase);
+      }
+
+      for (let f = 0; f < s.heroFactories.length; f++) {
+        const hf = s.heroFactories[f];
+        const dep = 0.5 + 0.48 * Math.sin(elapsed * 0.75 + hf.phase);
+        hf.factory.updateKinematics(dep, elapsed + hf.phase);
       }
 
       s.surfWashPhase = elapsed * 1.45 + s.phase;

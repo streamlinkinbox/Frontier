@@ -228,6 +228,9 @@ class FrontierSimulationApp {
       onOpenRobotsShowcase: () => {
         this.lightingShowcase.setOpen(true, 'ROBOTS');
       },
+      onOpenFactoryShowcase: () => {
+        this.lightingShowcase.setOpen(true, 'FACTORY');
+      },
       onOpenLightingShowcase: () => {
         this.lightingShowcase.setOpen(true, 'LIGHTING');
       },
@@ -238,7 +241,8 @@ class FrontierSimulationApp {
       this.renderer,
       new ArchitecturalLightingLibrary(),
       new IndustrialCranesLibrary(),
-      new IndustrialRobotsLibrary()
+      new IndustrialRobotsLibrary(),
+      this.world.cargoMegashipBuilder.factoryLibrary
     );
     this.hud.setVisible(!this.lightingShowcase.isOpen);
     this.lightingShowcase.onToggleStateChange = (open) => {
@@ -247,7 +251,7 @@ class FrontierSimulationApp {
     this.lightingShowcase.onJumpToCranesWorld = () => {
       this.loadBiomeLevel('CARGO_MEGASHIPS');
       this.hud.showCallout(
-        'ALL 5 CRANES/GANTRIES & 5 INDUSTRIAL ROBOTS DEPLOYED ON STORM CARGO MEGASHIPS!'
+        'CRANES, SCULPTED ROBOTS & PROCEDURAL FACTORY STAIRS/PIPING DEPLOYED ON MEGASHIPS!'
       );
     };
     this.lightingShowcase.onJumpToMarketWorld = () => {
@@ -971,6 +975,10 @@ class FrontierSimulationApp {
       }
       if (code === 'KeyI') {
         this.lightingShowcase.toggle('ROBOTS');
+        return;
+      }
+      if (code === 'KeyO') {
+        this.lightingShowcase.toggle('FACTORY');
         return;
       }
       if (code === 'KeyL') {

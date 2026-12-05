@@ -18,9 +18,15 @@ import {
   ROBOT_PROP_CATALOG,
   RobotPropId,
 } from '../world/industrialRobotsProps';
+import {
+  BuiltFactorySystem,
+  FACTORY_SYSTEM_CATALOG,
+  FactorySystemId,
+  IndustrialFactorySystemsLibrary,
+} from '../world/industrialFactorySystems';
 
 type BackdropTheme = 'CHARCOAL' | 'SEAMLESS_GREY' | 'VAULT_NIGHT';
-export type ShowcaseTab = 'CRANES' | 'ROBOTS' | 'LIGHTING';
+export type ShowcaseTab = 'CRANES' | 'ROBOTS' | 'FACTORY' | 'LIGHTING';
 
 export class LightingPropShowcase {
   public isOpen = true;
@@ -29,6 +35,7 @@ export class LightingPropShowcase {
   private readonly lightingLibrary: ArchitecturalLightingLibrary;
   private readonly cranesLibrary: IndustrialCranesLibrary;
   private readonly robotsLibrary: IndustrialRobotsLibrary;
+  private readonly factoryLibrary: IndustrialFactorySystemsLibrary;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly envMap: THREE.Texture;
@@ -46,9 +53,11 @@ export class LightingPropShowcase {
   private activeLighting: BuiltLightingFixture | null = null;
   private activeCrane: BuiltCraneProp | null = null;
   private activeRobot: BuiltRobotProp | null = null;
+  private activeFactory: BuiltFactorySystem | null = null;
   private lightingIndex = 0;
   private craneIndex = 0;
   private robotIndex = 0;
+  private factoryIndex = 0;
 
   // Orbit camera state
   private camYaw = -0.62;
@@ -89,6 +98,7 @@ export class LightingPropShowcase {
   private actuateBtnEl!: HTMLButtonElement;
   private tabCranesBtn!: HTMLButtonElement;
   private tabRobotsBtn!: HTMLButtonElement;
+  private tabFactoryBtn!: HTMLButtonElement;
   private tabLightsBtn!: HTMLButtonElement;
   private chipButtons: HTMLButtonElement[] = [];
 
@@ -101,11 +111,13 @@ export class LightingPropShowcase {
     renderer: THREE.WebGLRenderer,
     sharedLightingLib: ArchitecturalLightingLibrary,
     sharedCranesLib?: IndustrialCranesLibrary,
-    sharedRobotsLib?: IndustrialRobotsLibrary
+    sharedRobotsLib?: IndustrialRobotsLibrary,
+    sharedFactoryLib?: IndustrialFactorySystemsLibrary
   ) {
     this.lightingLibrary = sharedLightingLib;
     this.cranesLibrary = sharedCranesLib || new IndustrialCranesLibrary();
     this.robotsLibrary = sharedRobotsLib || new IndustrialRobotsLibrary();
+    this.factoryLibrary = sharedFactoryLib || new IndustrialFactorySystemsLibrary();
 
     this.scene = new THREE.Scene();
     this.envMap = createStudioSoftboxEnvMap(renderer);
@@ -217,6 +229,7 @@ export class LightingPropShowcase {
     this.activeTab = tab;
     this.tabCranesBtn.classList.toggle('active', tab === 'CRANES');
     this.tabRobotsBtn.classList.toggle('active', tab === 'ROBOTS');
+    this.tabFactoryBtn.classList.toggle('active', tab === 'FACTORY');
     this.tabLightsBtn.classList.toggle('active', tab === 'LIGHTING');
 
     this.rebuildCatalogStrip();
@@ -228,9 +241,9 @@ export class LightingPropShowcase {
       this.sliderInputEl.max = '1';
       this.sliderInputEl.step = '0.01';
       this.sliderInputEl.value = String(this.craneDeploy);
-      this.worldBtnEl.textContent = '[=] SEE CRANES & ROBOTS ON CARGO MEGASHIPS';
+      this.worldBtnEl.textContent = '[=] SEE CRANES, ROBOTS & FACTORY ON MEGASHIPS';
       this.hintEl.innerHTML =
-        'LMB DRAG: 360° ORBIT &nbsp;·&nbsp; RMB DRAG: PAN &nbsp;·&nbsp; SCROLL: ZOOM (0.16m–11m) &nbsp;·&nbsp; [◀ / ▶] CYCLE ALL 5 CRANES &amp; GANTRIES';
+        'LMB DRAG: 360° ORBIT &nbsp;·&nbsp; RMB DRAG: PAN &nbsp;·&nbsp; SCROLL: ZOOM (0.16m–13m) &nbsp;·&nbsp; [◀ / ▶] CYCLE ALL 5 CRANES &amp; GANTRIES';
       this.selectCraneByIndex(this.craneIndex);
     } else if (tab === 'ROBOTS') {
       this.actuateBtnEl.style.display = '';
@@ -239,10 +252,21 @@ export class LightingPropShowcase {
       this.sliderInputEl.max = '1';
       this.sliderInputEl.step = '0.01';
       this.sliderInputEl.value = String(this.craneDeploy);
-      this.worldBtnEl.textContent = '[=] SEE ROBOTS & CRANES ON CARGO MEGASHIPS';
+      this.worldBtnEl.textContent = '[=] SEE ROBOTS, CRANES & FACTORY ON MEGASHIPS';
       this.hintEl.innerHTML =
-        'LMB DRAG: 360° ORBIT &nbsp;·&nbsp; RMB DRAG: PAN &nbsp;·&nbsp; SCROLL: ZOOM (0.16m–11m) &nbsp;·&nbsp; [◀ / ▶] CYCLE ALL 5 INDUSTRIAL ROBOTS';
+        'LMB DRAG: 360° ORBIT &nbsp;·&nbsp; RMB DRAG: PAN &nbsp;·&nbsp; SCROLL: ZOOM (0.16m–13m) &nbsp;·&nbsp; [◀ / ▶] CYCLE ALL 5 SCULPTED ROBOTS';
       this.selectRobotByIndex(this.robotIndex);
+    } else if (tab === 'FACTORY') {
+      this.actuateBtnEl.style.display = '';
+      this.sliderLabelEl.textContent = 'OS&Y VALVE HANDWHEEL & PSI GAUGE ACTUATION';
+      this.sliderInputEl.min = '0';
+      this.sliderInputEl.max = '1';
+      this.sliderInputEl.step = '0.01';
+      this.sliderInputEl.value = String(this.craneDeploy);
+      this.worldBtnEl.textContent = '[=] SEE PROCEDURAL STAIRS & PIPING IN WORLD';
+      this.hintEl.innerHTML =
+        'LMB DRAG: 360° ORBIT &nbsp;·&nbsp; RMB DRAG: PAN &nbsp;·&nbsp; SCROLL: ZOOM (0.16m–13.5m) &nbsp;·&nbsp; [◀ / ▶] CYCLE ALL 6 PROCEDURAL STAIR &amp; PIPING SYSTEMS';
+      this.selectFactoryByIndex(this.factoryIndex);
     } else {
       this.actuateBtnEl.style.display = 'none';
       this.sliderLabelEl.textContent = 'LUMINAIRE OUTPUT / DIMMER';
@@ -262,6 +286,8 @@ export class LightingPropShowcase {
       this.selectCraneByIndex(this.craneIndex + delta);
     } else if (this.activeTab === 'ROBOTS') {
       this.selectRobotByIndex(this.robotIndex + delta);
+    } else if (this.activeTab === 'FACTORY') {
+      this.selectFactoryByIndex(this.factoryIndex + delta);
     } else {
       this.selectLightingByIndex(this.lightingIndex + delta);
     }
@@ -285,6 +311,12 @@ export class LightingPropShowcase {
     if (idx >= 0) this.selectRobotByIndex(idx);
   }
 
+  public selectFactoryById(id: FactorySystemId): void {
+    this.switchTab('FACTORY');
+    const idx = FACTORY_SYSTEM_CATALOG.findIndex((f) => f.id === id);
+    if (idx >= 0) this.selectFactoryByIndex(idx);
+  }
+
   private clearActive3DObject(): void {
     if (this.activeLighting) {
       this.scene.remove(this.activeLighting.root);
@@ -298,6 +330,41 @@ export class LightingPropShowcase {
       this.scene.remove(this.activeRobot.root);
       this.activeRobot = null;
     }
+    if (this.activeFactory) {
+      this.scene.remove(this.activeFactory.root);
+      this.activeFactory = null;
+    }
+  }
+
+  public selectFactoryByIndex(index: number): void {
+    const count = FACTORY_SYSTEM_CATALOG.length;
+    this.factoryIndex = ((index % count) + count) % count;
+    const spec = FACTORY_SYSTEM_CATALOG[this.factoryIndex];
+
+    this.clearActive3DObject();
+    this.ceilingPlateMesh.visible = false;
+    this.floorMesh.position.y = spec.floorY - 0.04;
+
+    this.activeFactory = this.factoryLibrary.createSystem(spec.id);
+    this.scene.add(this.activeFactory.root);
+
+    this.targetYaw = spec.defaultCamYaw;
+    this.targetPitch = spec.defaultCamPitch;
+    this.targetDist = spec.defaultCamDist;
+    this.targetPan.set(0, spec.targetOffsetY, 0);
+
+    this.fixtureSpot.color.setHex(0xe8f3ff);
+    this.fixtureSpot.intensity = 2.4;
+    this.fixturePoint.intensity = 0.85;
+
+    this.indexBadgeEl.textContent = `FACTORY ${String(spec.index).padStart(2, '0')} / 06`;
+    this.titleEl.textContent = spec.name;
+    this.catEl.textContent = spec.category.toUpperCase();
+    this.descEl.textContent = spec.summary;
+    this.kelvinBadgeEl.textContent = spec.code;
+    this.sliderValEl.textContent = `${Math.round(this.craneDeploy * 100)}%`;
+
+    this.highlightActiveChip(this.factoryIndex);
   }
 
   public selectRobotByIndex(index: number): void {
@@ -491,6 +558,14 @@ export class LightingPropShowcase {
         this.sliderValEl.textContent = `${Math.round(liveDeploy * 100)}%`;
       }
       this.activeRobot.updateKinematics(liveDeploy, this.elapsed);
+    } else if (this.activeTab === 'FACTORY' && this.activeFactory) {
+      let liveDeploy = this.craneDeploy;
+      if (this.autoActuateCrane) {
+        liveDeploy = 0.5 + 0.48 * Math.sin(this.elapsed * 0.85);
+        this.sliderInputEl.value = liveDeploy.toFixed(2);
+        this.sliderValEl.textContent = `${Math.round(liveDeploy * 100)}%`;
+      }
+      this.activeFactory.updateKinematics(liveDeploy, this.elapsed);
     } else if (this.activeTab === 'LIGHTING' && this.activeLighting) {
       const id = this.activeLighting.id;
       const isRigidCeiling =
@@ -541,6 +616,15 @@ export class LightingPropShowcase {
           <span class="lps-chip-k">${r.code}</span>
         </button>`
       ).join('');
+    } else if (this.activeTab === 'FACTORY') {
+      this.stripEl.innerHTML = FACTORY_SYSTEM_CATALOG.map(
+        (f, idx) => `
+        <button class="lps-chip ${idx === this.factoryIndex ? 'active' : ''}" data-idx="${idx}">
+          <span class="lps-chip-num">#0${f.index}</span>
+          <span class="lps-chip-name">${f.name}</span>
+          <span class="lps-chip-k">${f.code}</span>
+        </button>`
+      ).join('');
     } else {
       this.stripEl.innerHTML = LIGHTING_FIXTURE_CATALOG.map(
         (f, idx) => `
@@ -558,6 +642,7 @@ export class LightingPropShowcase {
         const idx = Number(btn.dataset.idx || '0');
         if (this.activeTab === 'CRANES') this.selectCraneByIndex(idx);
         else if (this.activeTab === 'ROBOTS') this.selectRobotByIndex(idx);
+        else if (this.activeTab === 'FACTORY') this.selectFactoryByIndex(idx);
         else this.selectLightingByIndex(idx);
       });
     });
@@ -575,7 +660,8 @@ export class LightingPropShowcase {
         <div class="lps-brand-card">
           <div class="lps-tab-row">
             <button class="lps-tab active" id="lps-tab-cranes">CRANES &amp; GANTRIES (5)</button>
-            <button class="lps-tab" id="lps-tab-robots">INDUSTRIAL ROBOTS (5)</button>
+            <button class="lps-tab" id="lps-tab-robots">SCULPTED ROBOTS (5)</button>
+            <button class="lps-tab" id="lps-tab-factory">STAIRS &amp; PIPING (6)</button>
             <button class="lps-tab" id="lps-tab-lights">LIGHTING PROPS (17)</button>
           </div>
           <div class="lps-eyebrow">
@@ -583,14 +669,14 @@ export class LightingPropShowcase {
             <span class="lps-cat" id="lps-cat">HEAVY GANTRY</span>
             <span class="lps-kelvin" id="lps-kelvin">MAG-01</span>
           </div>
-          <h2 class="lps-title" id="lps-title">Overhead Dual-Rail Magnetic Freight Crane</h2>
+          <h2 class="lps-title" id="lps-title">Overhead Dual-Rail Container Spreader Clamp Crane</h2>
           <p class="lps-desc" id="lps-desc"></p>
         </div>
 
         <div class="lps-controls-card">
           <div class="lps-ctrl-row">
-            <button class="lps-btn lps-btn-primary" id="lps-btn-world">[=] SEE CRANES &amp; ROBOTS ON CARGO MEGASHIPS</button>
-            <button class="lps-btn lps-btn-close" id="lps-btn-close">[K / I / L / ESC] RETURN TO DRIVING</button>
+            <button class="lps-btn lps-btn-primary" id="lps-btn-world">[=] SEE CRANES, ROBOTS &amp; FACTORY ON MEGASHIPS</button>
+            <button class="lps-btn lps-btn-close" id="lps-btn-close">[K / I / O / L / ESC] RETURN TO DRIVING</button>
           </div>
 
           <div class="lps-ctrl-row">
@@ -645,10 +731,12 @@ export class LightingPropShowcase {
     this.actuateBtnEl = el.querySelector('#lps-btn-actuate')!;
     this.tabCranesBtn = el.querySelector('#lps-tab-cranes')!;
     this.tabRobotsBtn = el.querySelector('#lps-tab-robots')!;
+    this.tabFactoryBtn = el.querySelector('#lps-tab-factory')!;
     this.tabLightsBtn = el.querySelector('#lps-tab-lights')!;
 
     this.tabCranesBtn.addEventListener('click', () => this.switchTab('CRANES'));
     this.tabRobotsBtn.addEventListener('click', () => this.switchTab('ROBOTS'));
+    this.tabFactoryBtn.addEventListener('click', () => this.switchTab('FACTORY'));
     this.tabLightsBtn.addEventListener('click', () => this.switchTab('LIGHTING'));
 
     el.querySelector('#lps-prev')!.addEventListener('click', () => this.stepItem(-1));
@@ -659,7 +747,11 @@ export class LightingPropShowcase {
     });
     this.worldBtnEl.addEventListener('click', () => {
       this.setOpen(false);
-      if (this.activeTab === 'CRANES' || this.activeTab === 'ROBOTS') {
+      if (
+        this.activeTab === 'CRANES' ||
+        this.activeTab === 'ROBOTS' ||
+        this.activeTab === 'FACTORY'
+      ) {
         if (this.onJumpToCranesWorld) this.onJumpToCranesWorld();
       } else {
         if (this.onJumpToMarketWorld) this.onJumpToMarketWorld();
@@ -685,13 +777,15 @@ export class LightingPropShowcase {
       this.actuateBtnEl.classList.toggle('active', this.autoActuateCrane);
     });
 
+    const getActiveSpec = () => {
+      if (this.activeTab === 'CRANES') return this.activeCrane?.spec;
+      if (this.activeTab === 'ROBOTS') return this.activeRobot?.spec;
+      if (this.activeTab === 'FACTORY') return this.activeFactory?.spec;
+      return this.activeLighting?.spec;
+    };
+
     el.querySelector('#lps-cam-hero')!.addEventListener('click', () => {
-      const s =
-        this.activeTab === 'CRANES'
-          ? this.activeCrane?.spec
-          : this.activeTab === 'ROBOTS'
-            ? this.activeRobot?.spec
-            : this.activeLighting?.spec;
+      const s = getActiveSpec();
       if (s) {
         this.targetYaw = s.defaultCamYaw;
         this.targetPitch = s.defaultCamPitch;
@@ -700,35 +794,35 @@ export class LightingPropShowcase {
       }
     });
     el.querySelector('#lps-cam-macro')!.addEventListener('click', () => {
-      if ((this.activeTab === 'CRANES' && this.activeCrane) || (this.activeTab === 'ROBOTS' && this.activeRobot)) {
-        const s = (this.activeTab === 'CRANES' ? this.activeCrane!.spec : this.activeRobot!.spec);
-        this.targetDist = s.defaultCamDist * 0.45;
-        this.targetPitch = 0.14;
-        this.targetPan.set(0, s.targetOffsetY + 0.12, 0);
-      } else if (this.activeLighting) {
-        const s = this.activeLighting.spec;
+      const s = getActiveSpec();
+      if (!s) return;
+      if (this.activeTab === 'LIGHTING') {
         this.targetDist = Math.max(0.28, s.defaultCamDist * 0.46);
         this.targetPitch = 0.24;
         this.targetPan.set(0, s.targetOffsetY + 0.08, 0);
+      } else {
+        this.targetDist = s.defaultCamDist * 0.44;
+        this.targetPitch = 0.14;
+        this.targetPan.set(0, s.targetOffsetY + 0.1, 0);
       }
     });
     el.querySelector('#lps-cam-optic')!.addEventListener('click', () => {
-      if ((this.activeTab === 'CRANES' && this.activeCrane) || (this.activeTab === 'ROBOTS' && this.activeRobot)) {
-        const s = (this.activeTab === 'CRANES' ? this.activeCrane!.spec : this.activeRobot!.spec);
-        this.targetDist = s.defaultCamDist * 0.65;
-        this.targetPitch = -0.34;
-        this.targetPan.set(0, s.targetOffsetY - 0.12, 0);
-      } else if (this.activeLighting) {
-        const s = this.activeLighting.spec;
+      const s = getActiveSpec();
+      if (!s) return;
+      if (this.activeTab === 'LIGHTING') {
         this.targetDist = Math.max(0.34, s.defaultCamDist * 0.62);
         this.targetPitch = -0.62;
         this.targetPan.set(0, s.targetOffsetY - 0.03, 0);
+      } else {
+        this.targetDist = s.defaultCamDist * 0.65;
+        this.targetPitch = -0.34;
+        this.targetPan.set(0, s.targetOffsetY - 0.12, 0);
       }
     });
 
     this.sliderInputEl.addEventListener('input', () => {
       const val = parseFloat(this.sliderInputEl.value);
-      if (this.activeTab === 'CRANES' || this.activeTab === 'ROBOTS') {
+      if (this.activeTab !== 'LIGHTING') {
         this.autoActuateCrane = false;
         this.actuateBtnEl.textContent = 'AUTO-ACTUATE: OFF';
         this.actuateBtnEl.classList.remove('active');
@@ -738,6 +832,8 @@ export class LightingPropShowcase {
           this.activeCrane.updateKinematics(val, this.elapsed);
         } else if (this.activeTab === 'ROBOTS' && this.activeRobot) {
           this.activeRobot.updateKinematics(val, this.elapsed);
+        } else if (this.activeTab === 'FACTORY' && this.activeFactory) {
+          this.activeFactory.updateKinematics(val, this.elapsed);
         }
       } else {
         this.applyLightingDimmer(val);
@@ -790,7 +886,7 @@ export class LightingPropShowcase {
         e.preventDefault();
         e.stopPropagation();
         const factor = Math.exp(e.deltaY * 0.0011);
-        const maxZoom = this.activeTab === 'LIGHTING' ? 4.2 : 11.5;
+        const maxZoom = this.activeTab === 'LIGHTING' ? 4.2 : 13.5;
         this.targetDist = THREE.MathUtils.clamp(this.targetDist * factor, 0.16, maxZoom);
       },
       { passive: false }

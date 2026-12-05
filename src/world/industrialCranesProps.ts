@@ -43,10 +43,10 @@ export const CRANE_PROP_CATALOG: CranePropSpec[] = [
     id: 'MAGNETIC_GANTRY_CRANE',
     index: 1,
     code: 'MAG-01',
-    name: 'Overhead Dual-Rail Electro-Mechanical Gripper Crane',
-    category: 'Twin-Bogie Monorail, Tie-Rod Hydraulics & 4-Jaw Freight Grippers',
+    name: 'Overhead Dual-Rail Container Spreader Clamp Crane',
+    category: 'Twin-Bogie Monorail, Arched Crossheads & Overhead Container Clamps',
     summary:
-      'Twin overhead box rails with bolted splice gussets, pillow-block hoist drums, 8 pulley-reeved steel cables, tie-rod telescoping rams, and 4 articulated 4-bar mechanical freight grippers with serrated carbide jaws & flux-lock palms.',
+      'Twin overhead box rails, pillow-block hoist drums, 8 pulley-reeved steel cables, tie-rod slide-beams, and 4 sculpted downward-wrapping overhead container clamp grippers with ribbed friction pads & vertical guide lights.',
     defaultCamDist: 3.35,
     defaultCamPitch: -0.14,
     defaultCamYaw: -0.62,
@@ -58,10 +58,10 @@ export const CRANE_PROP_CATALOG: CranePropSpec[] = [
     id: 'KODEX_BEACON_TOWER_CRANE',
     index: 2,
     code: 'KODEX K4',
-    name: 'Kodex K4 Pulley-Reeved Beacon Tower Crane',
-    category: '360° Slewing Lattice-Jib, Crown Pulley Tower & 4-Fall Tackle',
+    name: 'Kodex K4 Internal-Hoist Beacon Tower Crane',
+    category: 'Engineered Base Plinth, Internal Masthead & Single-Pulley Snatch Block',
     summary:
-      'Bolted X-braced KODEX K04 pedestal, 24-tooth slewing gear, counter-jib Lebus hoist winch, elevated masthead pulley crown, zero-clipping fairlead rollers, twin-sheave jib nose, and 4-fall reeved snatch-block spreader.',
+      'Custom engineered octagonal buttressed base plinth, X-braced KODEX mast, 24-tooth slewing gear, rounded internal-hoist masthead with K4 fin & jib catch, dual K 500 pods, and 1 single-plane triangle pulley snatch-block spreader.',
     defaultCamDist: 4.35,
     defaultCamPitch: 0.08,
     defaultCamYaw: 0.52,
@@ -73,10 +73,10 @@ export const CRANE_PROP_CATALOG: CranePropSpec[] = [
     id: 'T9_HYDRAULIC_PISTON_GANTRY',
     index: 3,
     code: '02 T9-HVY',
-    name: '02 T9-Heavy Piston & Scissor-Gripper Cargo Gantry',
-    category: 'Flanged I-Beam Bogies, Tie-Rod Dampers & 4-Link Container Clamps',
+    name: '02 T9-Heavy Piston & Overhead Container Clamp Gantry',
+    category: 'Flanged I-Beam Bogies, Tie-Rod Dampers & Sculpted Container Clamps',
     summary:
-      'Ceiling I-beam straddled by 8 flanged bogie wheels on a CAT-yellow 02 bridge, 3 flanged hydraulic rams with manifold hoses, 4 tie-rod dampers in clevis brackets, and 4 hydraulic 4-bar articulated container grippers.',
+      'Ceiling I-beam straddled by 8 flanged bogie wheels on a CAT-yellow 02 bridge, 3 flanged hydraulic rams, 4 tie-rod dampers, and sculpted beveled crosshead arches with 4 inward-clamping downward container jaws.',
     defaultCamDist: 3.55,
     defaultCamPitch: -0.24,
     defaultCamYaw: 0.58,
@@ -88,10 +88,10 @@ export const CRANE_PROP_CATALOG: CranePropSpec[] = [
     id: 'MARS_500TR_PEDESTAL_CRANE',
     index: 4,
     code: '500TR',
-    name: 'Mars 500TR Multi-Sheave Pulley Pedestal Crane',
-    category: 'Bolted Turntable, Fairlead Rollers & 6-Part Reeved Hook Block',
+    name: 'Mars 500TR Continuous-Reeved Pedestal Crane',
+    category: 'Engineered Base, Continuous Helical 6-Part Reeving & Aux Whip Hook',
     summary:
-      '24-bolt rotary pedestal with catwalk rails, 500TR ballast, pillow-block dual winches, elevated boom-heel fairlead sheaves, stage idler rollers, tie-rod luffing ram, 3-sheave crown head + rooster, and 6-fall pulley hook block.',
+      'Engineered octagonal plinth, flush planetary winches, welded boom-heel fairlead gantry, unified 3-sheave + rooster nose head, continuous unbroken helical-reeved 6-part hook block with groove wraps, and auxiliary overhaul ball.',
     defaultCamDist: 3.75,
     defaultCamPitch: 0.16,
     defaultCamYaw: 0.64,
@@ -762,6 +762,176 @@ export class IndustrialCranesLibrary {
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
   }
 
+  /**
+   * Custom Engineered Octagonal Cruciform Crane Base Foundation Plinth
+   * (Bottom sits 100% flush at y = 0; top deck at y = height)
+   */
+  private createEngineeredCraneFoundation(outerRadius = 0.68, height = 0.14): THREE.Group {
+    const g = new THREE.Group();
+    const hazardMat = new THREE.MeshStandardMaterial({
+      map: this.yellowBlackHazardMap,
+      roughness: 0.46,
+      metalness: 0.28,
+    });
+
+    // Chamfered octagonal base slab (ExtrudeGeometry)
+    const octShape = new THREE.Shape();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const px = Math.cos(a) * outerRadius;
+      const py = Math.sin(a) * outerRadius;
+      if (i === 0) octShape.moveTo(px, py);
+      else octShape.lineTo(px, py);
+    }
+    octShape.closePath();
+
+    const slabGeo = new THREE.ExtrudeGeometry(octShape, {
+      depth: height * 0.55,
+      bevelEnabled: true,
+      bevelThickness: 0.014,
+      bevelSize: 0.018,
+      bevelSegments: 3,
+    });
+    slabGeo.rotateX(-Math.PI * 0.5);
+    slabGeo.translate(0, 0.014, 0);
+    const slabMesh = new THREE.Mesh(slabGeo, this.stealthCharcoalMat);
+    g.add(slabMesh);
+
+    // Raised machined central steel bearing pedestal ring
+    const plinthDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(outerRadius * 0.72, outerRadius * 0.78, height * 0.45, 24),
+      this.gunmetalFrameMat
+    );
+    plinthDisc.position.y = height * 0.775;
+    g.add(plinthDisc);
+
+    // 4 Sculpted Tapered Cruciform Outrigger Buttress Webs + Anchor Studs
+    const webShape = new THREE.Shape();
+    webShape.moveTo(0, 0);
+    webShape.lineTo(outerRadius * 0.34, 0);
+    webShape.lineTo(outerRadius * 0.12, height * 0.52);
+    webShape.lineTo(0, height * 0.52);
+    webShape.closePath();
+    const webGeo = new THREE.ExtrudeGeometry(webShape, {
+      depth: 0.048,
+      bevelEnabled: true,
+      bevelThickness: 0.006,
+      bevelSize: 0.006,
+      bevelSegments: 2,
+    });
+    webGeo.translate(0, 0, -0.024);
+
+    for (let k = 0; k < 4; k++) {
+      const ang = (k / 4) * Math.PI * 2;
+      const buttress = new THREE.Mesh(webGeo, this.brushedArmorSilverMat);
+      buttress.rotation.y = ang;
+      buttress.position.set(
+        Math.cos(ang) * outerRadius * 0.62,
+        height * 0.46,
+        -Math.sin(ang) * outerRadius * 0.62
+      );
+      g.add(buttress);
+
+      // Safety hazard toe-bumper strips on the 4 cardinal octant faces
+      const curb = new THREE.Mesh(
+        new THREE.BoxGeometry(outerRadius * 0.58, 0.036, 0.022),
+        hazardMat
+      );
+      curb.rotation.y = ang + Math.PI * 0.5;
+      curb.position.set(
+        Math.cos(ang + Math.PI * 0.25) * outerRadius * 0.93,
+        0.026,
+        -Math.sin(ang + Math.PI * 0.25) * outerRadius * 0.93
+      );
+      g.add(curb);
+    }
+
+    for (let b = 0; b < 8; b++) {
+      const ba = (b / 8) * Math.PI * 2 + Math.PI / 8;
+      const bolt = this.makeHexBolt(0.012, 0.018);
+      bolt.position.set(
+        Math.cos(ba) * outerRadius * 0.84,
+        height * 0.56,
+        Math.sin(ba) * outerRadius * 0.84
+      );
+      g.add(bolt);
+    }
+
+    return g;
+  }
+
+  /**
+   * Sculpted Bevel-Extruded Overhead Container Spreader Clamp Arm (modeled after 9c55f99c...jpg):
+   * Hangs downward (-Y) from pivot (0,0,0) at outer end (xSign) and hooks INWARD toward X=0
+   * to clamp cargo containers cleanly from above & both sides!
+   */
+  private createSculptedDownwardClampArm(
+    xSign: number,
+    armHeight = 0.28,
+    jawMat?: THREE.Material,
+    emitMat?: THREE.Material
+  ): THREE.Group {
+    const g = new THREE.Group();
+
+    // Smooth chamfered C-hook side profile in XY plane (pivot at 0,0)
+    const s = new THREE.Shape();
+    const dir = xSign; // +1 on right end (hooks toward -X), -1 on left end (hooks toward +X)
+    s.moveTo(-dir * 0.036, 0.028);
+    s.lineTo(dir * 0.046, 0.024);
+    s.lineTo(dir * 0.056, -armHeight * 0.45);
+    s.lineTo(dir * 0.028, -armHeight * 0.96);
+    s.lineTo(-dir * 0.058, -armHeight * 1.04); // Inward container bottom hook toe!
+    s.lineTo(-dir * 0.064, -armHeight * 0.86);
+    s.lineTo(-dir * 0.018, -armHeight * 0.76); // Crisp inner container corner pocket!
+    s.lineTo(-dir * 0.018, -armHeight * 0.12);
+    s.closePath();
+
+    const jawGeo = new THREE.ExtrudeGeometry(s, {
+      depth: 0.064,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.007,
+      bevelSegments: 3,
+    });
+    jawGeo.translate(0, 0, -0.032);
+    const jawMesh = new THREE.Mesh(jawGeo, jawMat || this.safetyYellowMat);
+    g.add(jawMesh);
+
+    // Hardened through-pivot axle pin at (0, 0, 0)
+    const pivotPin = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.016, 0.016, 0.092, 14),
+      this.chromePistonMat
+    );
+    pivotPin.rotation.x = Math.PI * 0.5;
+    g.add(pivotPin);
+
+    // Ribbed dark high-friction urethane/magnetic inward clamp pad facing X = 0
+    const clampPad = new THREE.Mesh(
+      new THREE.BoxGeometry(0.014, armHeight * 0.48, 0.058),
+      this.stealthCharcoalMat
+    );
+    clampPad.position.set(-dir * 0.023, -armHeight * 0.44, 0);
+    g.add(clampPad);
+
+    // Recessed glowing vertical guide light strip along beveled inner-side edge!
+    const guideLight = new THREE.Mesh(
+      new THREE.BoxGeometry(0.012, armHeight * 0.36, 0.026),
+      emitMat || this.amberWorkLightEmitMat
+    );
+    guideLight.position.set(-dir * 0.026, -armHeight * 0.44, 0);
+    g.add(guideLight);
+
+    // Dark forged hardened toe cap at bottom hook tip
+    const toeCap = new THREE.Mesh(
+      new THREE.BoxGeometry(0.052, 0.034, 0.068),
+      this.stealthCharcoalMat
+    );
+    toeCap.position.set(-dir * 0.038, -armHeight * 0.95, 0);
+    g.add(toeCap);
+
+    return g;
+  }
+
   // ===========================================================================
   // #01 — OVERHEAD DUAL-RAIL ELECTRO-MECHANICAL GRIPPER CRANE (MAG-01)
   // Upgraded with:
@@ -1071,201 +1241,102 @@ export class IndustrialCranesLibrary {
       }
     }
 
-    // Telescoping Slide-Beams + Bolted Crosshead Brackets + 4 Articulated 4-Bar Mechanical Grippers!
-    interface ArticulatedGripperJawRef {
-      upperJaw: THREE.Group;
-      lowerJaw: THREE.Group;
+    // Telescoping Slide-Beams + Sculpted Arched Crossheads + 4 Downward Container Clamp Grippers!
+    interface DownwardClampRef {
+      clampArm: THREE.Group;
       clampRam: TieRodActuator;
-      zSign: number;
+      xSign: number;
+      zPos: number;
     }
     const slideArms: Array<{
       group: THREE.Group;
       sign: number;
-      grippers: ArticulatedGripperJawRef[];
+      clamps: DownwardClampRef[];
     }> = [];
 
     for (const xSign of [-1, 1]) {
       const armGroup = new THREE.Group();
-      const grippers: ArticulatedGripperJawRef[] = [];
+      const clamps: DownwardClampRef[] = [];
 
       const slideBeam = new THREE.Mesh(
-        new THREE.BoxGeometry(0.58, 0.076, 0.12),
+        new THREE.BoxGeometry(0.62, 0.082, 0.14),
         this.stealthCharcoalMat
       );
-      slideBeam.position.set(xSign * 0.24, -0.04, 0);
+      slideBeam.position.set(xSign * 0.25, -0.04, 0);
       armGroup.add(slideBeam);
 
-      // Bolted L-gusset brackets joining slideBeam to crossHead!
-      for (const zGus of [-0.095, 0.095]) {
-        const gus = this.createBoltedGussetBracket(0.085, 0.055, this.brushedArmorSilverMat);
-        gus.position.set(xSign * 0.455, -0.04, zGus);
-        gus.rotation.x = zGus > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-        if (xSign > 0) gus.rotation.y = Math.PI;
-        armGroup.add(gus);
-      }
+      // Sculpted Bevel-Extruded Arched Crosshead Saddle (YZ profile extruded along X, seamless!)
+      const archShape = new THREE.Shape();
+      archShape.moveTo(-0.35, -0.085);
+      archShape.lineTo(-0.35, 0.025);
+      archShape.lineTo(-0.24, 0.075);
+      archShape.lineTo(0.24, 0.075);
+      archShape.lineTo(0.35, 0.025);
+      archShape.lineTo(0.35, -0.085);
+      archShape.lineTo(0.21, -0.085);
+      archShape.lineTo(0.16, -0.035);
+      archShape.lineTo(-0.16, -0.035);
+      archShape.lineTo(-0.21, -0.085);
+      archShape.closePath();
 
-      const crossHead = new THREE.Mesh(
-        new THREE.BoxGeometry(0.14, 0.105, 0.72),
-        this.brushedArmorSilverMat
-      );
-      crossHead.position.set(xSign * 0.525, -0.04, 0);
+      const archGeo = new THREE.ExtrudeGeometry(archShape, {
+        depth: 0.16,
+        bevelEnabled: true,
+        bevelThickness: 0.01,
+        bevelSize: 0.008,
+        bevelSegments: 3,
+      });
+      archGeo.rotateY(Math.PI * 0.5);
+      archGeo.translate(xSign * 0.52 - 0.08, -0.02, 0);
+      const crossHead = new THREE.Mesh(archGeo, this.brushedArmorSilverMat);
       armGroup.add(crossHead);
 
       // Rod-end clevis lugs on crossHead for the slide-beam hydraulic rams
       for (const zSide of [-1, 1]) {
         const rodLug = this.createTwinEarClevisBracket(0.05, 0.044, 0.045, this.gunmetalFrameMat);
         rodLug.rotation.z = xSign > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-        rodLug.position.set(xSign * 0.455, -0.09, zSide * 0.175);
+        rodLug.position.set(xSign * 0.44, -0.07, zSide * 0.165);
         armGroup.add(rodLug);
       }
 
-      const endHazard = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.058), hazardMat);
+      const endHazard = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.052), hazardMat);
       endHazard.rotation.y = xSign > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-      endHazard.position.set(xSign * 0.597, -0.04, 0);
+      endHazard.position.set(xSign * 0.612, 0.015, 0);
       armGroup.add(endHazard);
 
-      // 2 HEAVY-DUTY ARTICULATED 4-BAR MECHANICAL FREIGHT GRIPPERS PER CROSSHEAD (4 TOTAL!)
+      // 2 Sculpted Downward-Wrapping Overhead Container Clamp Arms per end (4 total, squeezing toward X=0!)
       for (const zSign of [-1, 1]) {
-        // Bolted Twin-Ear Clevis Knuckle Bracket mounting gripper to crossHead end!
-        const mountBracket = this.createTwinEarClevisBracket(
-          0.095,
-          0.075,
-          0.092,
-          this.safetyYellowMat
-        );
-        mountBracket.rotation.x = zSign > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-        mountBracket.position.set(xSign * 0.525, -0.04, zSign * 0.36);
-        armGroup.add(mountBracket);
+        const zClaw = zSign * 0.275;
 
-        const gripperUnit = new THREE.Group();
-        gripperUnit.position.set(xSign * 0.525, -0.06, zSign * 0.435);
-        gripperUnit.rotation.x = zSign * 0.24;
-        gripperUnit.rotation.z = -xSign * 0.18;
+        // Integrated twin-ear clevis pocket under crossHead corner
+        const clevis = this.createTwinEarClevisBracket(0.09, 0.065, 0.098, this.gunmetalFrameMat);
+        clevis.rotation.z = Math.PI;
+        clevis.position.set(xSign * 0.535, -0.085, zClaw);
+        armGroup.add(clevis);
 
-        // Cast-steel central gripper palm frame + recessed electro-flux lock bar inside throat!
-        const palmHousing = new THREE.Mesh(
-          new THREE.BoxGeometry(0.15, 0.14, 0.085),
-          this.gunmetalFrameMat
-        );
-        gripperUnit.add(palmHousing);
-
-        // Bolted side cheek plates with 4 hex bolts
-        for (const sx of [-0.078, 0.078]) {
-          const sidePlate = this.createBoltedSplicePlate(
-            0.08,
-            0.13,
-            0.01,
-            2,
-            2,
-            this.brushedArmorSilverMat
-          );
-          sidePlate.rotation.y = sx > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-          sidePlate.position.x = sx;
-          gripperUnit.add(sidePlate);
-        }
-
-        // Recessed high-friction magnetic-assist palm pad + white flux status bar
-        const palmPad = new THREE.Mesh(
-          new THREE.BoxGeometry(0.11, 0.075, 0.022),
-          this.stealthCharcoalMat
-        );
-        palmPad.position.set(0, -0.02, zSign * 0.048);
-        gripperUnit.add(palmPad);
-
-        const fluxBar = new THREE.Mesh(
-          new THREE.BoxGeometry(0.088, 0.016, 0.026),
+        const clampArm = this.createSculptedDownwardClampArm(
+          xSign,
+          0.3,
+          this.safetyYellowMat,
           this.whiteMagFluxEmitMat
         );
-        fluxBar.position.set(0, -0.02, zSign * 0.05);
-        gripperUnit.add(fluxBar);
+        clampArm.position.set(xSign * 0.545, -0.132, zClaw);
+        armGroup.add(clampArm);
 
-        // Flexible hydraulic hose feeding the gripper clamp cylinder
-        const hose = this.createHydraulicHose(
-          [
-            new THREE.Vector3(-xSign * 0.04, 0.05, -zSign * 0.06),
-            new THREE.Vector3(-xSign * 0.09, 0.11, -zSign * 0.02),
-            new THREE.Vector3(-xSign * 0.03, 0.09, zSign * 0.03),
-          ],
-          0.0065
-        );
-        gripperUnit.add(hose);
-
-        // Opposing Articulated Upper & Lower Forged Mechanical Clamping Jaws!
-        const buildForgedJaw = (isUpper: boolean): THREE.Group => {
-          const jg = new THREE.Group();
-          const yDir = isUpper ? 1 : -1;
-
-          // Pivot pin boss
-          const pinBoss = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.018, 0.018, 0.156, 12),
-            this.chromePistonMat
-          );
-          pinBoss.rotation.z = Math.PI * 0.5;
-          jg.add(pinBoss);
-
-          // Twin forged curved side ribs extending forward (+zSign) and hooking inward
-          for (const rx of [-0.048, 0.048]) {
-            const proxArm = new THREE.Mesh(
-              new THREE.BoxGeometry(0.022, 0.036, 0.115),
-              this.safetyYellowMat
-            );
-            proxArm.position.set(rx, yDir * 0.018, zSign * 0.055);
-            proxArm.rotation.x = zSign * yDir * 0.22;
-            jg.add(proxArm);
-
-            const hookDistal = new THREE.Mesh(
-              new THREE.BoxGeometry(0.024, 0.068, 0.048),
-              this.safetyYellowMat
-            );
-            hookDistal.position.set(rx, -yDir * 0.012, zSign * 0.115);
-            hookDistal.rotation.x = -zSign * yDir * 0.35;
-            jg.add(hookDistal);
-          }
-
-          // Cross-bridge tie bar + replaceable serrated carbide grip pad with 4 teeth!
-          const jawBridge = new THREE.Mesh(
-            new THREE.BoxGeometry(0.125, 0.028, 0.045),
-            this.gunmetalFrameMat
-          );
-          jawBridge.position.set(0, -yDir * 0.022, zSign * 0.118);
-          jg.add(jawBridge);
-
-          for (let toothIdx = -1.5; toothIdx <= 1.5; toothIdx += 1) {
-            const tooth = new THREE.Mesh(
-              new THREE.BoxGeometry(0.022, 0.016, 0.038),
-              this.stealthCharcoalMat
-            );
-            tooth.position.set(toothIdx * 0.028, -yDir * 0.038, zSign * 0.118);
-            tooth.rotation.x = zSign * 0.35;
-            jg.add(tooth);
-          }
-
-          return jg;
-        };
-
-        const upperJaw = buildForgedJaw(true);
-        upperJaw.position.set(0, 0.055, zSign * 0.025);
-        gripperUnit.add(upperJaw);
-
-        const lowerJaw = buildForgedJaw(false);
-        lowerJaw.position.set(0, -0.075, zSign * 0.025);
-        gripperUnit.add(lowerJaw);
-
-        // Dedicated Tie-Rod Hydraulic Clamp Cylinder spanning between upper & lower jaw rear clevis ears!
+        // Compact Tie-Rod Hydraulic Clamp Cylinder tucked cleanly under slideBeam -> clamp arm!
         const clampRam = this.createTieRodHydraulicActuator(
-          0.014,
-          0.072,
-          0.075,
-          this.crimsonRedMat
+          0.016,
+          0.12,
+          0.13,
+          this.kodexBlueMat
         );
-        gripperUnit.add(clampRam.group);
+        armGroup.add(clampRam.group);
 
-        armGroup.add(gripperUnit);
-        grippers.push({ upperJaw, lowerJaw, clampRam, zSign });
+        clamps.push({ clampArm, clampRam, xSign, zPos: zClaw });
       }
 
       spreaderGroup.add(armGroup);
-      slideArms.push({ group: armGroup, sign: xSign, grippers });
+      slideArms.push({ group: armGroup, sign: xSign, clamps });
     }
 
     return (deploy: number, t: number) => {
@@ -1280,34 +1351,29 @@ export class IndustrialCranesLibrary {
         this.placeSpanningWire(cd.mesh, pSheaveRim, pDrumRim);
       }
 
-      const ext = THREE.MathUtils.lerp(0.03, 0.36, deploy);
-      // Jaw clamping cycle: opens wide as spreader extends, clamps tight at full deploy or retract!
-      const jawOpen = Math.sin(deploy * Math.PI) * 0.38 + 0.06;
+      const ext = THREE.MathUtils.lerp(0.04, 0.36, deploy);
+      // Downward container clamp arms swing open outward as spreader approaches, then squeeze INWARD!
+      const clampSwing = Math.sin(deploy * Math.PI) * 0.28 - 0.06;
 
       for (const arm of slideArms) {
         arm.group.position.x = arm.sign * ext;
 
-        for (const g of arm.grippers) {
-          g.upperJaw.rotation.x = -g.zSign * jawOpen;
-          g.lowerJaw.rotation.x = g.zSign * jawOpen;
+        for (const c of arm.clamps) {
+          c.clampArm.rotation.z = c.xSign * clampSwing;
 
-          const pTopRear = new THREE.Vector3(
-            0,
-            0.055 + Math.sin(jawOpen) * 0.02,
-            -g.zSign * 0.032
+          const pBeamAnchor = new THREE.Vector3(c.xSign * 0.36, -0.075, c.zPos * 0.68);
+          const pJawLug = new THREE.Vector3(
+            c.xSign * 0.545 + Math.sin(c.xSign * clampSwing) * 0.11,
+            -0.132 - Math.cos(clampSwing) * 0.11,
+            c.zPos
           );
-          const pBotRear = new THREE.Vector3(
-            0,
-            -0.075 - Math.sin(jawOpen) * 0.02,
-            -g.zSign * 0.032
-          );
-          this.updateTieRodHydraulicActuator(g.clampRam, pTopRear, pBotRear);
+          this.updateTieRodHydraulicActuator(c.clampRam, pBeamAnchor, pJawLug);
         }
       }
 
       for (const sa of slideActuators) {
-        const pRear = new THREE.Vector3(sa.xSign * 0.08, -0.09, sa.zSide * 0.165);
-        const pFront = new THREE.Vector3(sa.xSign * (0.455 + ext), -0.09, sa.zSide * 0.165);
+        const pRear = new THREE.Vector3(sa.xSign * 0.08, -0.07, sa.zSide * 0.165);
+        const pFront = new THREE.Vector3(sa.xSign * (0.44 + ext), -0.07, sa.zSide * 0.165);
         this.updateTieRodHydraulicActuator(sa.act, pRear, pFront);
       }
     };
@@ -1324,7 +1390,7 @@ export class IndustrialCranesLibrary {
   // ===========================================================================
   private buildKodexBeaconTowerCrane(root: THREE.Group): (deploy: number, t: number) => void {
     const baseY = -1.85;
-    const mastW = 0.56;
+    const mastW = 0.54;
 
     const mastDecalMat = new THREE.MeshStandardMaterial({
       map: this.kodexMastMap,
@@ -1342,80 +1408,66 @@ export class IndustrialCranesLibrary {
       roughness: 0.48,
       metalness: 0.58,
     });
-    const winchDrumMat = new THREE.MeshStandardMaterial({
-      color: 0x3b4048,
-      map: this.cableDrumGrooveMap,
-      roughness: 0.36,
-      metalness: 0.82,
-    });
 
-    // 1. LOWER STATIONARY SQUARE PEDESTAL MAST + BOLTED ANCHOR CLEVISES & X-BRACE GUSSETS
+    // 1. CUSTOM ENGINEERED OCTAGONAL CRANE BASE FOUNDATION + STATIONARY LOWER LATTICE MAST
     const pedestalGroup = new THREE.Group();
     pedestalGroup.position.y = baseY;
 
-    const footBlock = new THREE.Mesh(new THREE.BoxGeometry(mastW, 0.52, mastW), mastDecalMat);
-    footBlock.position.y = 0.26;
+    const engineeredBase = this.createEngineeredCraneFoundation(0.58, 0.13);
+    pedestalGroup.add(engineeredBase);
+
+    // Clean lower mast plinth (subtle single KODEX K04 stencil on base trunk only, zero decal spam!)
+    const footBlock = new THREE.Mesh(new THREE.BoxGeometry(mastW, 0.44, mastW), mastDecalMat);
+    footBlock.position.y = 0.13 + 0.22;
     pedestalGroup.add(footBlock);
 
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
         const blueLug = new THREE.Mesh(
-          new THREE.BoxGeometry(0.095, 0.085, 0.095),
+          new THREE.BoxGeometry(0.092, 0.075, 0.092),
           this.kodexBlueMat
         );
-        blueLug.position.set(sx * (mastW * 0.48), 0.0425, sz * (mastW * 0.48));
+        blueLug.position.set(sx * (mastW * 0.48), 0.13 + 0.0375, sz * (mastW * 0.48));
         pedestalGroup.add(blueLug);
-
-        // Anchor foundation hex bolts on each blue corner lug
-        for (const bx of [-0.024, 0.024]) {
-          const anchorBolt = this.makeHexBolt(0.011, 0.015);
-          anchorBolt.position.set(
-            sx * (mastW * 0.48) + bx,
-            0.085,
-            sz * (mastW * 0.48)
-          );
-          pedestalGroup.add(anchorBolt);
-        }
       }
     }
 
     const innerCore = new THREE.Mesh(
-      new THREE.BoxGeometry(mastW * 0.58, 0.82, mastW * 0.58),
+      new THREE.BoxGeometry(mastW * 0.58, 0.78, mastW * 0.58),
       this.stealthCharcoalMat
     );
-    innerCore.position.y = 0.88;
+    innerCore.position.y = 0.94;
     pedestalGroup.add(innerCore);
 
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
         const post = new THREE.Mesh(
-          new THREE.BoxGeometry(0.11, 0.74, 0.11),
+          new THREE.BoxGeometry(0.105, 0.72, 0.105),
           this.kodexOrangeMat
         );
-        post.position.set(sx * (mastW * 0.5 - 0.055), 0.89, sz * (mastW * 0.5 - 0.055));
+        post.position.set(sx * (mastW * 0.5 - 0.0525), 0.94, sz * (mastW * 0.5 - 0.0525));
         pedestalGroup.add(post);
       }
     }
 
-    // 4 X-Braced faces with bolted center hub gusset plates!
+    // 4 X-Braced faces with clean bolted center hub gussets
     for (let f = 0; f < 4; f++) {
       const faceGroup = new THREE.Group();
-      faceGroup.position.y = 0.89;
+      faceGroup.position.y = 0.94;
       faceGroup.rotation.y = (f * Math.PI) / 2;
       for (const diag of [-1, 1]) {
         const brace = new THREE.Mesh(
-          new THREE.BoxGeometry(0.56, 0.082, 0.042),
+          new THREE.BoxGeometry(0.54, 0.078, 0.04),
           this.kodexOrangeMat
         );
-        brace.position.z = mastW * 0.5 - 0.025;
+        brace.position.z = mastW * 0.5 - 0.024;
         brace.rotation.z = diag * 0.78;
         faceGroup.add(brace);
       }
-      // Bolted center X-junction gusset plate + 4 corner gussets!
       const centerGusset = this.createBoltedSplicePlate(
-        0.14,
-        0.14,
-        0.016,
+        0.13,
+        0.13,
+        0.015,
         2,
         2,
         this.brushedArmorSilverMat
@@ -1425,187 +1477,192 @@ export class IndustrialCranesLibrary {
       pedestalGroup.add(faceGroup);
     }
 
+    // Clean plain matte orange slewing skirt (no repeated decals!)
     const lowerSlewingSkirt = new THREE.Mesh(
-      new THREE.BoxGeometry(mastW, 0.32, mastW),
-      mastDecalMat
+      new THREE.BoxGeometry(mastW, 0.28, mastW),
+      this.kodexOrangeMat
     );
-    lowerSlewingSkirt.position.y = 1.42;
+    lowerSlewingSkirt.position.y = 1.44;
     pedestalGroup.add(lowerSlewingSkirt);
 
     const lowerRingFlange = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.36, 0.36, 0.09, 36),
+      new THREE.CylinderGeometry(0.35, 0.35, 0.085, 36),
       this.kodexOrangeMat
     );
-    lowerRingFlange.position.y = 1.625;
+    lowerRingFlange.position.y = 1.62;
     pedestalGroup.add(lowerRingFlange);
 
-    // 16 Perimeter hex bolts on slewing ring flange
     for (let b = 0; b < 16; b++) {
       const ang = (b / 16) * Math.PI * 2;
       const bolt = this.makeHexBolt(0.0085, 0.011);
-      bolt.position.set(Math.cos(ang) * 0.325, 1.67, Math.sin(ang) * 0.325);
+      bolt.position.set(Math.cos(ang) * 0.315, 1.662, Math.sin(ang) * 0.315);
       pedestalGroup.add(bolt);
     }
 
     const gearRing = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.34, 0.34, 0.085, 32),
+      new THREE.CylinderGeometry(0.33, 0.33, 0.085, 32),
       this.stealthCharcoalMat
     );
-    gearRing.position.y = 1.725;
+    gearRing.position.y = 1.715;
     pedestalGroup.add(gearRing);
 
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * Math.PI * 2;
       const tooth = new THREE.Mesh(
-        new THREE.BoxGeometry(0.042, 0.068, 0.042),
+        new THREE.BoxGeometry(0.04, 0.068, 0.04),
         this.brushedArmorSilverMat
       );
-      tooth.position.set(Math.cos(a) * 0.335, 1.725, Math.sin(a) * 0.335);
+      tooth.position.set(Math.cos(a) * 0.325, 1.715, Math.sin(a) * 0.325);
       tooth.rotation.y = -a;
       pedestalGroup.add(tooth);
     }
 
     root.add(pedestalGroup);
 
-    // 2. 360° ROTATING UPPER MAST + ELEVATED PULLEY CROWN SHEAVE TOWER
+    // 2. 360° ROTATING UPPER MAST + CLEAN INTERNAL-HOIST ROUNDED MASTHEAD (per 2e3bb...jpg!)
     const upperTurret = new THREE.Group();
-    upperTurret.position.y = baseY + 1.77;
+    upperTurret.position.y = baseY + 1.76;
     root.add(upperTurret);
 
     const upperRingFlange = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.36, 0.36, 0.1, 36),
+      new THREE.CylinderGeometry(0.35, 0.35, 0.095, 36),
       this.kodexOrangeMat
     );
-    upperRingFlange.position.y = 0.05;
+    upperRingFlange.position.y = 0.0475;
     upperTurret.add(upperRingFlange);
 
+    // Plain matte orange turret trunk (no repeated KODEX K04 decal!)
     const midTurretTrunk = new THREE.Mesh(
-      new THREE.BoxGeometry(mastW, 0.48, mastW),
-      mastDecalMat
+      new THREE.BoxGeometry(mastW, 0.44, mastW),
+      this.kodexOrangeMat
     );
-    midTurretTrunk.position.y = 0.34;
+    midTurretTrunk.position.y = 0.315;
     upperTurret.add(midTurretTrunk);
 
-    // Slewing pinion motor drive + bolted flange beside turret trunk
+    // Flush-mounted slewing drive housing beside turret trunk
     const slewMotor = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.068, 0.068, 0.24, 16),
+      new THREE.CylinderGeometry(0.065, 0.065, 0.22, 16),
       this.kodexBlueMat
     );
-    slewMotor.position.set(0.24, 0.18, 0.28);
+    slewMotor.position.set(0.22, 0.16, 0.25);
     upperTurret.add(slewMotor);
 
+    // Upper tower mast with 1 clean KODEX vertical mark + rounded silver internal-hoist dome!
     const upperMastH = 1.66;
     const upperMast = new THREE.Mesh(
       new THREE.BoxGeometry(0.42, upperMastH, 0.46),
       mastDecalMat
     );
-    upperMast.position.set(0.03, 0.58 + upperMastH * 0.5, 0);
+    upperMast.position.set(0.03, 0.535 + upperMastH * 0.5, 0);
     upperTurret.add(upperMast);
 
-    // Vertical rack-and-pinion hoist guide track down -X face
-    const rackChannel = new THREE.Mesh(
-      new THREE.BoxGeometry(0.08, 1.15, 0.16),
+    // Rounded silver internal-hoist masthead cap (matching 2e3bb...jpg 'Internal boom hoisting')
+    const mastheadDome = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.21, 0.21, 0.462, 24, 1, false, 0, Math.PI),
+      this.brushedArmorSilverMat
+    );
+    mastheadDome.rotation.x = Math.PI * 0.5;
+    mastheadDome.rotation.y = Math.PI * 0.5;
+    mastheadDome.position.set(0.03, 2.195, 0);
+    upperTurret.add(mastheadDome);
+
+    // Recessed internal boom-hoist guide slot & internal pulley wheel inside masthead
+    const hoistSlotHousing = new THREE.Mesh(
+      new THREE.BoxGeometry(0.26, 0.16, 0.14),
       this.stealthCharcoalMat
     );
-    rackChannel.position.set(-0.16, 1.16, 0);
+    hoistSlotHousing.position.set(0.03, 2.21, 0);
+    upperTurret.add(hoistSlotHousing);
+
+    const internalCrownSheave = this.createGroovedPulleySheave(
+      0.068,
+      0.036,
+      this.brushedArmorSilverMat
+    );
+    internalCrownSheave.position.set(0.03, 2.24, 0);
+    upperTurret.add(internalCrownSheave);
+
+    // Vertical internal rack-and-pinion hoist guide track down -X face
+    const rackChannel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 1.18, 0.15),
+      this.stealthCharcoalMat
+    );
+    rackChannel.position.set(-0.16, 1.15, 0);
     upperTurret.add(rackChannel);
 
     for (let r = 0; r < 18; r++) {
       const rung = new THREE.Mesh(
-        new THREE.BoxGeometry(0.09, 0.022, 0.12),
+        new THREE.BoxGeometry(0.088, 0.022, 0.115),
         this.gunmetalFrameMat
       );
-      rung.position.set(-0.165, 0.64 + r * 0.058, 0);
+      rung.position.set(-0.165, 0.62 + r * 0.058, 0);
       upperTurret.add(rung);
     }
 
-    // Masthead silver 'K4' stabilizer tail-fin & front slotted catch plate (z = 0)
-    const rearFin = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.46, 0.024), finK4Mat);
-    rearFin.position.set(0.44, 1.98, 0);
+    // Sculpted Silver 'K4' Rear Fin (+X) & Slotted Front 'Jib tip catch' Plate (-X) in z = 0 plane!
+    const rearFin = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.44, 0.026), finK4Mat);
+    rearFin.position.set(0.42, 2.02, 0);
     upperTurret.add(rearFin);
 
-    const frontCatchPlate = new THREE.Mesh(
-      new THREE.BoxGeometry(0.28, 0.34, 0.026),
-      this.brushedArmorSilverMat
+    const rearStayClevis = this.createTwinEarClevisBracket(
+      0.062,
+      0.056,
+      0.052,
+      this.kodexBlueMat
     );
-    frontCatchPlate.position.set(-0.26, 1.98, 0);
+    rearStayClevis.rotation.z = -Math.PI * 0.35;
+    rearStayClevis.position.set(0.56, 2.12, 0);
+    upperTurret.add(rearStayClevis);
+
+    // Sculpted Bevel-Extruded Front 'Jib tip catch' Plate with twin clevis pin bosses
+    const catchShape = new THREE.Shape();
+    catchShape.moveTo(0, -0.2);
+    catchShape.lineTo(-0.24, -0.14);
+    catchShape.lineTo(-0.28, 0.12);
+    catchShape.lineTo(-0.18, 0.22);
+    catchShape.lineTo(0, 0.22);
+    catchShape.closePath();
+    const catchGeo = new THREE.ExtrudeGeometry(catchShape, {
+      depth: 0.032,
+      bevelEnabled: true,
+      bevelThickness: 0.005,
+      bevelSize: 0.005,
+      bevelSegments: 2,
+    });
+    catchGeo.translate(-0.16, 2.02, -0.016);
+    const frontCatchPlate = new THREE.Mesh(catchGeo, this.brushedArmorSilverMat);
     upperTurret.add(frontCatchPlate);
 
-    // ELEVATED MASTHEAD PULLEY CROWN TOWER (y = 2.24 .. 2.48, ABOVE rearFin & frontCatchPlate!)
-    // Ensures 100% zero-clipping routing for hoist wire rope AND fore/rear pendant stays!
-    const crownCapPlate = new THREE.Mesh(
-      new THREE.BoxGeometry(0.68, 0.032, 0.48),
-      this.gunmetalFrameMat
-    );
-    crownCapPlate.position.set(0.02, 2.255, 0);
-    upperTurret.add(crownCapPlate);
-
-    for (const bx of [-0.24, 0.02, 0.28]) {
-      for (const bz of [-0.19, 0.19]) {
-        const bolt = this.makeHexBolt(0.008, 0.011);
-        bolt.position.set(bx, 2.271, bz);
-        upperTurret.add(bolt);
-      }
-    }
-
-    // Twin central cheek plates supporting Rear & Front Masthead Grooved Pulley Sheaves!
-    for (const zCheek of [-0.042, 0.042]) {
-      const crownCheek = new THREE.Mesh(
-        new THREE.BoxGeometry(0.62, 0.18, 0.014),
-        this.brushedArmorSilverMat
+    for (const cy of [2.14, 1.94]) {
+      const catchPin = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.018, 0.018, 0.058, 14),
+        this.kodexBlueMat
       );
-      crownCheek.position.set(0.02, 2.36, zCheek);
-      upperTurret.add(crownCheek);
+      catchPin.rotation.x = Math.PI * 0.5;
+      catchPin.position.set(-0.36, cy, 0);
+      upperTurret.add(catchPin);
     }
 
-    const rearCrownSheave = this.createGroovedPulleySheave(0.072, 0.038, this.brassFittingMat);
-    rearCrownSheave.position.set(0.27, 2.38, 0);
-    upperTurret.add(rearCrownSheave);
-
-    const frontCrownSheave = this.createGroovedPulleySheave(0.072, 0.038, this.brassFittingMat);
-    frontCrownSheave.position.set(-0.23, 2.38, 0);
-    upperTurret.add(frontCrownSheave);
-
-    // Static top crossover wire bridging tangent-to-tangent across top of rear & front crown sheaves!
-    const crownBridgeWire = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.005, 0.005, 0.5, 8),
-      this.steelWireMat
-    );
-    crownBridgeWire.rotation.z = Math.PI * 0.5;
-    crownBridgeWire.position.set(0.02, 2.448, 0);
-    upperTurret.add(crownBridgeWire);
-
-    // Wide-set bolted Twin-Ear Clevis Brackets at z = +-0.18 on Masthead Cap for Fore & Rear Stays!
-    for (const zLug of [-0.18, 0.18]) {
-      const foreClevis = this.createTwinEarClevisBracket(0.068, 0.062, 0.055, this.kodexBlueMat);
-      foreClevis.position.set(-0.22, 2.27, zLug);
-      upperTurret.add(foreClevis);
-
-      const rearClevis = this.createTwinEarClevisBracket(0.068, 0.062, 0.055, this.kodexBlueMat);
-      rearClevis.position.set(0.26, 2.27, zLug);
-      upperTurret.add(rearClevis);
-    }
-
-    // Aviation warning beacon atop crown
+    // Aviation warning beacon atop rounded masthead
     const mastBeacon = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.026, 0.032, 0.055, 12),
+      new THREE.CylinderGeometry(0.024, 0.03, 0.052, 12),
       this.redBeaconEmitMat
     );
-    mastBeacon.position.set(0.02, 2.48, 0);
+    mastBeacon.position.set(0.03, 2.42, 0);
     upperTurret.add(mastBeacon);
 
-    // 3. ELEVATING JIB SADDLE + WINCH + PULLEY-REEVED LATTICE JIB + DUAL 'K 500' WEIGHTS
+    // 3. ELEVATING JIB SADDLE + DUAL 'K 500' WEIGHTS + SINGLE-PULLEY SNATCH BLOCK (per 2e3bb...jpg!)
     const jibCarriage = new THREE.Group();
-    jibCarriage.position.y = 1.48;
+    jibCarriage.position.y = 1.46;
     upperTurret.add(jibCarriage);
 
+    // Clean plain orange jib saddle (zero decal spam!)
     const jibRootSleeve = new THREE.Mesh(
       new THREE.BoxGeometry(0.66, 0.24, 0.56),
-      mastDecalMat
+      this.kodexOrangeMat
     );
     jibCarriage.add(jibRootSleeve);
 
-    // Bolted guide-roller brackets clamping jibCarriage onto upperMast corners!
     for (const zSide of [-1, 1]) {
       const bearingPlate = this.createBoltedSplicePlate(
         0.26,
@@ -1628,7 +1685,7 @@ export class IndustrialCranesLibrary {
       jibCarriage.add(bluePin);
     }
 
-    // Counter-jib (+X) with Hoist Winch Drum + Dual 'K 500' Pods + Elevated Rear Pendant Yoke!
+    // Counter-jib (+X) with Dual 'K 500' Counterweight Pods + Single Central Rear Pendant Post!
     const counterArm = new THREE.Mesh(
       new THREE.BoxGeometry(0.98, 0.18, 0.48),
       this.kodexOrangeMat
@@ -1636,32 +1693,15 @@ export class IndustrialCranesLibrary {
     counterArm.position.set(0.64, 0.0, 0);
     jibCarriage.add(counterArm);
 
-    // Bolted gussets joining counterArm to jibRootSleeve
     for (const zG of [-0.21, 0.21]) {
       const gus = this.createBoltedGussetBracket(0.12, 0.06, this.brushedArmorSilverMat);
       gus.position.set(0.33, 0.09, zG);
       jibCarriage.add(gus);
     }
 
-    // Counter-Jib Hoist Winch Drum in Bolted Pillow-Block Brackets (x = 0.44, y = 0.22, clear of mast x <= 0.24!)
-    const winchDrum = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.068, 0.068, 0.26, 22),
-      winchDrumMat
-    );
-    winchDrum.rotation.x = Math.PI * 0.5;
-    winchDrum.position.set(0.44, 0.21, 0);
-    jibCarriage.add(winchDrum);
-
-    for (const zPb of [-0.155, 0.155]) {
-      const pb = this.createPillowBlockBracket(0.024, 0.036, this.gunmetalFrameMat);
-      pb.position.set(0.44, 0.09, zPb);
-      jibCarriage.add(pb);
-    }
-
-    // Dual modular 'K 500' counterweight pods + bolted top hanger brackets!
-    for (const xWeight of [0.72, 0.95]) {
-      const pod = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.54, 0.52), weight500Mat);
-      pod.position.set(xWeight, 0.15, 0);
+    for (const xWeight of [0.7, 0.94]) {
+      const pod = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.52, 0.52), weight500Mat);
+      pod.position.set(xWeight, 0.13, 0);
       jibCarriage.add(pod);
 
       const topCrown = new THREE.Mesh(
@@ -1669,26 +1709,18 @@ export class IndustrialCranesLibrary {
         this.gunmetalFrameMat
       );
       topCrown.rotation.x = Math.PI * 0.5;
-      topCrown.position.set(xWeight, 0.42, 0);
+      topCrown.position.set(xWeight, 0.39, 0);
       jibCarriage.add(topCrown);
-
-      // Bolted counterweight retention strap brackets on both Z faces
-      for (const zS of [-0.265, 0.265]) {
-        const clampPlate = this.createBoltedSplicePlate(0.14, 0.08, 0.014, 2, 1);
-        clampPlate.position.set(xWeight, 0.0, zS);
-        if (zS < 0) clampPlate.rotation.y = Math.PI;
-        jibCarriage.add(clampPlate);
-      }
 
       const bottomShoe = new THREE.Mesh(
         new THREE.BoxGeometry(0.17, 0.09, 0.48),
         this.stealthCharcoalMat
       );
-      bottomShoe.position.set(xWeight, -0.15, 0);
+      bottomShoe.position.set(xWeight, -0.16, 0);
       jibCarriage.add(bottomShoe);
     }
 
-    // Elevated Rear Counter-Jib A-Frame Pendant Yoke (x = 1.12, y = +0.58 — clears K-500 crowns!)
+    // Rear Counter-Jib End Bumper + Single Central Stay Clevis Post (z = 0, clears K 500 crowns!)
     const rearBumper = new THREE.Mesh(
       new THREE.BoxGeometry(0.11, 0.38, 0.44),
       this.kodexOrangeMat
@@ -1696,41 +1728,31 @@ export class IndustrialCranesLibrary {
     rearBumper.position.set(1.13, 0.08, 0);
     jibCarriage.add(rearBumper);
 
-    for (const zYoke of [-0.18, 0.18]) {
-      const yokeStrut = new THREE.Mesh(
-        new THREE.BoxGeometry(0.045, 0.44, 0.045),
-        this.gunmetalFrameMat
-      );
-      yokeStrut.position.set(1.12, 0.38, zYoke);
-      jibCarriage.add(yokeStrut);
+    const rearCenterPost = new THREE.Mesh(
+      new THREE.BoxGeometry(0.068, 0.34, 0.072),
+      this.gunmetalFrameMat
+    );
+    rearCenterPost.position.set(1.12, 0.36, 0);
+    jibCarriage.add(rearCenterPost);
 
-      const rearLug = this.createTwinEarClevisBracket(0.06, 0.055, 0.05, this.kodexBlueMat);
-      rearLug.position.set(1.12, 0.58, zYoke);
-      jibCarriage.add(rearLug);
-    }
+    const rearCenterClevis = this.createTwinEarClevisBracket(
+      0.068,
+      0.06,
+      0.064,
+      this.kodexBlueMat
+    );
+    rearCenterClevis.position.set(1.12, 0.53, 0);
+    jibCarriage.add(rearCenterClevis);
 
-    // Outer orange jib collar (-X) + Elevated Fairlead Deflector Pulley Sheave!
+    // Outer orange jib collar (-X) — clean matte orange!
     const outerJibCollar = new THREE.Mesh(
       new THREE.BoxGeometry(0.62, 0.2, 0.34),
-      mastDecalMat
+      this.kodexOrangeMat
     );
     outerJibCollar.position.set(-0.56, 0, 0);
     jibCarriage.add(outerJibCollar);
 
-    const collarFairleadBracket = this.createTwinEarClevisBracket(
-      0.09,
-      0.095,
-      0.068,
-      this.brushedArmorSilverMat
-    );
-    collarFairleadBracket.position.set(-0.74, 0.1, 0);
-    jibCarriage.add(collarFairleadBracket);
-
-    const collarFairleadSheave = this.createGroovedPulleySheave(0.048, 0.032, this.brassFittingMat);
-    collarFairleadSheave.position.set(-0.74, 0.185, 0);
-    jibCarriage.add(collarFairleadSheave);
-
-    // Telescoping Lattice Boom + Elevated Idler Rollers + Extended Twin-Sheave Pulley Nose!
+    // Telescoping Lattice Boom + Orange Jib Nose + SINGLE Heart/Triangle Snatch-Block Pulley!
     const teleBoomGroup = new THREE.Group();
     jibCarriage.add(teleBoomGroup);
 
@@ -1755,232 +1777,258 @@ export class IndustrialCranesLibrary {
       teleBoomGroup.add(strut);
     }
 
-    // Elevated Jib Top Fairlead Idler Rollers (keep wire rope high above lattice chords!)
-    for (const xRoller of [-1.25, -1.72]) {
-      const idlerStand = this.createPillowBlockBracket(0.018, 0.032, this.brushedArmorSilverMat);
-      idlerStand.position.set(xRoller, 0.075, 0);
-      teleBoomGroup.add(idlerStand);
+    // Mid-jib stay anchor collar at x = -1.32 (z = 0) for secondary pendant cable!
+    const midStayBridge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.06, 0.03, 0.24),
+      this.gunmetalFrameMat
+    );
+    midStayBridge.position.set(-1.32, 0.075, 0);
+    teleBoomGroup.add(midStayBridge);
 
-      const idlerSheave = this.createGroovedPulleySheave(0.032, 0.026, this.brassFittingMat);
-      idlerSheave.position.set(xRoller, 0.168, 0);
-      teleBoomGroup.add(idlerSheave);
-    }
+    const midStayLug = this.createTwinEarClevisBracket(0.052, 0.046, 0.048, this.kodexBlueMat);
+    midStayLug.position.set(-1.32, 0.09, 0);
+    teleBoomGroup.add(midStayLug);
 
-    // Orange Jib Tip Head + Extended Slotted Twin-Sheave Pulley Cheek Bracket!
+    // Orange Jib Nose Housing (1 single recessed front pulley wheel + 1 rear becket in z = 0!)
     const jibTipHead = new THREE.Group();
     jibTipHead.position.set(-2.12, 0, 0);
     teleBoomGroup.add(jibTipHead);
 
-    const tipHousing = new THREE.Mesh(
-      new THREE.BoxGeometry(0.28, 0.2, 0.32),
-      this.kodexOrangeMat
-    );
+    // Sculpted chamfered jib nose housing
+    const noseShape = new THREE.Shape();
+    noseShape.moveTo(0.16, -0.095);
+    noseShape.lineTo(0.16, 0.095);
+    noseShape.lineTo(-0.12, 0.095);
+    noseShape.lineTo(-0.18, 0.035);
+    noseShape.lineTo(-0.18, -0.065);
+    noseShape.lineTo(-0.11, -0.095);
+    noseShape.closePath();
+    const noseGeo = new THREE.ExtrudeGeometry(noseShape, {
+      depth: 0.28,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.008,
+      bevelSegments: 2,
+    });
+    noseGeo.translate(0, 0, -0.14);
+    const tipHousing = new THREE.Mesh(noseGeo, this.kodexOrangeMat);
     jibTipHead.add(tipHousing);
 
-    // Wide-set bolted pendant clevis brackets atop jibTipHead (z = +-0.18, matching masthead!)
-    for (const zLug of [-0.14, 0.14]) {
-      const tipStayLug = this.createTwinEarClevisBracket(0.065, 0.058, 0.05, this.kodexBlueMat);
-      tipStayLug.position.set(0.04, 0.1, zLug);
-      jibTipHead.add(tipStayLug);
+    // Subtle 'K4' badge plates on left/right faces of jibTipHead
+    for (const sz of [-0.149, 0.149]) {
+      const k4Badge = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.12), finK4Mat);
+      k4Badge.rotation.y = sz > 0 ? 0 : Math.PI;
+      k4Badge.position.set(-0.01, 0.0, sz);
+      jibTipHead.add(k4Badge);
     }
 
-    // Extended forward pulley cheek plates (-X) housing 2 large grooved upper sheaves!
-    for (const zCheek of [-0.075, 0, 0.075]) {
-      const noseCheek = this.createBoltedSplicePlate(
-        0.28,
-        0.16,
-        0.012,
-        3,
-        2,
-        this.brushedArmorSilverMat
+    // Single central top pendant stay clevis at z = 0
+    const tipTopLug = this.createTwinEarClevisBracket(0.062, 0.054, 0.052, this.kodexBlueMat);
+    tipTopLug.position.set(0.05, 0.103, 0);
+    jibTipHead.add(tipTopLug);
+
+    // Underside slotted cheek plates housing ONE front grooved pulley wheel & ONE rear dead-end socket!
+    for (const zCheek of [-0.034, 0.034]) {
+      const underCheek = new THREE.Mesh(
+        new THREE.BoxGeometry(0.26, 0.08, 0.012),
+        this.stealthCharcoalMat
       );
-      noseCheek.position.set(-0.18, -0.01, zCheek);
-      jibTipHead.add(noseCheek);
+      underCheek.position.set(-0.01, -0.105, zCheek);
+      jibTipHead.add(underCheek);
     }
 
-    // Nose upper entry guide roller (receives horizontal rope at y = +0.185 and feeds sheaves!)
-    const noseEntrySheave = this.createGroovedPulleySheave(0.042, 0.03, this.brassFittingMat);
-    noseEntrySheave.position.set(-0.16, 0.16, 0);
-    jibTipHead.add(noseEntrySheave);
+    const tipFrontSheave = this.createGroovedPulleySheave(
+      0.048,
+      0.028,
+      this.brushedArmorSilverMat
+    );
+    tipFrontSheave.position.set(-0.095, -0.105, 0);
+    jibTipHead.add(tipFrontSheave);
 
-    for (const zSheave of [-0.038, 0.038]) {
-      const upperSheave = this.createGroovedPulleySheave(0.062, 0.028, this.brassFittingMat);
-      upperSheave.position.set(-0.24, -0.02, zSheave);
-      jibTipHead.add(upperSheave);
-    }
+    const tipRearSocket = this.createTwinEarClevisBracket(
+      0.048,
+      0.044,
+      0.046,
+      this.gunmetalFrameMat
+    );
+    tipRearSocket.rotation.z = Math.PI;
+    tipRearSocket.position.set(0.095, -0.1, 0);
+    jibTipHead.add(tipRearSocket);
 
-    // Dead-end rope wedge-socket clevis bracket under jibTipHead!
-    const becketClevis = this.createTwinEarClevisBracket(0.052, 0.048, 0.048, this.gunmetalFrameMat);
-    becketClevis.rotation.z = Math.PI;
-    becketClevis.position.set(-0.12, -0.1, 0);
-    jibTipHead.add(becketClevis);
-
-    // 4-Fall Reeved Pulley Tackle + Open-Cheeked Twin-Sheave Snatch Block + Spreader!
+    // =========================================================================
+    // SINGLE SCULPTED HEART-TRIANGLE SNATCH-BLOCK PULLEY SYSTEM (z = 0, per 2e3bb...jpg!)
+    // - 1 grooved pulley wheel inside sculpted beveled silver/charcoal cheeks
+    // - 3 crimson circular pin hubs
+    // - 1 V-pair of hoist wires from jibTipHead (-0.095 & +0.095) into block + bottom groove wrap!
+    // - Central twin vertical drop wires straight down to center clevis on spreader bar!
+    // =========================================================================
     const hookBlockGroup = new THREE.Group();
-    hookBlockGroup.position.x = -0.24;
+    hookBlockGroup.position.x = 0.0;
     jibTipHead.add(hookBlockGroup);
 
-    // 4 distinct wire-rope falls wrapping around the 2 upper nose sheaves & 2 lower snatch sheaves!
-    const tackleFalls: Array<{ mesh: THREE.Mesh; xTop: number; xBot: number; z: number }> = [];
-    for (const zFall of [-0.038, 0.038]) {
-      for (const sideSign of [-1, 1]) {
-        const fallMesh = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.0042, 0.0042, 1.0, 8),
-          this.steelWireMat
-        );
-        jibTipHead.add(fallMesh);
-        tackleFalls.push({
-          mesh: fallMesh,
-          xTop: -0.24 + sideSign * 0.056,
-          xBot: -0.24 + sideSign * 0.052,
-          z: zFall,
-        });
-      }
+    // 2 V-converging upper hoist wires in z = 0 plane (1 pulley system, NOT 2!)
+    const leftVWire = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0046, 0.0046, 1.0, 8),
+      this.steelWireMat
+    );
+    const rightVWire = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0046, 0.0046, 1.0, 8),
+      this.steelWireMat
+    );
+    jibTipHead.add(leftVWire, rightVWire);
+
+    // Single central grooved pulley wheel inside snatch block (radius 0.056, z = 0)
+    const snatchSheave = this.createGroovedPulleySheave(0.056, 0.03, this.brassFittingMat);
+    snatchSheave.position.set(0, 0.022, 0);
+    hookBlockGroup.add(snatchSheave);
+
+    // Continuous curved bottom wire-wrap arc around snatchSheave groove (joins leftVWire & rightVWire!)
+    const snatchWrapArc = new THREE.Mesh(
+      new THREE.TorusGeometry(0.051, 0.0046, 8, 20, Math.PI * 1.08),
+      this.steelWireMat
+    );
+    snatchWrapArc.rotation.z = Math.PI * 0.96;
+    snatchWrapArc.position.set(0, 0.022, 0);
+    hookBlockGroup.add(snatchWrapArc);
+
+    // Sculpted Bevel-Extruded Rounded-Triangle Cheek Plates (matching 2e3bb...jpg!)
+    const cheekShape = new THREE.Shape();
+    cheekShape.moveTo(-0.072, 0.072);
+    cheekShape.quadraticCurveTo(0, 0.096, 0.072, 0.072);
+    cheekShape.quadraticCurveTo(0.092, 0.048, 0.042, -0.068);
+    cheekShape.quadraticCurveTo(0, -0.105, -0.042, -0.068);
+    cheekShape.quadraticCurveTo(-0.092, 0.048, -0.072, 0.072);
+
+    const cheekGeo = new THREE.ExtrudeGeometry(cheekShape, {
+      depth: 0.012,
+      bevelEnabled: true,
+      bevelThickness: 0.0035,
+      bevelSize: 0.0035,
+      bevelSegments: 2,
+    });
+    for (const zCheek of [-0.032, 0.02]) {
+      const cheekMesh = new THREE.Mesh(cheekGeo, this.brushedArmorSilverMat);
+      cheekMesh.position.z = zCheek;
+      hookBlockGroup.add(cheekMesh);
     }
 
-    // Twin grooved rotating sheaves visible inside open-cheeked snatch block!
-    for (const zSheave of [-0.038, 0.038]) {
-      const lowSheave = this.createGroovedPulleySheave(0.058, 0.028, this.brassFittingMat);
-      lowSheave.position.set(0, 0.03, zSheave);
-      hookBlockGroup.add(lowSheave);
-    }
-
-    for (const zCheek of [-0.072, 0, 0.072]) {
-      const snatchCheek = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.095, 0.068, 0.012, 3),
-        this.brushedArmorSilverMat
-      );
-      snatchCheek.rotation.x = Math.PI * 0.5;
-      snatchCheek.rotation.z = Math.PI;
-      snatchCheek.position.z = zCheek;
-      hookBlockGroup.add(snatchCheek);
-    }
-
-    for (const sz of [-0.082, 0.082]) {
-      const redHub = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.026, 0.026, 0.014, 14),
+    // 3 Crimson Circular Bearing Pin Hubs on both sides of the triangle block (per 2e3bb...jpg!)
+    const hubCoords: Array<[number, number]> = [
+      [-0.045, 0.048],
+      [0.045, 0.048],
+      [0.0, -0.058],
+    ];
+    for (const [hx, hy] of hubCoords) {
+      const pinShaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.019, 0.019, 0.082, 16),
         this.crimsonRedMat
       );
-      redHub.rotation.x = Math.PI * 0.5;
-      redHub.position.set(0, 0.03, sz);
-      hookBlockGroup.add(redHub);
+      pinShaft.rotation.x = Math.PI * 0.5;
+      pinShaft.position.set(hx, hy, 0);
+      hookBlockGroup.add(pinShaft);
     }
 
-    // Bottom swivel clevis on snatch block + twin sling wires to spreader bar
-    const snatchBotClevis = this.createTwinEarClevisBracket(0.06, 0.05, 0.06, this.gunmetalFrameMat);
-    snatchBotClevis.rotation.z = Math.PI;
-    snatchBotClevis.position.set(0, -0.055, 0);
-    hookBlockGroup.add(snatchBotClevis);
+    // Bottom swivel collar + closely-spaced central vertical twin wire drop (matching 2e3bb...jpg!)
+    const botCollar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.056, 0.038, 0.048),
+      this.stealthCharcoalMat
+    );
+    botCollar.position.set(0, -0.096, 0);
+    hookBlockGroup.add(botCollar);
 
-    for (const xSling of [-0.14, 0.14]) {
-      const lowWire = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.0042, 0.0042, 1.0, 8),
+    for (const xDrop of [-0.013, 0.013]) {
+      const centerDropWire = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0044, 0.0044, 1.0, 8),
         this.steelWireMat
       );
       this.placeSpanningWire(
-        lowWire,
-        new THREE.Vector3(0, -0.09, 0),
-        new THREE.Vector3(xSling, -0.66, 0)
+        centerDropWire,
+        new THREE.Vector3(xDrop, -0.112, 0),
+        new THREE.Vector3(xDrop, -0.64, 0)
       );
-      hookBlockGroup.add(lowWire);
+      hookBlockGroup.add(centerDropWire);
     }
 
+    // Central clevis sleeve clamping around the middle of the horizontal spreader bar!
+    const centerBarCollar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.082, 0.072, 0.116),
+      this.stealthCharcoalMat
+    );
+    centerBarCollar.position.set(0, -0.67, 0);
+    hookBlockGroup.add(centerBarCollar);
+
     const spreaderBar = new THREE.Mesh(
-      new THREE.BoxGeometry(0.48, 0.052, 0.1),
+      new THREE.BoxGeometry(0.54, 0.052, 0.096),
       this.gunmetalFrameMat
     );
-    spreaderBar.position.y = -0.68;
+    spreaderBar.position.y = -0.67;
     hookBlockGroup.add(spreaderBar);
 
-    for (const ex of [-0.21, 0.21]) {
+    for (const ex of [-0.23, 0.23]) {
       const endClevis = this.createTwinEarClevisBracket(0.055, 0.05, 0.08, this.crimsonRedMat);
       endClevis.rotation.z = Math.PI;
-      endClevis.position.set(ex, -0.706, 0);
+      endClevis.position.set(ex, -0.696, 0);
       hookBlockGroup.add(endClevis);
     }
 
-    // Dynamic zero-clipping wire & stay segments in upperTurret space:
-    // 1) Winch -> Rear Masthead Crown Sheave
-    // 2) Front Masthead Crown Sheave -> Collar Fairlead Sheave
-    // 3) Collar Fairlead Sheave -> Jib Nose Entry Sheave
-    // 4) 2 Fore Pendant Stays (z = +-0.18 -> +-0.14)
-    // 5) 2 Rear Pendant Stays (z = +-0.18 -> +-0.18)
-    const ropeWinchToCrown = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.005, 0.005, 1.0, 8),
-      this.steelWireMat
+    // Single-plane (z = 0) pendant stay cables matching 2e3bb...jpg:
+    // - 1 Rear counter-jib stay cable
+    // - 2 Front pendant stay cables (upper -> jib tip, lower -> mid-jib collar)
+    const rearStayCable = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0055, 0.0055, 1.0, 8),
+      this.stealthCharcoalMat
     );
-    const ropeCrownToCollar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.005, 0.005, 1.0, 8),
-      this.steelWireMat
+    const foreOuterStayCable = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0052, 0.0052, 1.0, 8),
+      this.stealthCharcoalMat
     );
-    const ropeCollarToNose = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.005, 0.005, 1.0, 8),
-      this.steelWireMat
+    const foreInnerStayCable = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0052, 0.0052, 1.0, 8),
+      this.stealthCharcoalMat
     );
-    upperTurret.add(ropeWinchToCrown, ropeCrownToCollar, ropeCollarToNose);
-
-    const foreStayMeshes: THREE.Mesh[] = [];
-    const rearStayMeshes: THREE.Mesh[] = [];
-    for (let i = 0; i < 2; i++) {
-      const fs = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.006, 0.006, 1.0, 8),
-        this.stealthCharcoalMat
-      );
-      const rs = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.006, 0.006, 1.0, 8),
-        this.stealthCharcoalMat
-      );
-      upperTurret.add(fs, rs);
-      foreStayMeshes.push(fs);
-      rearStayMeshes.push(rs);
-    }
+    upperTurret.add(rearStayCable, foreOuterStayCable, foreInnerStayCable);
 
     return (deploy: number, t: number) => {
       upperTurret.rotation.y = Math.sin(t * 0.38) * 0.35;
       const jy = THREE.MathUtils.lerp(1.22, 1.54, deploy);
       jibCarriage.position.y = jy;
-      const jibSlide = THREE.MathUtils.lerp(-0.36, 0.08, deploy);
+      const jibSlide = THREE.MathUtils.lerp(-0.34, 0.08, deploy);
       teleBoomGroup.position.x = -jibSlide;
 
-      const drop = THREE.MathUtils.lerp(0.34, 0.66, deploy);
-      hookBlockGroup.position.y = -0.1 - drop;
+      const drop = THREE.MathUtils.lerp(0.36, 0.68, deploy);
+      hookBlockGroup.position.y = -0.14 - drop;
 
-      // Update 4-fall pulley tackle between upper nose sheaves and lower snatch-block sheaves
-      for (const f of tackleFalls) {
-        this.placeSpanningWire(
-          f.mesh,
-          new THREE.Vector3(f.xTop, -0.02, f.z),
-          new THREE.Vector3(f.xBot, hookBlockGroup.position.y + 0.03, f.z)
-        );
-      }
+      // Update SINGLE V-pair of hoist wires tangent into the 1 central snatch-block pulley!
+      const sheaveCenterY = hookBlockGroup.position.y + 0.022;
+      this.placeSpanningWire(
+        leftVWire,
+        new THREE.Vector3(-0.095, -0.11, 0),
+        new THREE.Vector3(-0.05, sheaveCenterY + 0.008, 0)
+      );
+      this.placeSpanningWire(
+        rightVWire,
+        new THREE.Vector3(0.095, -0.11, 0),
+        new THREE.Vector3(0.05, sheaveCenterY + 0.008, 0)
+      );
 
-      // Live pulley-reeved hoist rope segments (100% outside mast, fins, & chords!)
-      const pWinch = new THREE.Vector3(0.49, jy + 0.24, 0);
-      const pRearCrown = new THREE.Vector3(0.33, 2.41, 0);
-      this.placeSpanningWire(ropeWinchToCrown, pWinch, pRearCrown);
-
-      const pFrontCrown = new THREE.Vector3(-0.29, 2.41, 0);
-      const pCollarTop = new THREE.Vector3(-0.74, jy + 0.228, 0);
-      this.placeSpanningWire(ropeCrownToCollar, pFrontCrown, pCollarTop);
+      // Update single-plane (z = 0) pendant stays cleanly!
+      this.placeSpanningWire(
+        rearStayCable,
+        new THREE.Vector3(0.57, 2.13, 0),
+        new THREE.Vector3(1.12, jy + 0.56, 0)
+      );
 
       const tipBaseX = -2.12 - jibSlide;
-      const pNoseTop = new THREE.Vector3(tipBaseX - 0.16, jy + 0.198, 0);
-      this.placeSpanningWire(ropeCollarToNose, pCollarTop, pNoseTop);
-
-      // Twin Rear & Twin Fore Pendant Stays on wide z = +-0.18 clevis lugs (zero clipping!)
-      for (let i = 0; i < 2; i++) {
-        const sgn = i === 0 ? -1 : 1;
-        this.placeSpanningWire(
-          rearStayMeshes[i],
-          new THREE.Vector3(0.26, 2.315, sgn * 0.18),
-          new THREE.Vector3(1.12, jy + 0.625, sgn * 0.18)
-        );
-        this.placeSpanningWire(
-          foreStayMeshes[i],
-          new THREE.Vector3(-0.22, 2.315, sgn * 0.18),
-          new THREE.Vector3(tipBaseX + 0.04, jy + 0.145, sgn * 0.14)
-        );
-      }
+      this.placeSpanningWire(
+        foreOuterStayCable,
+        new THREE.Vector3(-0.36, 2.14, 0),
+        new THREE.Vector3(tipBaseX + 0.05, jy + 0.135, 0)
+      );
+      this.placeSpanningWire(
+        foreInnerStayCable,
+        new THREE.Vector3(-0.36, 1.94, 0),
+        new THREE.Vector3(-1.32 - jibSlide, jy + 0.12, 0)
+      );
     };
   }
 
@@ -2305,13 +2353,12 @@ export class IndustrialCranesLibrary {
       }
     }
 
-    // 4 Articulated 4-Bar Container/Cargo Mechanical Grippers (2 on each telescoping end head!)
+    // 4 Sculpted Overhead Container Clamp Grippers (2 on each telescoping end head, per 9c55f99c...jpg!)
     interface T9CornerGripperRef {
-      outerArm: THREE.Group;
-      innerLink: THREE.Group;
-      shoePad: THREE.Group;
+      clampArm: THREE.Group;
       clampAct: TieRodActuator;
       xSign: number;
+      zPos: number;
     }
     const clawHeads: Array<{
       group: THREE.Group;
@@ -2323,18 +2370,36 @@ export class IndustrialCranesLibrary {
       const head = new THREE.Group();
       const corners: T9CornerGripperRef[] = [];
 
-      // Heavy cast-yellow crosshead arch + bolted splice gussets sliding over DANGER rails
-      const arch = new THREE.Mesh(
-        new THREE.BoxGeometry(0.26, 0.125, 0.64),
-        this.catYellowArmorMat
-      );
-      arch.position.set(xSign * 1.12, 0.01, 0);
+      // Sculpted Bevel-Extruded Cast-Yellow Arched Crosshead Saddle (matching 9c55f99c...jpg!)
+      const archShape = new THREE.Shape();
+      archShape.moveTo(-0.33, -0.065);
+      archShape.lineTo(-0.33, 0.035);
+      archShape.lineTo(-0.22, 0.088);
+      archShape.lineTo(0.22, 0.088);
+      archShape.lineTo(0.33, 0.035);
+      archShape.lineTo(0.33, -0.065);
+      archShape.lineTo(0.16, -0.065);
+      archShape.lineTo(0.11, -0.02);
+      archShape.lineTo(-0.11, -0.02);
+      archShape.lineTo(-0.16, -0.065);
+      archShape.closePath();
+
+      const archGeo = new THREE.ExtrudeGeometry(archShape, {
+        depth: 0.24,
+        bevelEnabled: true,
+        bevelThickness: 0.011,
+        bevelSize: 0.009,
+        bevelSegments: 3,
+      });
+      archGeo.rotateY(Math.PI * 0.5);
+      archGeo.translate(xSign * 1.12 - 0.12, 0.0, 0);
+      const arch = new THREE.Mesh(archGeo, this.catYellowArmorMat);
       head.add(arch);
 
       for (const zG of [-0.21, 0.21]) {
         const slideClamp = this.createBoltedSplicePlate(
           0.18,
-          0.11,
+          0.1,
           0.016,
           3,
           2,
@@ -2348,128 +2413,45 @@ export class IndustrialCranesLibrary {
       // Hydraulic hose loop along DANGER beam into end gripper manifold
       const endHose = this.createHydraulicHose(
         [
-          new THREE.Vector3(xSign * 0.72, 0.08, 0.14),
-          new THREE.Vector3(xSign * 0.92, 0.16, 0.16),
-          new THREE.Vector3(xSign * 1.08, 0.07, 0.12),
+          new THREE.Vector3(xSign * 0.72, 0.075, 0.16),
+          new THREE.Vector3(xSign * 0.92, 0.145, 0.18),
+          new THREE.Vector3(xSign * 1.06, 0.07, 0.14),
         ],
         0.0075
       );
       head.add(endHose);
 
-      // 2 Articulated 4-Bar Mechanical Cargo Grippers at z = +-0.21!
-      for (const zClaw of [-0.21, 0.21]) {
-        // Bolted Twin-Ear Clevis Pivot Housing under arch corner
+      // 2 Sculpted Downward-Wrapping Container Clamp Grippers at z = +-0.23!
+      for (const zClaw of [-0.23, 0.23]) {
         const upperClevis = this.createTwinEarClevisBracket(
-          0.095,
-          0.072,
-          0.095,
+          0.092,
+          0.068,
+          0.094,
           this.gunmetalFrameMat
         );
         upperClevis.rotation.z = Math.PI;
-        upperClevis.position.set(xSign * 1.16, -0.052, zClaw);
+        upperClevis.position.set(xSign * 1.15, -0.065, zClaw);
         head.add(upperClevis);
 
-        // Outer forged webbed gripper arm
-        const outerArm = new THREE.Group();
-        outerArm.position.set(xSign * 1.18, -0.1, zClaw);
-
-        for (const zPlate of [-0.036, 0.036]) {
-          const forgedRib = new THREE.Mesh(
-            new THREE.BoxGeometry(0.068, 0.24, 0.016),
-            this.catYellowArmorMat
-          );
-          forgedRib.position.set(xSign * 0.02, -0.11, zPlate);
-          forgedRib.rotation.z = -xSign * 0.12;
-          outerArm.add(forgedRib);
-        }
-        const webCore = new THREE.Mesh(
-          new THREE.BoxGeometry(0.044, 0.2, 0.056),
-          this.stealthCharcoalMat
-        );
-        webCore.position.set(xSign * 0.02, -0.11, 0);
-        outerArm.add(webCore);
-
-        // Inward amber work spotlight + emerald twist-lock status beacon
-        const jawSpot = new THREE.Mesh(
-          new THREE.BoxGeometry(0.016, 0.085, 0.038),
+        const clampArm = this.createSculptedDownwardClampArm(
+          xSign,
+          0.32,
+          this.catYellowArmorMat,
           this.amberWorkLightEmitMat
         );
-        jawSpot.position.set(-xSign * 0.012, -0.09, 0);
-        outerArm.add(jawSpot);
+        clampArm.position.set(xSign * 1.16, -0.112, zClaw);
+        head.add(clampArm);
 
-        const lockLed = new THREE.Mesh(
-          new THREE.BoxGeometry(0.02, 0.02, 0.026),
-          this.emeraldLockEmitMat
-        );
-        lockLed.position.set(xSign * 0.055, -0.05, 0);
-        outerArm.add(lockLed);
-
-        // Self-aligning Lower Pivoting Serrated Cargo Clamp Shoe + ISO Twist-Lock Cone!
-        const shoePad = new THREE.Group();
-        shoePad.position.set(xSign * 0.01, -0.23, 0);
-
-        const anklePin = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.015, 0.015, 0.095, 12),
-          this.chromePistonMat
-        );
-        anklePin.rotation.x = Math.PI * 0.5;
-        shoePad.add(anklePin);
-
-        const clampBlock = new THREE.Mesh(
-          new THREE.BoxGeometry(0.095, 0.095, 0.115),
-          this.gunmetalFrameMat
-        );
-        clampBlock.position.set(-xSign * 0.035, -0.02, 0);
-        shoePad.add(clampBlock);
-
-        // Inward hook shelf + 3 serrated grip teeth + top ISO twist-lock cone!
-        const underLip = new THREE.Mesh(
-          new THREE.BoxGeometry(0.095, 0.028, 0.115),
-          this.safetyYellowMat
-        );
-        underLip.position.set(-xSign * 0.068, -0.062, 0);
-        shoePad.add(underLip);
-
-        for (let gt = -1; gt <= 1; gt++) {
-          const gripTooth = new THREE.Mesh(
-            new THREE.BoxGeometry(0.018, 0.022, 0.028),
-            this.stealthCharcoalMat
-          );
-          gripTooth.position.set(-xSign * 0.082, -0.015 + gt * 0.026, 0);
-          shoePad.add(gripTooth);
-        }
-
-        const isoCone = new THREE.Mesh(
-          new THREE.ConeGeometry(0.022, 0.042, 8),
-          this.brassFittingMat
-        );
-        isoCone.position.set(-xSign * 0.065, -0.03, 0);
-        shoePad.add(isoCone);
-
-        outerArm.add(shoePad);
-        head.add(outerArm);
-
-        // Inner parallel 4-bar synchronizing link
-        const innerLink = new THREE.Group();
-        innerLink.position.set(xSign * 1.09, -0.09, zClaw);
-        const linkBar = new THREE.Mesh(
-          new THREE.BoxGeometry(0.026, 0.22, 0.034),
-          this.brushedArmorSilverMat
-        );
-        linkBar.position.y = -0.11;
-        innerLink.add(linkBar);
-        head.add(innerLink);
-
-        // Dedicated Tie-Rod Hydraulic Clamp Cylinder actuating the corner gripper!
+        // Dedicated Tie-Rod Hydraulic Clamp Cylinder tucked cleanly under DANGER rail -> clampArm!
         const clampAct = this.createTieRodHydraulicActuator(
           0.016,
-          0.11,
           0.12,
+          0.13,
           this.crimsonRedMat
         );
         head.add(clampAct.group);
 
-        corners.push({ outerArm, innerLink, shoePad, clampAct, xSign });
+        corners.push({ clampArm, clampAct, xSign, zPos: zClaw });
       }
 
       clampGroup.add(head);
@@ -2488,21 +2470,18 @@ export class IndustrialCranesLibrary {
       }
 
       const armSpread = THREE.MathUtils.lerp(-0.12, 0.14, deploy);
-      const jawSwing = Math.sin(deploy * Math.PI) * 0.28 - 0.06;
+      const jawSwing = Math.sin(deploy * Math.PI) * 0.26 - 0.06;
 
       for (const ch of clawHeads) {
         ch.group.position.x = ch.xSign * armSpread;
         for (const c of ch.corners) {
-          c.outerArm.rotation.z = c.xSign * jawSwing;
-          c.innerLink.rotation.z = c.xSign * jawSwing;
-          // Counter-rotate clamp shoe so serrated grip face stays vertical!
-          c.shoePad.rotation.z = -c.xSign * jawSwing;
+          c.clampArm.rotation.z = c.xSign * jawSwing;
 
-          const pHeadLug = new THREE.Vector3(c.xSign * 1.01, -0.03, c.outerArm.position.z);
+          const pHeadLug = new THREE.Vector3(c.xSign * 0.96, -0.04, c.zPos * 0.91);
           const pJawLug = new THREE.Vector3(
-            c.xSign * 1.18 + Math.sin(c.xSign * jawSwing) * 0.12,
-            -0.1 - Math.cos(jawSwing) * 0.12,
-            c.outerArm.position.z
+            c.xSign * 1.16 + Math.sin(c.xSign * jawSwing) * 0.12,
+            -0.112 - Math.cos(jawSwing) * 0.12,
+            c.zPos
           );
           this.updateTieRodHydraulicActuator(c.clampAct, pHeadLug, pJawLug);
         }
@@ -2550,56 +2529,46 @@ export class IndustrialCranesLibrary {
       metalness: 0.8,
     });
 
-    // 1. STATIONARY PEDESTAL RING WITH 24-BOLT FOUNDATION FLANGE & GUSSET RIBS
+    // 1. CUSTOM ENGINEERED OCTAGONAL CRANE BASE FOUNDATION + SLEWING PEDESTAL RING
     const basePedestal = new THREE.Group();
     basePedestal.position.set(-0.62, baseFloorY, 0);
 
-    const baseFlange = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.54, 0.56, 0.045, 36),
-      this.gunmetalFrameMat
-    );
-    baseFlange.position.y = 0.0225;
-    basePedestal.add(baseFlange);
-
-    for (let i = 0; i < 20; i++) {
-      const ang = (i / 20) * Math.PI * 2;
-      const bolt = this.makeHexBolt(0.01, 0.014);
-      bolt.position.set(Math.cos(ang) * 0.5, 0.045, Math.sin(ang) * 0.5);
-      basePedestal.add(bolt);
-
-      if (i % 2 === 0) {
-        const stiffener = new THREE.Mesh(
-          new THREE.BoxGeometry(0.08, 0.14, 0.016),
-          this.darkIronMat
-        );
-        stiffener.position.set(Math.cos(ang) * 0.44, 0.11, Math.sin(ang) * 0.44);
-        stiffener.rotation.y = -ang;
-        basePedestal.add(stiffener);
-      }
-    }
+    const engineeredBase = this.createEngineeredCraneFoundation(0.64, 0.13);
+    basePedestal.add(engineeredBase);
 
     const lowerFoot = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.42, 0.46, 0.14, 36),
+      new THREE.CylinderGeometry(0.43, 0.47, 0.12, 36),
       this.stealthCharcoalMat
     );
-    lowerFoot.position.y = 0.11;
+    lowerFoot.position.y = 0.19;
     basePedestal.add(lowerFoot);
 
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2;
+      const stiffener = new THREE.Mesh(
+        new THREE.BoxGeometry(0.085, 0.12, 0.018),
+        this.darkIronMat
+      );
+      stiffener.position.set(Math.cos(ang) * 0.44, 0.185, Math.sin(ang) * 0.44);
+      stiffener.rotation.y = -ang;
+      basePedestal.add(stiffener);
+    }
+
     const slewingDrum = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.5, 0.44, 0.14, 36),
+      new THREE.CylinderGeometry(0.5, 0.45, 0.12, 36),
       this.darkIronMat
     );
-    slewingDrum.position.y = 0.24;
+    slewingDrum.position.y = 0.3;
     basePedestal.add(slewingDrum);
     root.add(basePedestal);
 
-    // 2. ROTATING TURRET + PILLOW-BLOCK DUAL WINCHES + FAIRLEAD PULLEY GANTRY
+    // 2. ROTATING TURRET + FLUSH-MOUNTED DUAL WINCHES + WELDED BOOM-HEEL FAIRLEAD GANTRY
     const turret = new THREE.Group();
-    turret.position.set(-0.62, baseFloorY + 0.31, 0);
+    turret.position.set(-0.62, baseFloorY + 0.36, 0);
     root.add(turret);
 
     const deckPlate = new THREE.Mesh(
-      new THREE.BoxGeometry(1.22, 0.085, 1.06),
+      new THREE.BoxGeometry(1.24, 0.085, 1.06),
       this.gunmetalFrameMat
     );
     turret.add(deckPlate);
@@ -2615,13 +2584,12 @@ export class IndustrialCranesLibrary {
       }
       for (const xPost of [-0.41, 0.06, 0.53]) {
         const post = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.012, 0.012, 0.34, 10),
+          new THREE.CylinderGeometry(0.013, 0.013, 0.34, 10),
           this.brushedArmorSilverMat
         );
         post.position.set(xPost, 0.17, zSign * 0.51);
         turret.add(post);
 
-        // Bolted stanchion base socket
         const postBase = this.createBoltedSplicePlate(0.055, 0.055, 0.014, 2, 1);
         postBase.rotation.x = Math.PI * 0.5;
         postBase.position.set(xPost, 0.048, zSign * 0.5);
@@ -2644,42 +2612,76 @@ export class IndustrialCranesLibrary {
     }
 
     const controlBox = new THREE.Mesh(
-      new THREE.BoxGeometry(0.44, 0.28, 0.26),
+      new THREE.BoxGeometry(0.44, 0.28, 0.24),
       this.marsCreamWhiteMat
     );
-    controlBox.position.set(-0.1, 0.18, 0.33);
+    controlBox.position.set(-0.1, 0.18, 0.35);
     turret.add(controlBox);
 
-    // Dual Grooved Winches in Bolted Split-Cap Pillow-Block Bearings + Planetary Motors!
+    // Aligned Z-planes: Main 6-Part Hoist enters at z = -0.055; Auxiliary Whip enters at z = +0.055!
+    const mainZ = -0.055;
+    const auxZ = 0.055;
+    const fairleadZs = [mainZ, auxZ];
+
+    // Dual Grooved Winches with Solid Through-Shafts, Flush Pillow Blocks & Flush Planetary Motors!
     const winchConfigs = [
-      { x: -0.35, y: 0.21, z: -0.08 },
-      { x: -0.14, y: 0.34, z: -0.08 },
+      { x: -0.36, y: 0.2, z: 0.0, ropeZ: mainZ }, // Main Hoist Winch
+      { x: -0.15, y: 0.33, z: 0.0, ropeZ: auxZ }, // Auxiliary Whip Winch
     ];
     for (const wc of winchConfigs) {
+      // Solid pedestal riser block directly under pillow blocks so elevated winch NEVER floats!
+      const pedestalH = wc.y - 0.095 - 0.042;
+      if (pedestalH > 0.01) {
+        const winchRiser = new THREE.Mesh(
+          new THREE.BoxGeometry(0.16, pedestalH, 0.38),
+          this.darkIronMat
+        );
+        winchRiser.position.set(wc.x, 0.042 + pedestalH * 0.5, wc.z);
+        turret.add(winchRiser);
+      }
+
       const drum = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.085, 0.085, 0.28, 24),
+        new THREE.CylinderGeometry(0.082, 0.082, 0.26, 24),
         winchMat
       );
       drum.rotation.x = Math.PI * 0.5;
       drum.position.set(wc.x, wc.y, wc.z);
       turret.add(drum);
 
-      for (const zBrg of [-0.165, 0.165]) {
+      // Continuous solid steel drive axle through drum, bearings, and motor!
+      const axle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.022, 0.022, 0.42, 14),
+        this.chromePistonMat
+      );
+      axle.rotation.x = Math.PI * 0.5;
+      axle.position.set(wc.x, wc.y, wc.z - 0.03);
+      turret.add(axle);
+
+      for (const zBrg of [-0.155, 0.155]) {
         const pb = this.createPillowBlockBracket(0.028, 0.04, this.brushedArmorSilverMat);
-        pb.position.set(wc.x, wc.y - 0.11, wc.z + zBrg);
+        pb.position.set(wc.x, wc.y - 0.095, wc.z + zBrg);
         turret.add(pb);
       }
 
+      // Flush-bolted planetary gearbox + hydraulic motor (zero gap to bearing housing!)
+      const gearboxCollar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.068, 0.068, 0.045, 16),
+        this.gunmetalFrameMat
+      );
+      gearboxCollar.rotation.x = Math.PI * 0.5;
+      gearboxCollar.position.set(wc.x, wc.y, wc.z - 0.19);
+      turret.add(gearboxCollar);
+
       const driveMotor = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.058, 0.058, 0.11, 14),
+        new THREE.CylinderGeometry(0.056, 0.056, 0.095, 16),
         this.crimsonRedMat
       );
       driveMotor.rotation.x = Math.PI * 0.5;
-      driveMotor.position.set(wc.x, wc.y, wc.z - 0.23);
+      driveMotor.position.set(wc.x, wc.y, wc.z - 0.255);
       turret.add(driveMotor);
     }
 
-    // Boom Root Trunnion A-Frame + Bolted Twin-Ear Pivot Clevis + Elevated Fairlead Pulley Gantry!
+    // Boom Root Trunnion A-Frame + Sculpted Welded Fairlead Pulley Cheeks (zero floating!)
     const trunnion = new THREE.Mesh(
       new THREE.BoxGeometry(0.32, 0.34, 0.36),
       this.darkIronMat
@@ -2687,67 +2689,74 @@ export class IndustrialCranesLibrary {
     trunnion.position.set(0.08, 0.21, 0);
     turret.add(trunnion);
 
-    for (const zSide of [-1, 1]) {
-      const sideGusset = this.createBoltedSplicePlate(
-        0.24,
-        0.28,
-        0.016,
-        3,
-        3,
-        this.brushedArmorSilverMat
-      );
-      sideGusset.position.set(0.08, 0.21, zSide * 0.188);
-      if (zSide < 0) sideGusset.rotation.y = Math.PI;
-      turret.add(sideGusset);
+    // Sculpted Bevel-Extruded Fairlead Gantry Cheeks welded directly from trunnion up to y = 0.68!
+    const flShape = new THREE.Shape();
+    flShape.moveTo(-0.08, 0.34);
+    flShape.lineTo(0.14, 0.34);
+    flShape.lineTo(0.09, 0.7);
+    flShape.lineTo(-0.02, 0.7);
+    flShape.closePath();
+    const flGeo = new THREE.ExtrudeGeometry(flShape, {
+      depth: 0.022,
+      bevelEnabled: true,
+      bevelThickness: 0.004,
+      bevelSize: 0.004,
+      bevelSegments: 2,
+    });
+    for (const zTower of [-0.125, -0.011, 0.103]) {
+      const cheek = new THREE.Mesh(flGeo, this.brushedArmorSilverMat);
+      cheek.position.set(0.0, 0, zTower);
+      turret.add(cheek);
     }
 
-    // Elevated Fairlead Pulley Tower above boom heel (x = 0.08, y = 0.66) so winch ropes NEVER clip!
-    for (const zTower of [-0.14, 0.14]) {
-      const gantryPost = new THREE.Mesh(
-        new THREE.BoxGeometry(0.055, 0.34, 0.024),
-        this.gunmetalFrameMat
-      );
-      gantryPost.position.set(0.05, 0.52, zTower);
-      gantryPost.rotation.z = 0.14;
-      turret.add(gantryPost);
-    }
     const fairleadCrossPin = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.018, 0.018, 0.32, 12),
+      new THREE.CylinderGeometry(0.018, 0.018, 0.29, 14),
       this.chromePistonMat
     );
     fairleadCrossPin.rotation.x = Math.PI * 0.5;
-    fairleadCrossPin.position.set(0.03, 0.66, 0);
+    fairleadCrossPin.position.set(0.035, 0.65, 0);
     turret.add(fairleadCrossPin);
 
-    const fairleadZs = [-0.115, -0.045];
     for (const fz of fairleadZs) {
-      const fSheave = this.createGroovedPulleySheave(0.058, 0.03, this.brassFittingMat);
-      fSheave.position.set(0.03, 0.66, fz);
+      const fSheave = this.createGroovedPulleySheave(0.056, 0.028, this.brassFittingMat);
+      fSheave.position.set(0.035, 0.65, fz);
       turret.add(fSheave);
+
+      // Continuous curved wire-wrap arc over the top-rear groove of each Fairlead Sheave!
+      const flWrap = new THREE.Mesh(
+        new THREE.TorusGeometry(0.051, 0.0048, 8, 16, Math.PI * 0.62),
+        this.steelWireMat
+      );
+      flWrap.rotation.z = Math.PI * 0.32;
+      flWrap.position.set(0.035, 0.65, fz);
+      turret.add(flWrap);
     }
 
-    // Static taut winch-to-fairlead wire segments!
+    // Continuous taut Winch-Drum -> Fairlead-Sheave tangent wire segments!
     for (let i = 0; i < 2; i++) {
       const wc = winchConfigs[i];
       const fz = fairleadZs[i];
       const wSeg = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.005, 0.005, 1.0, 8),
+        new THREE.CylinderGeometry(0.0048, 0.0048, 1.0, 8),
         this.steelWireMat
       );
       this.placeSpanningWire(
         wSeg,
-        new THREE.Vector3(wc.x, wc.y + 0.082, fz),
-        new THREE.Vector3(0.03 - 0.04, 0.66 + 0.042, fz)
+        new THREE.Vector3(wc.x, wc.y + 0.078, fz),
+        new THREE.Vector3(0.035 - 0.038, 0.65 + 0.034, fz)
       );
       turret.add(wSeg);
     }
 
-    // Deck Twin-Ear Bolted Clevis Bracket for Luffing Hydraulic Cylinder!
-    const deckRamClevis = this.createTwinEarClevisBracket(0.11, 0.085, 0.11, this.brushedArmorSilverMat);
+    const deckRamClevis = this.createTwinEarClevisBracket(
+      0.11,
+      0.085,
+      0.11,
+      this.brushedArmorSilverMat
+    );
     deckRamClevis.position.set(0.38, 0.042, 0);
     turret.add(deckRamClevis);
 
-    // Flexible hydraulic supply hoses from turret deck into luffing cylinder
     const luffHose = this.createHydraulicHose(
       [
         new THREE.Vector3(0.22, 0.09, 0.12),
@@ -2758,10 +2767,17 @@ export class IndustrialCranesLibrary {
     );
     turret.add(luffHose);
 
-    // 3. 3-STAGE '500TR' BOOM + STAGE FAIRLEAD ROLLER CAGES + 3-SHEAVE CROWN + 6-FALL HOOK BLOCK
+    // 3. 3-STAGE '500TR' BOOM + UNIFIED SCULPTED NOSE HEAD + CONTINUOUS JOINED REEVING!
     const boomPivot = new THREE.Group();
     boomPivot.position.set(0.08, 0.34, 0);
     turret.add(boomPivot);
+
+    const boomThroughPin = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.028, 0.028, 0.4, 16),
+      this.chromePistonMat
+    );
+    boomThroughPin.rotation.x = Math.PI * 0.5;
+    boomPivot.add(boomThroughPin);
 
     const stage1Len = 1.48;
     const stage1 = new THREE.Mesh(
@@ -2771,7 +2787,6 @@ export class IndustrialCranesLibrary {
     stage1.position.set(stage1Len * 0.5, 0, 0);
     boomPivot.add(stage1);
 
-    // Belly Twin-Ear Bolted Clevis Bracket under Stage 1 for Luffing Ram Rod!
     const boomBellyClevis = this.createTwinEarClevisBracket(
       0.11,
       0.085,
@@ -2789,31 +2804,41 @@ export class IndustrialCranesLibrary {
     redCollar1.position.set(stage1Len, 0, 0);
     boomPivot.add(redCollar1);
 
-    // Bolted Boom-Top Rope Guide Roller Cage atop Stage 1 Collar!
+    // Solid welded Boom-Top Rope Guide Roller Cage (through-axle + side brackets, zero floating!)
     const buildBoomRollerCage = (xPos: number, topY: number): THREE.Group => {
       const cg = new THREE.Group();
       cg.position.set(xPos, topY, 0);
-      for (const zSide of [-0.11, 0.05]) {
-        const pb = this.createPillowBlockBracket(0.018, 0.026, this.brushedArmorSilverMat);
-        pb.position.set(0, 0, zSide);
-        cg.add(pb);
+      for (const zSide of [-0.095, 0.095]) {
+        const sideWall = new THREE.Mesh(
+          new THREE.BoxGeometry(0.075, 0.085, 0.016),
+          this.brushedArmorSilverMat
+        );
+        sideWall.position.set(0, 0.04, zSide);
+        cg.add(sideWall);
       }
+      const rollerAxle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.01, 0.01, 0.21, 12),
+        this.chromePistonMat
+      );
+      rollerAxle.rotation.x = Math.PI * 0.5;
+      rollerAxle.position.set(0, 0.052, 0);
+      cg.add(rollerAxle);
+
       for (const fz of fairleadZs) {
-        const roller = this.createGroovedPulleySheave(0.034, 0.024, this.brassFittingMat);
-        roller.position.set(0, 0.056, fz);
+        const roller = this.createGroovedPulleySheave(0.032, 0.022, this.brassFittingMat);
+        roller.position.set(0, 0.052, fz);
         cg.add(roller);
       }
-      // Top keeper bail bar preventing rope jump
       const keeperBar = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.005, 0.005, 0.22, 8),
+        new THREE.CylinderGeometry(0.005, 0.005, 0.21, 8),
         this.chromePistonMat
       );
       keeperBar.rotation.x = Math.PI * 0.5;
-      keeperBar.position.set(0, 0.1, -0.03);
+      keeperBar.position.set(0, 0.088, 0);
       cg.add(keeperBar);
       return cg;
     };
-    boomPivot.add(buildBoomRollerCage(stage1Len - 0.04, 0.118));
+    boomPivot.add(buildBoomRollerCage(stage1Len - 0.03, 0.115));
 
     // Stage 2
     const stage2Group = new THREE.Group();
@@ -2833,9 +2858,9 @@ export class IndustrialCranesLibrary {
     );
     redCollar2.position.set(stage1Len + stage2Len * 0.85, 0, 0);
     stage2Group.add(redCollar2);
-    stage2Group.add(buildBoomRollerCage(stage1Len + stage2Len * 0.85 - 0.03, 0.095));
+    stage2Group.add(buildBoomRollerCage(stage1Len + stage2Len * 0.85 - 0.025, 0.092));
 
-    // Stage 3 + Slotted 4-Cheek Multi-Sheave Crown Pulley Head + Rooster Sheave!
+    // Stage 3 + Unified Sculpted Multi-Sheave Crown & Rooster Nose Head!
     const stage3Group = new THREE.Group();
     stage2Group.add(stage3Group);
 
@@ -2847,91 +2872,198 @@ export class IndustrialCranesLibrary {
     stage3.position.set(stage1Len + stage2Len * 0.85 + stage3Len * 0.3, 0, 0);
     stage3Group.add(stage3);
 
+    // Overlap noseGroup cleanly onto Stage 3 tip (stage3 ends at +0.74*stage3Len, nose at +0.72*stage3Len)
     const noseGroup = new THREE.Group();
-    noseGroup.position.set(stage1Len + stage2Len * 0.85 + stage3Len * 0.76, 0, 0);
+    noseGroup.position.set(stage1Len + stage2Len * 0.85 + stage3Len * 0.72, 0, 0);
     stage3Group.add(noseGroup);
 
-    // 4 Slotted bolted steel cheek plates housing 3 large visible grooved crown sheaves!
-    const crownSheaveZs = [-0.068, 0, 0.068];
-    for (const zCheek of [-0.105, -0.034, 0.034, 0.105]) {
-      const cheek = this.createBoltedSplicePlate(
-        0.32,
-        0.22,
-        0.012,
-        3,
-        2,
-        this.stealthCharcoalMat
-      );
-      cheek.position.set(0.04, -0.01, zCheek);
+    const crownSheaveZs = [-0.055, 0.0, 0.055];
+    const crownSheaveR = 0.068;
+    const crownGrooveR = 0.062;
+
+    // Unified Sculpted Bevel-Extruded Cheek Plates enclosing Stage-3 end, 3 Crown Sheaves & Rooster Sheave!
+    const noseCheekShape = new THREE.Shape();
+    noseCheekShape.moveTo(-0.12, -0.075);
+    noseCheekShape.lineTo(-0.12, 0.085);
+    noseCheekShape.lineTo(0.11, 0.105);
+    noseCheekShape.lineTo(0.28, 0.095); // Forward rooster nose extension!
+    noseCheekShape.lineTo(0.29, 0.015);
+    noseCheekShape.lineTo(0.16, -0.105);
+    noseCheekShape.lineTo(-0.02, -0.115);
+    noseCheekShape.closePath();
+
+    const noseCheekGeo = new THREE.ExtrudeGeometry(noseCheekShape, {
+      depth: 0.012,
+      bevelEnabled: true,
+      bevelThickness: 0.003,
+      bevelSize: 0.003,
+      bevelSegments: 2,
+    });
+
+    for (const zCheek of [-0.092, -0.033, 0.021, 0.082]) {
+      const cheek = new THREE.Mesh(noseCheekGeo, this.stealthCharcoalMat);
+      cheek.position.z = zCheek;
       noseGroup.add(cheek);
     }
 
-    // Upper entry deflection rollers feeding the 3 crown sheaves cleanly from above!
-    for (const fz of fairleadZs) {
-      const topEntrySheave = this.createGroovedPulleySheave(0.044, 0.026, this.brassFittingMat);
-      topEntrySheave.position.set(-0.04, 0.125, fz);
-      noseGroup.add(topEntrySheave);
-    }
+    // Welded top bridge plate joining all 4 nose cheeks to Stage-3 box boom
+    const noseCollar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.155, 0.19),
+      this.crimsonRedMat
+    );
+    noseCollar.position.set(-0.05, 0.005, 0);
+    noseGroup.add(noseCollar);
 
-    // 3 Main Grooved Crown Pulley Sheaves
+    // Solid steel through-axles for the 3 Crown Sheaves AND the Forward Rooster Sheave!
+    const crownAxle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.018, 0.018, 0.21, 16),
+      this.chromePistonMat
+    );
+    crownAxle.rotation.x = Math.PI * 0.5;
+    crownAxle.position.set(0.08, -0.015, 0);
+    noseGroup.add(crownAxle);
+
     for (const sz of crownSheaveZs) {
-      const cSheave = this.createGroovedPulleySheave(0.072, 0.026, this.brassFittingMat);
-      cSheave.position.set(0.08, -0.02, sz);
+      const cSheave = this.createGroovedPulleySheave(crownSheaveR, 0.026, this.brassFittingMat);
+      cSheave.position.set(0.08, -0.015, sz);
       noseGroup.add(cSheave);
+
+      // Continuous 180° top wire-wrap arc in EVERY crown sheave groove so left & right falls join seamlessly!
+      const topWrap = new THREE.Mesh(
+        new THREE.TorusGeometry(crownGrooveR, 0.0046, 8, 20, Math.PI),
+        this.steelWireMat
+      );
+      topWrap.position.set(0.08, -0.015, sz);
+      noseGroup.add(topWrap);
     }
 
-    // Auxiliary forward whip-line rooster sheave bracket at nose tip!
-    const roosterSheave = this.createGroovedPulleySheave(0.048, 0.026, this.crimsonRedMat);
-    roosterSheave.position.set(0.24, 0.04, 0);
+    // Forward Auxiliary Rooster Sheave at (x = 0.24, y = 0.052, z = auxZ = +0.055) with solid axle!
+    const roosterAxle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.014, 0.014, 0.085, 14),
+      this.chromePistonMat
+    );
+    roosterAxle.rotation.x = Math.PI * 0.5;
+    roosterAxle.position.set(0.24, 0.052, 0.052);
+    noseGroup.add(roosterAxle);
+
+    const roosterSheave = this.createGroovedPulleySheave(0.044, 0.024, this.crimsonRedMat);
+    roosterSheave.position.set(0.24, 0.052, auxZ);
     noseGroup.add(roosterSheave);
 
-    // Protective tubular roll-cage guards
-    for (const zGuard of [-0.13, 0.13]) {
-      const guardBar = new THREE.Mesh(
-        new THREE.TorusGeometry(0.15, 0.011, 8, 20, Math.PI * 1.35),
-        this.brushedArmorSilverMat
-      );
-      guardBar.position.set(0.06, 0, zGuard);
-      guardBar.rotation.z = -0.45;
-      noseGroup.add(guardBar);
-    }
+    const roosterWrap = new THREE.Mesh(
+      new THREE.TorusGeometry(0.039, 0.0045, 8, 16, Math.PI * 0.65),
+      this.steelWireMat
+    );
+    roosterWrap.rotation.z = -0.15;
+    roosterWrap.position.set(0.24, 0.052, auxZ);
+    noseGroup.add(roosterWrap);
 
-    // 6-PART REEVED HEAVY PULLEY HOOK BLOCK (stays plumb under gravity!)
+    // Welded Dead-End Wedge-Socket Clevis under noseGroup at z = +0.055 (terminates 6th fall cleanly!)
+    const deadEndSocket = this.createTwinEarClevisBracket(
+      0.052,
+      0.048,
+      0.046,
+      this.brushedArmorSilverMat
+    );
+    deadEndSocket.rotation.z = Math.PI;
+    deadEndSocket.position.set(0.018, -0.11, auxZ);
+    noseGroup.add(deadEndSocket);
+
+    // =========================================================================
+    // 100% CONTINUOUS HELICAL-REEVED 6-PART HOOK BLOCK + AUXILIARY WHIP HOOK!
+    // =========================================================================
     const hookHangGroup = new THREE.Group();
-    hookHangGroup.position.set(0.08, -0.02, 0);
+    hookHangGroup.position.set(0.08, -0.015, 0);
     noseGroup.add(hookHangGroup);
 
-    const sixPartFalls: Array<{ mesh: THREE.Mesh; xOff: number; z: number }> = [];
-    for (const sz of crownSheaveZs) {
-      for (const side of [-1, 1]) {
-        const fall = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.0045, 0.0045, 1.0, 8),
-          this.steelWireMat
-        );
-        hookHangGroup.add(fall);
-        sixPartFalls.push({ mesh: fall, xOff: side * 0.064, z: sz });
-      }
+    const lowerSheaveR = 0.062;
+    const lowerGrooveR = 0.057;
+
+    // 6 Continuous Helical-Crossover Falls:
+    // Fall 0: Crown #1 (+X, z=-0.055) -> Lower #1 (+X, z=-0.055)
+    // Fall 1: Lower #1 (-X, z=-0.055) -> Crown #2 (-X, z= 0.000) [Helical Crossover!]
+    // Fall 2: Crown #2 (+X, z= 0.000) -> Lower #2 (+X, z= 0.000)
+    // Fall 3: Lower #2 (-X, z= 0.000) -> Crown #3 (-X, z=+0.055) [Helical Crossover!]
+    // Fall 4: Crown #3 (+X, z=+0.055) -> Lower #3 (+X, z=+0.055)
+    // Fall 5: Lower #3 (-X, z=+0.055) -> Dead-End Wedge Socket (-0.062, -0.11, z=+0.055)!
+    interface HelicalFallDef {
+      mesh: THREE.Mesh;
+      topLocal: THREE.Vector3;
+      botLocal: THREE.Vector3;
+      isDeadEnd?: boolean;
+    }
+    const helicalFalls: HelicalFallDef[] = [];
+    const fallSpecs: Array<{
+      tx: number;
+      tz: number;
+      bx: number;
+      bz: number;
+      isDeadEnd?: boolean;
+    }> = [
+      { tx: crownGrooveR, tz: -0.055, bx: lowerGrooveR, bz: -0.055 },
+      { tx: -crownGrooveR, tz: 0.0, bx: -lowerGrooveR, bz: -0.055 },
+      { tx: crownGrooveR, tz: 0.0, bx: lowerGrooveR, bz: 0.0 },
+      { tx: -crownGrooveR, tz: 0.055, bx: -lowerGrooveR, bz: 0.0 },
+      { tx: crownGrooveR, tz: 0.055, bx: lowerGrooveR, bz: 0.055 },
+      { tx: -0.062, tz: 0.055, bx: -lowerGrooveR, bz: 0.055, isDeadEnd: true },
+    ];
+    for (const fs of fallSpecs) {
+      const fallMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0046, 0.0046, 1.0, 8),
+        this.steelWireMat
+      );
+      hookHangGroup.add(fallMesh);
+      helicalFalls.push({
+        mesh: fallMesh,
+        topLocal: new THREE.Vector3(fs.tx, fs.isDeadEnd ? -0.105 : 0, fs.tz),
+        botLocal: new THREE.Vector3(fs.bx, 0, fs.bz),
+        isDeadEnd: fs.isDeadEnd,
+      });
     }
 
     const lowerBlockGroup = new THREE.Group();
     hookHangGroup.add(lowerBlockGroup);
 
-    // 3 Grooved Lower Sheaves inside bolted hazard-striped cheek plates!
+    // Solid steel through-axle across lowerBlockGroup so 3 lower sheaves never float!
+    const lowerBlockAxle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.018, 0.018, 0.225, 16),
+      this.chromePistonMat
+    );
+    lowerBlockAxle.rotation.x = Math.PI * 0.5;
+    lowerBlockGroup.add(lowerBlockAxle);
+
     for (const sz of crownSheaveZs) {
-      const lSheave = this.createGroovedPulleySheave(0.066, 0.026, this.brassFittingMat);
+      const lSheave = this.createGroovedPulleySheave(lowerSheaveR, 0.025, this.brassFittingMat);
       lSheave.position.set(0, 0, sz);
       lowerBlockGroup.add(lSheave);
+
+      // Continuous 180° BOTTOM wire-wrap arc in EVERY lower sheave groove!
+      const botWrap = new THREE.Mesh(
+        new THREE.TorusGeometry(lowerGrooveR, 0.0046, 8, 20, Math.PI),
+        this.steelWireMat
+      );
+      botWrap.rotation.z = Math.PI;
+      botWrap.position.set(0, 0, sz);
+      lowerBlockGroup.add(botWrap);
     }
 
-    for (const zCheek of [-0.102, 0.102]) {
+    // Sculpted chamfered hazard-striped block cheek plates + internal spacer tie-block
+    const blockCore = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.075, 0.19),
+      this.darkIronMat
+    );
+    blockCore.position.y = -0.088;
+    lowerBlockGroup.add(blockCore);
+
+    for (const zCheek of [-0.098, 0.098]) {
       const blockCheek = new THREE.Mesh(
-        new THREE.BoxGeometry(0.16, 0.21, 0.018),
+        new THREE.BoxGeometry(0.155, 0.2, 0.018),
         redBallastMat
       );
-      blockCheek.position.set(0, -0.02, zCheek);
+      blockCheek.position.set(0, -0.022, zCheek);
       lowerBlockGroup.add(blockCheek);
 
-      for (const by of [-0.07, 0.05]) {
+      for (const by of [-0.075, 0.045]) {
         const bolt = this.makeHexBolt(0.008, 0.01);
         bolt.rotation.x = zCheek > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
         bolt.position.set(0, by, zCheek + Math.sign(zCheek) * 0.009);
@@ -2939,30 +3071,78 @@ export class IndustrialCranesLibrary {
       }
     }
 
-    // Forged swivel crosshead + heavy safety-latched crane hook!
+    // Seamless Swivel Crosshead + Threaded Forged Hook Shank + Forged Crane Hook (ZERO gap!)
     const swivelCollar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.042, 0.048, 0.05, 14),
+      new THREE.CylinderGeometry(0.044, 0.05, 0.056, 16),
       this.gunmetalFrameMat
     );
-    swivelCollar.position.y = -0.14;
+    swivelCollar.position.y = -0.142;
     lowerBlockGroup.add(swivelCollar);
 
-    const cargoHook = new THREE.Mesh(
-      new THREE.TorusGeometry(0.058, 0.02, 10, 22, Math.PI * 1.52),
+    const hookShank = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.021, 0.024, 0.072, 14),
       this.weatheredHookGoldMat
     );
-    cargoHook.position.y = -0.22;
-    cargoHook.rotation.z = Math.PI * 0.72;
+    hookShank.position.set(0, -0.18, 0);
+    lowerBlockGroup.add(hookShank);
+
+    const cargoHook = new THREE.Mesh(
+      new THREE.TorusGeometry(0.056, 0.02, 12, 24, Math.PI * 1.55),
+      this.weatheredHookGoldMat
+    );
+    cargoHook.position.set(0.012, -0.245, 0);
+    cargoHook.rotation.z = Math.PI * 0.62;
     lowerBlockGroup.add(cargoHook);
 
-    // Spring-loaded safety keeper latch across hook throat
     const safetyLatch = new THREE.Mesh(
-      new THREE.BoxGeometry(0.01, 0.058, 0.016),
+      new THREE.BoxGeometry(0.01, 0.056, 0.016),
       this.crimsonRedMat
     );
-    safetyLatch.position.set(0.036, -0.19, 0);
-    safetyLatch.rotation.z = 0.48;
+    safetyLatch.position.set(0.042, -0.215, 0);
+    safetyLatch.rotation.z = 0.45;
     lowerBlockGroup.add(safetyLatch);
+
+    // AUXILIARY WHIP-LINE GROUP hanging from Rooster Sheave (x = 0.24, y = 0.052, z = +0.055)!
+    const auxWhipHangGroup = new THREE.Group();
+    auxWhipHangGroup.position.set(0.24, 0.052, auxZ);
+    noseGroup.add(auxWhipHangGroup);
+
+    const auxWhipWire = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0044, 0.0044, 1.0, 8),
+      this.steelWireMat
+    );
+    auxWhipHangGroup.add(auxWhipWire);
+
+    const overhaulBallGroup = new THREE.Group();
+    auxWhipHangGroup.add(overhaulBallGroup);
+
+    const whipSocket = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.014, 0.02, 0.045, 12),
+      this.gunmetalFrameMat
+    );
+    whipSocket.position.y = 0.038;
+    overhaulBallGroup.add(whipSocket);
+
+    const headacheBall = new THREE.Mesh(
+      new THREE.SphereGeometry(0.042, 18, 14),
+      this.crimsonRedMat
+    );
+    overhaulBallGroup.add(headacheBall);
+
+    const whipShank = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.013, 0.015, 0.048, 12),
+      this.weatheredHookGoldMat
+    );
+    whipShank.position.y = -0.048;
+    overhaulBallGroup.add(whipShank);
+
+    const whipHook = new THREE.Mesh(
+      new THREE.TorusGeometry(0.032, 0.012, 10, 18, Math.PI * 1.52),
+      this.weatheredHookGoldMat
+    );
+    whipHook.position.set(0.008, -0.088, 0);
+    whipHook.rotation.z = Math.PI * 0.62;
+    overhaulBallGroup.add(whipHook);
 
     // Heavy Tie-Rod Hydraulic Luffing Cylinder!
     const luffActuator = this.createTieRodHydraulicActuator(
@@ -2973,16 +3153,18 @@ export class IndustrialCranesLibrary {
     );
     turret.add(luffActuator.group);
 
-    // Twin taut hoist ropes from Fairlead Pulley Gantry -> Boom Nose Entry Rollers!
-    const topHoistRopes: THREE.Mesh[] = [];
-    for (let i = 0; i < 2; i++) {
-      const rope = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.005, 0.005, 1.0, 8),
-        this.steelWireMat
-      );
-      turret.add(rope);
-      topHoistRopes.push(rope);
-    }
+    // 2 Continuous Upper Boom Ropes:
+    // [0] Main Hoist Rope: Fairlead #1 (z=-0.055) -> tangent onto Crown Sheave #1 top rim (z=-0.055)!
+    // [1] Aux Whip Rope:   Fairlead #2 (z=+0.055) -> tangent onto Rooster Sheave top rim (z=+0.055)!
+    const mainUpperBoomRope = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0048, 0.0048, 1.0, 8),
+      this.steelWireMat
+    );
+    const auxUpperBoomRope = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0045, 0.0045, 1.0, 8),
+      this.steelWireMat
+    );
+    turret.add(mainUpperBoomRope, auxUpperBoomRope);
 
     return (deploy: number, t: number) => {
       turret.rotation.y = Math.sin(t * 0.35) * 0.25;
@@ -2992,35 +3174,57 @@ export class IndustrialCranesLibrary {
       stage2Group.position.x = THREE.MathUtils.lerp(-0.42, 0.12, deploy);
       stage3Group.position.x = THREE.MathUtils.lerp(-0.36, 0.1, deploy);
 
+      // Keep both 6-part main hook block AND auxiliary whip line plumb vertical under gravity!
       hookHangGroup.rotation.z = -pitch;
+      auxWhipHangGroup.rotation.z = -pitch;
 
       const blockDrop = THREE.MathUtils.lerp(0.38, 0.66, deploy);
       lowerBlockGroup.position.y = -blockDrop;
-      for (const f of sixPartFalls) {
-        this.placeSpanningWire(
-          f.mesh,
-          new THREE.Vector3(f.xOff, 0, f.z),
-          new THREE.Vector3(f.xOff * 0.92, -blockDrop, f.z)
-        );
+
+      // Update all 6 continuous helical falls (including rotated dead-end socket anchor!)
+      for (const f of helicalFalls) {
+        const pTop = f.isDeadEnd
+          ? f.topLocal.clone().applyAxisAngle(new THREE.Vector3(0, 0, 1), pitch)
+          : f.topLocal;
+        const pBot = new THREE.Vector3(f.botLocal.x, -blockDrop, f.botLocal.z);
+        this.placeSpanningWire(f.mesh, pTop, pBot);
       }
 
-      // Route twin ropes cleanly from top rim of Fairlead Gantry Sheaves to top rim of Nose Entry Sheaves!
-      const totalReach =
+      // Update auxiliary whip line & crimson overhaul ball
+      const whipDrop = THREE.MathUtils.lerp(0.28, 0.52, deploy);
+      overhaulBallGroup.position.set(0.039, -whipDrop, 0);
+      this.placeSpanningWire(
+        auxWhipWire,
+        new THREE.Vector3(0.039, 0, 0),
+        new THREE.Vector3(0.039, -whipDrop + 0.04, 0)
+      );
+
+      // Route Main Upper Rope tangent onto Crown Sheave #1 AND Aux Upper Rope tangent onto Rooster Sheave!
+      const noseBaseX =
         stage1Len +
         stage2Len * 0.85 +
-        stage3Len * 0.76 +
+        stage3Len * 0.72 +
         stage2Group.position.x +
         stage3Group.position.x;
-      const noseEntryLocal = new THREE.Vector3(totalReach - 0.04, 0.168, 0)
+
+      const crownTopTurret = new THREE.Vector3(noseBaseX + 0.08, -0.015 + crownGrooveR, mainZ)
         .applyAxisAngle(new THREE.Vector3(0, 0, 1), pitch)
         .add(boomPivot.position);
 
-      for (let i = 0; i < 2; i++) {
-        const fz = fairleadZs[i];
-        const pFairleadTop = new THREE.Vector3(0.03 + 0.02, 0.66 + 0.056, fz);
-        const pNoseEntry = new THREE.Vector3(noseEntryLocal.x, noseEntryLocal.y, fz);
-        this.placeSpanningWire(topHoistRopes[i], pFairleadTop, pNoseEntry);
-      }
+      const roosterTopTurret = new THREE.Vector3(noseBaseX + 0.24, 0.052 + 0.039, auxZ)
+        .applyAxisAngle(new THREE.Vector3(0, 0, 1), pitch)
+        .add(boomPivot.position);
+
+      this.placeSpanningWire(
+        mainUpperBoomRope,
+        new THREE.Vector3(0.035 + 0.02, 0.65 + 0.051, mainZ),
+        crownTopTurret
+      );
+      this.placeSpanningWire(
+        auxUpperBoomRope,
+        new THREE.Vector3(0.035 + 0.02, 0.65 + 0.051, auxZ),
+        roosterTopTurret
+      );
 
       // Update Tie-Rod Hydraulic Luffing Cylinder between deck clevis & boom belly clevis!
       const pDeck = new THREE.Vector3(0.38, 0.11, 0);

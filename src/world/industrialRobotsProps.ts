@@ -29,7 +29,7 @@ export interface BuiltRobotProp {
   updateKinematics: (deploy: number, timeSec: number) => void;
 }
 
-interface TieRodCylinderRef {
+interface ContouredCylinderRef {
   group: THREE.Group;
   barrelGroup: THREE.Group;
   rodGroup: THREE.Group;
@@ -37,16 +37,29 @@ interface TieRodCylinderRef {
   rodBaseLen: number;
 }
 
+interface Ergonomic6AxisRig {
+  j1Turret: THREE.Group;
+  j2LowerArm: THREE.Group;
+  j3ElbowGroup: THREE.Group;
+  j4ForearmRoll: THREE.Group;
+  j5WristPitch: THREE.Group;
+  j6ToolFlange: THREE.Group;
+  counterbalance?: ContouredCylinderRef;
+  cbRearAnchor: THREE.Vector3;
+  cbArmLocalLug: THREE.Vector3;
+  lowerArmLen: number;
+}
+
 export const ROBOT_PROP_CATALOG: RobotPropSpec[] = [
   {
     id: 'SPOT_WELDING_6AXIS_ROBOT',
     index: 1,
-    code: 'WLD-6X',
-    name: '6-Axis Articulated Servo Spot-Welding C-Gun Robot',
-    category: 'Harmonic-Drive 6-DOF Arm, Tie-Rod Counterbalance & CuCrZr Spot Gun',
+    code: 'KR-240',
+    name: 'Sculpted 6-Axis Cast-Aluminum Servo Spot-Welding Robot',
+    category: 'Die-Cast Ergonomic Links, Inline Counterbalance & Monocoque C-Gun',
     summary:
-      '12-bolt floor pedestal, J1–J6 bolted servo joints, tie-rod hydropneumatic counterbalance cylinder, corrugated umbilical dress-pack, and servo C-frame spot-weld gun with laminated copper shunts, coolant tubes & live weld arc.',
-    defaultCamDist: 3.15,
+      'Revolved cast-aluminum waist bell, filleted asymmetric shoulder turret, inline hydropneumatic counterbalance, S-curved cast lower arm with recessed pockets, tapered monocoque forearm + LeanID dress-pack, and sculpted servo C-frame spot-weld gun.',
+    defaultCamDist: 3.05,
     defaultCamPitch: 0.18,
     defaultCamYaw: -0.58,
     targetOffsetY: 0.08,
@@ -55,26 +68,26 @@ export const ROBOT_PROP_CATALOG: RobotPropSpec[] = [
   {
     id: 'MIG_ARC_WELDING_CELL_ROBOT',
     index: 2,
-    code: 'MIG-CELL',
-    name: 'Robotic MIG/TIG Arc-Welding Cell & 2-Axis Positioner',
-    category: 'Hollow-Wrist Arc Robot, Copper Wire Feeder & Tilt-Rotate Jig Table',
+    code: 'IRB-2600ID',
+    name: 'Ergonomic Hollow-Wrist MIG Arc-Welding Cell & Skyhook Positioner',
+    category: 'Integrated-Dress Hollow Wrist, Swan-Neck Torch & Cast 2-Axis Positioner',
     summary:
-      'Bolted steel cell skid with a 6-axis hollow-wrist arc robot, copper MIG wire spool & 4-roll feeder, swan-neck brass torch, nozzle reamer station, and a 2-axis rotary-tilt fixture clamping a glowing seam-welded turbine housing.',
-    defaultCamDist: 3.45,
+      'Chamfered steel cell platform with a sculpted hollow-wrist arc robot, enclosed copper MIG wire spool dome, curved chrome swan-neck torch, nozzle reamer station, and a cast-trunnion 2-axis skyhook positioner rotating a seam-welded aerospace impeller.',
+    defaultCamDist: 3.35,
     defaultCamPitch: 0.24,
     defaultCamYaw: 0.56,
-    targetOffsetY: -0.08,
+    targetOffsetY: -0.06,
     floorY: -1.15,
   },
   {
     id: 'OVERHEAD_RAIL_ROBOT_ARM',
     index: 3,
-    code: 'OVR-7X',
-    name: 'Overhead 7-Axis Linear-Rail Inverted Welding Robot',
-    category: 'Ceiling Box-Track, Rolling E-Chain Saddle & Laser-Hybrid Weld Head',
+    code: 'M-900iB/7X',
+    name: 'Overhead 7-Axis Linear-Track Inverted Ergonomic Robot',
+    category: 'Sculpted Monorail Girder, Aerodynamic Saddle & Laser-Hybrid Head',
     summary:
-      'Ceiling-hung 7th-axis box girder with bolted hanger gussets, twin Hiwin-style linear rails, helical rack drive, rolling drag-chain loop, and an inverted 6-axis robot carrying a dual-laser optical seam-tracking weld head.',
-    defaultCamDist: 3.65,
+      'Extruded overhead track girder with sculpted hanger arches, aerodynamic cast linear-servo carriage, rolling e-chain loop, and an inverted ergonomic 6-axis cast-aluminum arm carrying a contoured dual-laser seam-tracking head.',
+    defaultCamDist: 3.55,
     defaultCamPitch: -0.16,
     defaultCamYaw: -0.54,
     targetOffsetY: 0.15,
@@ -83,162 +96,154 @@ export const ROBOT_PROP_CATALOG: RobotPropSpec[] = [
   {
     id: 'OVERHEAD_CARTESIAN_GANTRY_ROBOT',
     index: 4,
-    code: 'CNC-XYZ',
-    name: 'Overhead Dual-Bridge XYZ Cartesian Gantry Robot',
-    category: 'Multi-Axis Linear Portal, Ball-Screw Z-Mast & 4-Jaw Vacuum Gripper',
+    code: 'ZP-4 XYZ',
+    name: 'Precision Extruded XYZ Portal Gantry & Bellows-Z Robot',
+    category: 'Chamfered Profile Runways, Accordion Z-Bellows & 4-Finger CNC Gripper',
     summary:
-      'Twin parallel X-axis overhead rails with bolted gusset headers, Y-axis cross-bridge carriage, ball-screw telescoping Z-mast with 3-axis drag chains, 2-DOF gimbal wrist, and 4-bar hydraulic jaws + bellows suction cups.',
-    defaultCamDist: 3.85,
+      'Extruded aluminum portal girders with filleted cast corner gussets, contoured Y-bridge carriage, accordion bellows-shrouded Z-mast, curved e-chain loops, and a sculpted biaxial wrist with 4 curved self-centering CNC jaws.',
+    defaultCamDist: 3.75,
     defaultCamPitch: -0.18,
     defaultCamYaw: 0.62,
-    targetOffsetY: 0.16,
+    targetOffsetY: 0.12,
     floorY: -1.65,
   },
   {
     id: 'FOUNDRY_FORGING_MANIPULATOR_ROBOT',
     index: 5,
-    code: 'FND-900',
-    name: 'Heavy Foundry Parallel-Link Forging Manipulator Robot',
-    category: '4-Bar Parallelogram Kinematics, Twin Tie-Rod Rams & Red-Hot Billet Tongs',
+    code: 'FORGE-800',
+    name: 'Heavy Sculpted Parallel-Linkage Foundry Forging Manipulator',
+    category: 'Revolved Turret Bell, Curved Cast Booms, Tapered Peel & Forged Tongs',
     summary:
-      '16-bolt heavy foundry turret with twin tie-rod hydraulic lift rams, bolted 4-bar parallelogram leveling links, aluminized radiant-heat shields, rotary forging lance, and 3-jaw hydraulic tongs gripping a 1,150°C glowing steel billet.',
-    defaultCamDist: 3.65,
-    defaultCamPitch: 0.18,
-    defaultCamYaw: -0.64,
-    targetOffsetY: 0.04,
+      'Engineered octagonal plinth, revolved cast-steel turret bell, curved parallel-bar forged links with contoured hydraulic cylinders, seamless tapered rotary peel shaft, and sculpted curved forging tongs gripping a radiant white-hot billet.',
+    defaultCamDist: 3.85,
+    defaultCamPitch: 0.22,
+    defaultCamYaw: -0.62,
+    targetOffsetY: -0.05,
     floorY: -1.28,
   },
 ];
 
 export class IndustrialRobotsLibrary {
-  private readonly robotOrangeStencilMap: THREE.CanvasTexture;
-  private readonly arcCyanStencilMap: THREE.CanvasTexture;
-  private readonly overheadRailStencilMap: THREE.CanvasTexture;
-  private readonly cncBridgeStencilMap: THREE.CanvasTexture;
-  private readonly foundryHeatStencilMap: THREE.CanvasTexture;
-  private readonly corrugatedConduitMap: THREE.CanvasTexture;
-  private readonly copperWireSpoolMap: THREE.CanvasTexture;
-
-  public readonly stealthCharcoalMat: THREE.MeshStandardMaterial;
-  public readonly gunmetalCastMat: THREE.MeshStandardMaterial;
-  public readonly brushedAluminumMat: THREE.MeshStandardMaterial;
-  public readonly hardChromeMat: THREE.MeshStandardMaterial;
-  public readonly kukaOrangeMat: THREE.MeshStandardMaterial;
-  public readonly fanucYellowMat: THREE.MeshStandardMaterial;
-  public readonly yaskawaCyanBlueMat: THREE.MeshStandardMaterial;
-  public readonly crimsonClampMat: THREE.MeshStandardMaterial;
-  public readonly electrodeCopperMat: THREE.MeshStandardMaterial;
-  public readonly brassManifoldMat: THREE.MeshStandardMaterial;
-  public readonly wiperTealMat: THREE.MeshStandardMaterial;
-  public readonly corrugatedHoseMat: THREE.MeshStandardMaterial;
-  public readonly coolantBlueTubeMat: THREE.MeshStandardMaterial;
-
-  public readonly weldArcPlasmaEmitMat: THREE.MeshStandardMaterial;
-  public readonly weldSparkAmberEmitMat: THREE.MeshStandardMaterial;
-  public readonly laserScanRedEmitMat: THREE.MeshStandardMaterial;
-  public readonly moltenBilletEmitMat: THREE.MeshStandardMaterial;
-  public readonly statusGreenEmitMat: THREE.MeshStandardMaterial;
+  private disposed = false;
   private emitMicroBolts = true;
 
-  constructor() {
-    this.robotOrangeStencilMap = this.makeIndustrialLabelTexture(
-      '#e86a17',
-      '#1a1c20',
-      'WLD-6X',
-      'SERVO SPOT · 210KG'
-    );
-    this.arcCyanStencilMap = this.makeIndustrialLabelTexture(
-      '#1d6fb8',
-      '#e8edf5',
-      'ARC-60i',
-      'MIG/TIG CELL'
-    );
-    this.overheadRailStencilMap = this.makeIndustrialLabelTexture(
-      '#282c34',
-      '#ebb424',
-      'OVR-7X · RAIL',
-      'KEEP CLEAR · 7-AXIS'
-    );
-    this.cncBridgeStencilMap = this.makeIndustrialLabelTexture(
-      '#cfd5df',
-      '#1d2128',
-      'CNC-XYZ',
-      'CARTESIAN GANTRY'
-    );
-    this.foundryHeatStencilMap = this.makeIndustrialLabelTexture(
-      '#d89b22',
-      '#1c1e22',
-      'FND-900',
-      'HOT FORGE · 900KG'
-    );
-    this.corrugatedConduitMap = this.makeCorrugatedHoseTexture();
-    this.copperWireSpoolMap = this.makeCopperSpoolTexture();
+  // Shared AAA PBR Cast-Metal, Anodized & Emissive Materials
+  private readonly kukaOrangeCastMat: THREE.MeshStandardMaterial;
+  private readonly abbGraphiteWhiteMat: THREE.MeshStandardMaterial;
+  private readonly fanucYellowCastMat: THREE.MeshStandardMaterial;
+  private readonly gudelCobaltAnodizedMat: THREE.MeshStandardMaterial;
+  private readonly foundryCrimsonCastMat: THREE.MeshStandardMaterial;
 
-    this.stealthCharcoalMat = new THREE.MeshStandardMaterial({
-      color: 0x1d2026,
-      roughness: 0.46,
+  private readonly stealthGraphiteMat: THREE.MeshStandardMaterial;
+  private readonly castCharcoalPocketMat: THREE.MeshStandardMaterial;
+  private readonly machinedAluminumMat: THREE.MeshStandardMaterial;
+  private readonly chromeShaftMat: THREE.MeshStandardMaterial;
+  private readonly copperElectrodeMat: THREE.MeshStandardMaterial;
+  private readonly brassNozzleMat: THREE.MeshStandardMaterial;
+  private readonly corrugatedDressMat: THREE.MeshStandardMaterial;
+  private readonly copperSpoolMat: THREE.MeshStandardMaterial;
+  private readonly tintedPolyCoverMat: THREE.MeshStandardMaterial;
+  private readonly hazardStripeMat: THREE.MeshStandardMaterial;
+
+  private readonly weldArcPlasmaEmitMat: THREE.MeshStandardMaterial;
+  private readonly weldSparkAmberEmitMat: THREE.MeshStandardMaterial;
+  private readonly laserScanRedEmitMat: THREE.MeshStandardMaterial;
+  private readonly moltenBilletEmitMat: THREE.MeshStandardMaterial;
+  private readonly statusGreenEmitMat: THREE.MeshStandardMaterial;
+
+  // Procedural Maps
+  private readonly hazardMap: THREE.CanvasTexture;
+  private readonly corrugatedMap: THREE.CanvasTexture;
+  private readonly copperWireMap: THREE.CanvasTexture;
+
+  // Shared Fastener Geometries
+  private readonly hexSocketBoltGeo = new THREE.CylinderGeometry(1, 1, 1, 8);
+
+  constructor() {
+    this.hazardMap = this.makeHazardStripeTexture();
+    this.corrugatedMap = this.makeCorrugatedHoseTexture();
+    this.copperWireMap = this.makeCopperSpoolTexture();
+
+    // Powder-coated & satin die-cast aluminum robot finishes
+    this.kukaOrangeCastMat = new THREE.MeshStandardMaterial({
+      color: 0xf06418,
+      roughness: 0.3,
+      metalness: 0.24,
+    });
+    this.abbGraphiteWhiteMat = new THREE.MeshStandardMaterial({
+      color: 0xe6ebf0,
+      roughness: 0.28,
+      metalness: 0.22,
+    });
+    this.fanucYellowCastMat = new THREE.MeshStandardMaterial({
+      color: 0xf0b818,
+      roughness: 0.3,
+      metalness: 0.22,
+    });
+    this.gudelCobaltAnodizedMat = new THREE.MeshStandardMaterial({
+      color: 0x1b5eb8,
+      roughness: 0.28,
+      metalness: 0.55,
+    });
+    this.foundryCrimsonCastMat = new THREE.MeshStandardMaterial({
+      color: 0xb02320,
+      roughness: 0.36,
+      metalness: 0.38,
+    });
+
+    this.stealthGraphiteMat = new THREE.MeshStandardMaterial({
+      color: 0x20242b,
+      roughness: 0.42,
+      metalness: 0.68,
+    });
+    this.castCharcoalPocketMat = new THREE.MeshStandardMaterial({
+      color: 0x15181e,
+      roughness: 0.52,
       metalness: 0.62,
     });
-    this.gunmetalCastMat = new THREE.MeshStandardMaterial({
-      color: 0x383d47,
-      roughness: 0.38,
-      metalness: 0.74,
+    this.machinedAluminumMat = new THREE.MeshStandardMaterial({
+      color: 0xc8d0da,
+      roughness: 0.22,
+      metalness: 0.88,
     });
-    this.brushedAluminumMat = new THREE.MeshStandardMaterial({
-      color: 0xc8cfd9,
-      roughness: 0.27,
-      metalness: 0.86,
+    this.chromeShaftMat = new THREE.MeshStandardMaterial({
+      color: 0xedf2f7,
+      roughness: 0.08,
+      metalness: 0.96,
     });
-    this.hardChromeMat = new THREE.MeshStandardMaterial({
-      color: 0xf2f6fc,
-      roughness: 0.1,
-      metalness: 0.97,
-    });
-    this.kukaOrangeMat = new THREE.MeshStandardMaterial({
-      color: 0xe86a17,
-      roughness: 0.34,
-      metalness: 0.26,
-    });
-    this.fanucYellowMat = new THREE.MeshStandardMaterial({
-      color: 0xe8b220,
-      roughness: 0.34,
-      metalness: 0.28,
-    });
-    this.yaskawaCyanBlueMat = new THREE.MeshStandardMaterial({
-      color: 0x1d6fb8,
-      roughness: 0.35,
-      metalness: 0.32,
-    });
-    this.crimsonClampMat = new THREE.MeshStandardMaterial({
-      color: 0xc92e27,
-      roughness: 0.38,
-      metalness: 0.32,
-    });
-    this.electrodeCopperMat = new THREE.MeshStandardMaterial({
+    this.copperElectrodeMat = new THREE.MeshStandardMaterial({
       color: 0xd97543,
       roughness: 0.22,
       metalness: 0.92,
     });
-    this.brassManifoldMat = new THREE.MeshStandardMaterial({
-      color: 0xd6a642,
+    this.brassNozzleMat = new THREE.MeshStandardMaterial({
+      color: 0xd4a448,
       roughness: 0.26,
       metalness: 0.88,
     });
-    this.wiperTealMat = new THREE.MeshStandardMaterial({
-      color: 0x1b889e,
-      roughness: 0.34,
-      metalness: 0.24,
-    });
-    this.corrugatedHoseMat = new THREE.MeshStandardMaterial({
+    this.corrugatedDressMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      map: this.corrugatedConduitMap,
+      map: this.corrugatedMap,
       roughness: 0.68,
-      metalness: 0.22,
+      metalness: 0.16,
     });
-    this.coolantBlueTubeMat = new THREE.MeshStandardMaterial({
-      color: 0x228be6,
-      roughness: 0.3,
-      metalness: 0.15,
+    this.copperSpoolMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: this.copperWireMap,
+      roughness: 0.28,
+      metalness: 0.88,
+    });
+    this.tintedPolyCoverMat = new THREE.MeshStandardMaterial({
+      color: 0x263240,
+      roughness: 0.12,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.62,
+    });
+    this.hazardStripeMat = new THREE.MeshStandardMaterial({
+      map: this.hazardMap,
+      roughness: 0.44,
+      metalness: 0.28,
     });
 
     this.weldArcPlasmaEmitMat = new THREE.MeshStandardMaterial({
@@ -263,10 +268,10 @@ export class IndustrialRobotsLibrary {
       side: THREE.DoubleSide,
     });
     this.moltenBilletEmitMat = new THREE.MeshStandardMaterial({
-      color: 0xffb347,
-      emissive: new THREE.Color(0xff4e08),
-      emissiveIntensity: 3.4,
-      roughness: 0.32,
+      color: 0xffbc54,
+      emissive: new THREE.Color(0xff520a),
+      emissiveIntensity: 3.5,
+      roughness: 0.3,
     });
     this.statusGreenEmitMat = new THREE.MeshStandardMaterial({
       color: 0x62ff9c,
@@ -306,260 +311,324 @@ export class IndustrialRobotsLibrary {
         break;
     }
 
+    updateKinematics(0.5, 0);
+
     root.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh) {
+      if (obj instanceof THREE.Mesh) {
         obj.castShadow = true;
         obj.receiveShadow = true;
       }
     });
 
-    updateKinematics(0.65, 0);
     return { id, spec, root, updateKinematics };
   }
 
   // ===========================================================================
-  // PRECISION ROBOTICS HARDWARE HELPERS
+  // SCULPTED ERGONOMIC DIE-CAST ALUMINUM CAD PRIMITIVES (ZERO BLOCKY BOXES!)
   // ===========================================================================
 
-  private makeHexBolt(radius = 0.009, height = 0.011): THREE.Group {
+  private makeSocketCapBolt(radius = 0.006, height = 0.008): THREE.Mesh {
+    const m = new THREE.Mesh(this.hexSocketBoltGeo, this.machinedAluminumMat);
+    if (!this.emitMicroBolts) {
+      m.visible = false;
+    }
+    m.scale.set(radius, height, radius);
+    return m;
+  }
+
+  /**
+   * Revolved Harmonic RV-Reducer Joint End-Cap Dome (LatheGeometry with smooth bevel & seal lip)
+   * Axis along Y by default; rotate X=PI/2 to mount on Z-facing bearing bosses.
+   */
+  private createHarmonicReducerDome(radius = 0.11, depth = 0.048, mat?: THREE.Material): THREE.Group {
     const g = new THREE.Group();
-    if (!this.emitMicroBolts) return g;
-    const washer = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 1.38, radius * 1.38, height * 0.28, 8),
-      this.brushedAluminumMat
+    const pts = [
+      new THREE.Vector2(0.0, depth),
+      new THREE.Vector2(radius * 0.48, depth),
+      new THREE.Vector2(radius * 0.72, depth * 0.88),
+      new THREE.Vector2(radius * 0.94, depth * 0.48),
+      new THREE.Vector2(radius, depth * 0.18),
+      new THREE.Vector2(radius, 0.0),
+    ];
+    const domeGeo = new THREE.LatheGeometry(pts, 26);
+    const dome = new THREE.Mesh(domeGeo, mat || this.stealthGraphiteMat);
+    g.add(dome);
+
+    // Machined aluminum seal ring at base + subtle brass oil-level sight plug
+    const sealRing = new THREE.Mesh(
+      new THREE.TorusGeometry(radius * 0.97, radius * 0.032, 8, 26),
+      this.machinedAluminumMat
     );
-    washer.position.y = height * 0.14;
-    g.add(washer);
-    const head = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius, radius, height * 0.75, 6),
-      this.hardChromeMat
-    );
-    head.position.y = height * 0.6;
-    g.add(head);
+    sealRing.rotation.x = Math.PI * 0.5;
+    sealRing.position.y = depth * 0.08;
+    g.add(sealRing);
+
+    if (this.emitMicroBolts) {
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const b = this.makeSocketCapBolt(radius * 0.045, 0.006);
+        b.position.set(
+          Math.cos(a) * radius * 0.8,
+          depth * 0.74,
+          Math.sin(a) * radius * 0.8
+        );
+        g.add(b);
+      }
+    }
     return g;
   }
 
-  /** Harmonic-Drive Rotary Joint Collar with perimeter hex socket bolts (axis along Z) */
-  private createHarmonicServoJoint(
-    radius = 0.12,
-    widthZ = 0.11,
-    boltCount = 10,
-    housingMat?: THREE.Material
-  ): THREE.Group {
+  /**
+   * Revolved Ergonomic Servo Motor Cowl (smooth filleted housing + encoder dome, zero blocky boxes!)
+   */
+  private createSculptedServoMotor(radius = 0.068, length = 0.18): THREE.Group {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius, radius, widthZ, 24),
-      housingMat || this.stealthCharcoalMat
-    );
-    body.rotation.x = Math.PI * 0.5;
+    const pts = [
+      new THREE.Vector2(radius * 1.08, 0.0),
+      new THREE.Vector2(radius * 1.08, length * 0.12),
+      new THREE.Vector2(radius, length * 0.18),
+      new THREE.Vector2(radius, length * 0.82),
+      new THREE.Vector2(radius * 0.84, length * 0.95),
+      new THREE.Vector2(radius * 0.45, length),
+      new THREE.Vector2(0.0, length),
+    ];
+    const geo = new THREE.LatheGeometry(pts, 22);
+    const body = new THREE.Mesh(geo, this.stealthGraphiteMat);
     g.add(body);
 
-    const ringFlange = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 1.08, radius * 1.08, widthZ * 0.22, 24),
-      this.brushedAluminumMat
+    const flangeRing = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 1.09, radius * 1.09, length * 0.08, 22),
+      this.machinedAluminumMat
     );
-    ringFlange.rotation.x = Math.PI * 0.5;
-    ringFlange.position.z = widthZ * 0.42;
-    g.add(ringFlange);
-
-    for (let i = 0; i < boltCount; i++) {
-      const a = (i / boltCount) * Math.PI * 2;
-      const b = this.makeHexBolt(radius * 0.065, 0.009);
-      b.rotation.x = Math.PI * 0.5;
-      b.position.set(
-        Math.cos(a) * radius * 0.88,
-        Math.sin(a) * radius * 0.88,
-        widthZ * 0.53
-      );
-      g.add(b);
-    }
-
-    // Finned AC servo motor + encoder cap projecting off -Z side
-    const servoCan = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 0.58, radius * 0.58, widthZ * 0.95, 16),
-      this.stealthCharcoalMat
-    );
-    servoCan.rotation.x = Math.PI * 0.5;
-    servoCan.position.z = -widthZ * 0.88;
-    g.add(servoCan);
-
-    const encoderCap = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 0.46, radius * 0.52, widthZ * 0.28, 16),
-      this.brassManifoldMat
-    );
-    encoderCap.rotation.x = Math.PI * 0.5;
-    encoderCap.position.z = -widthZ * 1.42;
-    g.add(encoderCap);
-
+    flangeRing.position.y = length * 0.04;
+    g.add(flangeRing);
     return g;
   }
 
-  /** Twin-Ear Bolted Clevis Pin Bracket */
-  private createTwinEarClevisBracket(
-    widthX = 0.085,
-    earHeightY = 0.072,
-    spanZ = 0.078,
-    mat?: THREE.Material
+  /**
+   * Revolved Die-Cast Aluminum J1 Base & Concave-Flared Waist Bell (LatheGeometry)
+   * Bottom sits 100% flush at y = 0; slewing bearing top at y = height.
+   */
+  private createRevolvedWaistPedestal(
+    baseRadius = 0.34,
+    waistRadius = 0.21,
+    height = 0.34,
+    bodyMat: THREE.Material
   ): THREE.Group {
-    const m = mat || this.gunmetalCastMat;
     const g = new THREE.Group();
-    const baseThick = 0.013;
 
-    const base = new THREE.Mesh(
-      new THREE.BoxGeometry(widthX, baseThick, spanZ + 0.032),
-      m
+    // Machined floor-mounting steel baseplate ring
+    const baseRingPts = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(baseRadius, 0.0),
+      new THREE.Vector2(baseRadius, height * 0.11),
+      new THREE.Vector2(baseRadius * 0.93, height * 0.16),
+      new THREE.Vector2(0.0, height * 0.16),
+    ];
+    const baseRing = new THREE.Mesh(
+      new THREE.LatheGeometry(baseRingPts, 32),
+      this.stealthGraphiteMat
     );
-    base.position.y = baseThick * 0.5;
-    g.add(base);
+    g.add(baseRing);
 
-    for (const bx of [-widthX * 0.34, widthX * 0.34]) {
-      for (const bz of [-(spanZ * 0.5 + 0.007), spanZ * 0.5 + 0.007]) {
-        const bolt = this.makeHexBolt(0.007, 0.009);
-        bolt.position.set(bx, baseThick, bz);
+    // Smooth concave-flared cast-aluminum waist bell
+    const bellPts = [
+      new THREE.Vector2(baseRadius * 0.92, height * 0.14),
+      new THREE.Vector2(baseRadius * 0.82, height * 0.28),
+      new THREE.Vector2(waistRadius * 1.06, height * 0.56),
+      new THREE.Vector2(waistRadius, height * 0.82),
+      new THREE.Vector2(waistRadius * 1.08, height * 0.96),
+      new THREE.Vector2(0.0, height * 0.96),
+    ];
+    const bellMesh = new THREE.Mesh(new THREE.LatheGeometry(bellPts, 32), bodyMat);
+    g.add(bellMesh);
+
+    // Slewing rotary seal collar at top of waist bell
+    const slewSeal = new THREE.Mesh(
+      new THREE.CylinderGeometry(waistRadius * 1.09, waistRadius * 1.09, height * 0.08, 32),
+      this.stealthGraphiteMat
+    );
+    slewSeal.position.y = height * 0.96;
+    g.add(slewSeal);
+
+    // Recessed curved rear Harting multi-pin junction manifold + angled cable gland
+    const connHousing = new THREE.Mesh(
+      new THREE.CylinderGeometry(waistRadius * 0.42, waistRadius * 0.48, height * 0.42, 16),
+      this.stealthGraphiteMat
+    );
+    connHousing.position.set(-waistRadius * 0.82, height * 0.42, 0);
+    connHousing.rotation.z = 0.22;
+    g.add(connHousing);
+
+    const statusLed = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.012, 0.012, 0.016, 12),
+      this.statusGreenEmitMat
+    );
+    statusLed.rotation.z = Math.PI * 0.5;
+    statusLed.position.set(waistRadius * 0.96, height * 0.72, 0);
+    g.add(statusLed);
+
+    if (this.emitMicroBolts) {
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const bolt = this.makeSocketCapBolt(0.009, 0.014);
+        bolt.position.set(
+          Math.cos(a) * baseRadius * 0.89,
+          height * 0.12,
+          Math.sin(a) * baseRadius * 0.89
+        );
         g.add(bolt);
       }
     }
 
-    const pinY = baseThick + earHeightY * 0.72;
-    for (const zSide of [-1, 1]) {
-      const zPos = zSide * (spanZ * 0.5 - 0.0065);
-      const ear = new THREE.Mesh(
-        new THREE.BoxGeometry(widthX * 0.68, earHeightY * 0.76, 0.013),
-        m
-      );
-      ear.position.set(0, baseThick + earHeightY * 0.38, zPos);
-      g.add(ear);
-
-      const crown = new THREE.Mesh(
-        new THREE.CylinderGeometry(widthX * 0.34, widthX * 0.34, 0.013, 14),
-        m
-      );
-      crown.rotation.x = Math.PI * 0.5;
-      crown.position.set(0, pinY, zPos);
-      g.add(crown);
-    }
-
-    const pin = new THREE.Mesh(
-      new THREE.CylinderGeometry(widthX * 0.13, widthX * 0.13, spanZ + 0.026, 12),
-      this.hardChromeMat
-    );
-    pin.rotation.x = Math.PI * 0.5;
-    pin.position.set(0, pinY, 0);
-    g.add(pin);
-
     return g;
   }
 
-  /** Bolted L-Angle Structural Gusset Bracket */
-  private createBoltedGussetBracket(
-    legLen = 0.1,
-    widthZ = 0.08,
-    mat?: THREE.Material
+  /**
+   * Sculpted Ergonomic Cast-Aluminum Arm Link (ExtrudeGeometry with circular bearing hubs +
+   * Bezier S-taper + multi-segment rounded bevels + recessed side weight-relief pockets!)
+   * Pivot 1 at (0, 0, 0); Pivot 2 at (0, length, 0).
+   */
+  private createErgonomicCastArmLink(
+    length: number,
+    rProx: number,
+    rDist: number,
+    depthZ: number,
+    curveBowX: number,
+    bodyMat: THREE.Material
   ): THREE.Group {
-    const m = mat || this.brushedAluminumMat;
     const g = new THREE.Group();
-    const t = 0.012;
 
-    const pH = new THREE.Mesh(new THREE.BoxGeometry(legLen, t, widthZ), m);
-    pH.position.set(legLen * 0.5, t * 0.5, 0);
-    g.add(pH);
-
-    const pV = new THREE.Mesh(new THREE.BoxGeometry(t, legLen, widthZ), m);
-    pV.position.set(t * 0.5, legLen * 0.5, 0);
-    g.add(pV);
-
-    for (const zRib of [-widthZ * 0.34, widthZ * 0.34]) {
-      const rib = new THREE.Mesh(
-        new THREE.BoxGeometry(legLen * 0.9, legLen * 0.24, 0.009),
-        this.gunmetalCastMat
+    const buildLinkShape = (r1: number, r2: number, bow: number): THREE.Shape => {
+      const s = new THREE.Shape();
+      // Start at right side of proximal circular hub
+      s.absarc(0, 0, r1, -Math.PI * 0.85, 0.08, false);
+      s.bezierCurveTo(
+        r1 * 0.95 + bow,
+        length * 0.34,
+        r2 * 1.05 + bow * 0.8,
+        length * 0.68,
+        r2,
+        length
       );
-      rib.position.set(legLen * 0.42, legLen * 0.42, zRib);
-      rib.rotation.z = -Math.PI * 0.25;
-      g.add(rib);
+      s.absarc(0, length, r2, 0, Math.PI, false);
+      s.bezierCurveTo(
+        -r2 * 1.05 + bow * 0.6,
+        length * 0.68,
+        -r1 * 0.95 + bow * 0.4,
+        length * 0.34,
+        -r1 * Math.cos(0.15 * Math.PI),
+        -r1 * Math.sin(0.15 * Math.PI)
+      );
+      s.closePath();
+      return s;
+    };
 
-      const b1 = this.makeHexBolt(0.007, 0.009);
-      b1.position.set(legLen * 0.72, t, zRib);
-      g.add(b1);
+    const bev = Math.min(0.018, depthZ * 0.22);
+    const mainShape = buildLinkShape(rProx, rDist, curveBowX);
+    const mainGeo = new THREE.ExtrudeGeometry(mainShape, {
+      depth: Math.max(0.012, depthZ - bev * 2),
+      bevelEnabled: true,
+      bevelThickness: bev,
+      bevelSize: bev * 0.85,
+      bevelSegments: 4,
+    });
+    mainGeo.translate(0, 0, -(depthZ - bev * 2) * 0.5);
+    const mainMesh = new THREE.Mesh(mainGeo, bodyMat);
+    g.add(mainMesh);
 
-      const b2 = this.makeHexBolt(0.007, 0.009);
-      b2.rotation.z = -Math.PI * 0.5;
-      b2.position.set(t, legLen * 0.72, zRib);
-      g.add(b2);
+    // Sculpted recessed graphite weight-relief pocket along the web on both Z faces!
+    if (length > 0.38) {
+      const pShape = new THREE.Shape();
+      const y0 = rProx * 1.18;
+      const y1 = length - rDist * 1.18;
+      const pw0 = rProx * 0.42;
+      const pw1 = rDist * 0.38;
+      pShape.moveTo(pw0 + curveBowX * 0.25, y0);
+      pShape.bezierCurveTo(
+        pw0 + curveBowX * 0.85,
+        length * 0.42,
+        pw1 + curveBowX * 0.75,
+        length * 0.66,
+        pw1 + curveBowX * 0.2,
+        y1
+      );
+      pShape.absarc(curveBowX * 0.2, y1, pw1, 0, Math.PI, false);
+      pShape.bezierCurveTo(
+        -pw1 + curveBowX * 0.55,
+        length * 0.66,
+        -pw0 + curveBowX * 0.55,
+        length * 0.42,
+        -pw0 + curveBowX * 0.25,
+        y0
+      );
+      pShape.absarc(curveBowX * 0.25, y0, pw0, Math.PI, Math.PI * 2, false);
+
+      const pGeo = new THREE.ExtrudeGeometry(pShape, {
+        depth: depthZ + 0.006,
+        bevelEnabled: false,
+      });
+      pGeo.translate(0, 0, -(depthZ + 0.006) * 0.5);
+      const pocketInsert = new THREE.Mesh(pGeo, this.castCharcoalPocketMat);
+      g.add(pocketInsert);
     }
 
     return g;
   }
 
-  /** Tie-Rod Hydraulic / Hydropneumatic Cylinder with 4 Tie-Rods, Wiper Seal & JIC Ports */
-  private createTieRodCylinder(
-    barrelR: number,
+  /**
+   * Contoured Hydropneumatic / Hydraulic Cylinder (LatheGeometry barrel with rounded trunnion cap)
+   */
+  private createContouredCylinder(
+    radius: number,
     barrelLen: number,
     rodBaseLen: number,
-    paintMat?: THREE.Material
-  ): TieRodCylinderRef {
+    barrelMat: THREE.Material
+  ): ContouredCylinderRef {
     const group = new THREE.Group();
     const barrelGroup = new THREE.Group();
     const rodGroup = new THREE.Group();
     group.add(barrelGroup, rodGroup);
 
-    const glandW = barrelR * 2.35;
-    const glandH = Math.max(0.018, barrelLen * 0.11);
-    const yStart = barrelR * 0.65;
+    // Smooth revolved contoured barrel (rounded rear cap -> sleek body -> tapered wiper nose)
+    const pts = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(radius * 0.72, barrelLen * 0.02),
+      new THREE.Vector2(radius * 1.06, barrelLen * 0.09),
+      new THREE.Vector2(radius, barrelLen * 0.16),
+      new THREE.Vector2(radius, barrelLen * 0.86),
+      new THREE.Vector2(radius * 1.08, barrelLen * 0.92),
+      new THREE.Vector2(radius * 0.76, barrelLen),
+      new THREE.Vector2(0.0, barrelLen),
+    ];
+    const barrelMesh = new THREE.Mesh(new THREE.LatheGeometry(pts, 22), barrelMat);
+    barrelGroup.add(barrelMesh);
+
+    const wiperRing = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 0.8, radius * 0.86, barrelLen * 0.06, 20),
+      this.machinedAluminumMat
+    );
+    wiperRing.position.y = barrelLen * 0.98;
+    barrelGroup.add(wiperRing);
 
     const rearEye = new THREE.Mesh(
-      new THREE.CylinderGeometry(barrelR * 0.7, barrelR * 0.7, barrelR * 1.2, 12),
-      this.gunmetalCastMat
+      new THREE.CylinderGeometry(radius * 0.45, radius * 0.45, radius * 1.6, 14),
+      this.machinedAluminumMat
     );
     rearEye.rotation.x = Math.PI * 0.5;
     barrelGroup.add(rearEye);
 
-    const barrel = new THREE.Mesh(
-      new THREE.CylinderGeometry(barrelR, barrelR, barrelLen, 18),
-      paintMat || this.stealthCharcoalMat
+    // Chrome piston rod + spherical rod-end eye
+    const rodShaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 0.48, radius * 0.48, rodBaseLen, 16),
+      this.chromeShaftMat
     );
-    barrel.position.y = yStart + barrelLen * 0.5;
-    barrelGroup.add(barrel);
-
-    for (const gy of [yStart + glandH * 0.5, yStart + barrelLen - glandH * 0.5]) {
-      const gland = new THREE.Mesh(
-        new THREE.BoxGeometry(glandW, glandH, glandW),
-        this.gunmetalCastMat
-      );
-      gland.position.y = gy;
-      barrelGroup.add(gland);
-    }
-
-    const tieOff = glandW * 0.39;
-    const tieR = Math.max(0.0028, barrelR * 0.11);
-    for (const tx of [-tieOff, tieOff]) {
-      for (const tz of [-tieOff, tieOff]) {
-        const tr = new THREE.Mesh(
-          new THREE.CylinderGeometry(tieR, tieR, barrelLen + glandH * 0.3, 6),
-          this.hardChromeMat
-        );
-        tr.position.set(tx, yStart + barrelLen * 0.5, tz);
-        barrelGroup.add(tr);
-      }
-    }
-
-    const wiper = new THREE.Mesh(
-      new THREE.CylinderGeometry(barrelR * 0.7, barrelR * 0.76, glandH * 0.55, 14),
-      this.wiperTealMat
-    );
-    wiper.position.y = yStart + barrelLen + glandH * 0.25;
-    barrelGroup.add(wiper);
-
-    const rodR = barrelR * 0.56;
-    const rod = new THREE.Mesh(
-      new THREE.CylinderGeometry(rodR, rodR, rodBaseLen, 14),
-      this.hardChromeMat
-    );
-    rod.position.y = -rodBaseLen * 0.5 - barrelR * 0.55;
-    rodGroup.add(rod);
+    rodShaft.position.y = -rodBaseLen * 0.5;
+    rodGroup.add(rodShaft);
 
     const frontEye = new THREE.Mesh(
-      new THREE.CylinderGeometry(barrelR * 0.68, barrelR * 0.68, barrelR * 1.15, 12),
-      this.gunmetalCastMat
+      new THREE.CylinderGeometry(radius * 0.46, radius * 0.46, radius * 1.5, 14),
+      this.machinedAluminumMat
     );
     frontEye.rotation.x = Math.PI * 0.5;
     rodGroup.add(frontEye);
@@ -567,1435 +636,1384 @@ export class IndustrialRobotsLibrary {
     return { group, barrelGroup, rodGroup, barrelLen, rodBaseLen };
   }
 
-  private updateTieRodCylinder(
-    cyl: TieRodCylinderRef,
-    pA: THREE.Vector3,
-    pB: THREE.Vector3
+  private updateContouredCylinder(
+    cyl: ContouredCylinderRef,
+    pRear: THREE.Vector3,
+    pFront: THREE.Vector3
   ): void {
-    const delta = pB.clone().sub(pA);
-    const dist = Math.max(0.05, delta.length());
-    const dir = delta.multiplyScalar(1 / dist);
-    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    const dir = pFront.clone().sub(pRear);
+    const dist = Math.max(0.06, dir.length());
+    const unit = dir.clone().normalize();
+    const up = new THREE.Vector3(0, 1, 0);
 
-    cyl.barrelGroup.position.copy(pA);
-    cyl.barrelGroup.quaternion.copy(q);
+    cyl.barrelGroup.position.copy(pRear);
+    cyl.barrelGroup.quaternion.setFromUnitVectors(up, unit);
 
-    cyl.rodGroup.position.copy(pB);
-    cyl.rodGroup.quaternion.copy(q);
-    const needed = Math.max(0.12, dist - cyl.barrelLen * 0.72);
-    cyl.rodGroup.scale.set(1, needed / cyl.rodBaseLen, 1);
+    cyl.rodGroup.position.copy(pFront);
+    cyl.rodGroup.quaternion.setFromUnitVectors(up, unit);
+
+    const neededRod = Math.max(0.08, dist - cyl.barrelLen * 0.72);
+    cyl.rodGroup.scale.set(1, neededRod / cyl.rodBaseLen, 1);
   }
 
-  private createTubeConduit(
-    pts: THREE.Vector3[],
-    radius = 0.018,
-    mat?: THREE.Material
-  ): THREE.Mesh {
-    const curve = new THREE.CatmullRomCurve3(pts);
-    const geo = new THREE.TubeGeometry(curve, 22, radius, 10, false);
-    return new THREE.Mesh(geo, mat || this.corrugatedHoseMat);
+  /** Creates a smooth corrugated umbilical / hydraulic dress-pack tube */
+  private createDressPackTube(points: THREE.Vector3[], radius = 0.022): THREE.Mesh {
+    const curve = new THREE.CatmullRomCurve3(points);
+    const geo = new THREE.TubeGeometry(curve, 24, radius, 12, false);
+    return new THREE.Mesh(geo, this.corrugatedDressMat);
+  }
+
+  /**
+   * Builds a complete, cohesive, sculpted 6-Axis Articulated Cast-Aluminum Robot Arm Core
+   * (Used by #01 Spot-Welding, #02 Hollow-Wrist MIG, and #03 Inverted Overhead Rail Robot!)
+   * Base sits at y = 0 of `mountParent` (invert = false; orient mountParent for ceiling mount).
+   */
+  private buildSculpted6AxisRobotCore(
+    mountParent: THREE.Group,
+    bodyMat: THREE.Material,
+    opts: {
+      scale?: number;
+      withCounterbalance?: boolean;
+      hollowWrist?: boolean;
+    } = {}
+  ): Ergonomic6AxisRig {
+    const sc = opts.scale ?? 1.0;
+    const withCB = opts.withCounterbalance ?? true;
+
+    // 1. Revolved Waist Pedestal (y = 0 .. 0.34*sc)
+    const pedestalH = 0.34 * sc;
+    const waistBell = this.createRevolvedWaistPedestal(
+      0.33 * sc,
+      0.205 * sc,
+      pedestalH,
+      bodyMat
+    );
+    mountParent.add(waistBell);
+
+    // 2. J1 Slewing Shoulder Turret (organic ExtrudeGeometry twin-cheek casting!)
+    const j1Turret = new THREE.Group();
+    j1Turret.position.y = pedestalH;
+    mountParent.add(j1Turret);
+
+    // Revolved turret base pan transitioning smoothly from waist seal
+    const panPts = [
+      new THREE.Vector2(0.215 * sc, 0.0),
+      new THREE.Vector2(0.235 * sc, 0.06 * sc),
+      new THREE.Vector2(0.21 * sc, 0.13 * sc),
+      new THREE.Vector2(0.0, 0.13 * sc),
+    ];
+    const turretPan = new THREE.Mesh(new THREE.LatheGeometry(panPts, 30), bodyMat);
+    j1Turret.add(turretPan);
+
+    // Sculpted Cast Shoulder Cheeks (smooth sweeping forward J2 bearing boss + rear CB ear!)
+    const cheekShape = new THREE.Shape();
+    cheekShape.moveTo(-0.22 * sc, 0.08 * sc);
+    cheekShape.bezierCurveTo(
+      -0.25 * sc,
+      0.18 * sc,
+      -0.2 * sc,
+      0.28 * sc,
+      -0.1 * sc,
+      0.3 * sc
+    );
+    cheekShape.bezierCurveTo(
+      0.02 * sc,
+      0.34 * sc,
+      0.1 * sc,
+      0.38 * sc,
+      0.14 * sc,
+      0.32 * sc
+    );
+    cheekShape.absarc(0.11 * sc, 0.25 * sc, 0.115 * sc, 0.45, -1.25, true);
+    cheekShape.bezierCurveTo(
+      0.16 * sc,
+      0.11 * sc,
+      0.14 * sc,
+      0.06 * sc,
+      0.08 * sc,
+      0.06 * sc
+    );
+    cheekShape.closePath();
+
+    const cheekGeo = new THREE.ExtrudeGeometry(cheekShape, {
+      depth: 0.056 * sc,
+      bevelEnabled: true,
+      bevelThickness: 0.016 * sc,
+      bevelSize: 0.015 * sc,
+      bevelSegments: 4,
+    });
+
+    for (const zCheek of [-0.145 * sc, 0.089 * sc]) {
+      const cheekMesh = new THREE.Mesh(cheekGeo, bodyMat);
+      cheekMesh.position.z = zCheek;
+      j1Turret.add(cheekMesh);
+    }
+
+    // Vertical J1 servo drive motor sculpted smoothly behind shoulder arch
+    const j1Servo = this.createSculptedServoMotor(0.062 * sc, 0.2 * sc);
+    j1Servo.position.set(-0.08 * sc, 0.12 * sc, 0);
+    j1Turret.add(j1Servo);
+
+    // 3. J2 Shoulder Pivot & Ergonomic Curved Cast Lower Arm!
+    const j2Pos = new THREE.Vector3(0.11 * sc, 0.25 * sc, 0);
+    const j2LowerArm = new THREE.Group();
+    j2LowerArm.position.copy(j2Pos);
+    j1Turret.add(j2LowerArm);
+
+    // Harmonic RV-reducer domes + J2 side servo motor on shoulder axis
+    const leftShDome = this.createHarmonicReducerDome(0.112 * sc, 0.042 * sc);
+    leftShDome.rotation.x = -Math.PI * 0.5;
+    leftShDome.position.set(0.11 * sc, 0.25 * sc, -0.162 * sc);
+    j1Turret.add(leftShDome);
+
+    const j2Servo = this.createSculptedServoMotor(0.072 * sc, 0.19 * sc);
+    j2Servo.rotation.x = Math.PI * 0.5;
+    j2Servo.position.set(0.11 * sc, 0.25 * sc, 0.162 * sc);
+    j1Turret.add(j2Servo);
+
+    // Ergonomic S-Curved Cast Lower Arm Link spanning between twin shoulder cheeks!
+    const lowerArmLen = 0.88 * sc;
+    const castLowerArm = this.createErgonomicCastArmLink(
+      lowerArmLen,
+      0.112 * sc,
+      0.092 * sc,
+      0.135 * sc,
+      -0.065 * sc, // Signature forward-swept ergonomic S-curve!
+      bodyMat
+    );
+    j2LowerArm.add(castLowerArm);
+
+    // Optional Inline Hydropneumatic Counterbalance Cylinder (heavy payload models)
+    const cbRearAnchor = new THREE.Vector3(-0.17 * sc, 0.19 * sc, 0);
+    const cbArmLocalLug = new THREE.Vector3(-0.085 * sc, 0.22 * sc, 0);
+    let counterbalance: ContouredCylinderRef | undefined;
+    if (withCB) {
+      counterbalance = this.createContouredCylinder(
+        0.056 * sc,
+        0.26 * sc,
+        0.24 * sc,
+        this.stealthGraphiteMat
+      );
+      j1Turret.add(counterbalance.group);
+    }
+
+    // 4. J3 Sculpted Cast Elbow Housing + Rear Servo Cluster + Tapered Monocoque Forearm!
+    const j3ElbowGroup = new THREE.Group();
+    j3ElbowGroup.position.set(0, lowerArmLen, 0);
+    j2LowerArm.add(j3ElbowGroup);
+
+    for (const sgn of [-1, 1]) {
+      const elbDome = this.createHarmonicReducerDome(0.092 * sc, 0.036 * sc);
+      elbDome.rotation.x = sgn > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+      elbDome.position.z = sgn * 0.082 * sc;
+      j3ElbowGroup.add(elbDome);
+    }
+
+    // Sculpted Cast Elbow Upper Saddle (ExtrudeGeometry smooth hump transitioning into forearm!)
+    const elbShape = new THREE.Shape();
+    elbShape.moveTo(-0.22 * sc, -0.02 * sc);
+    elbShape.bezierCurveTo(
+      -0.25 * sc,
+      0.14 * sc,
+      -0.14 * sc,
+      0.22 * sc,
+      0.16 * sc,
+      0.2 * sc
+    );
+    elbShape.absarc(0.16 * sc, 0.115 * sc, 0.085 * sc, Math.PI * 0.5, -Math.PI * 0.5, true);
+    elbShape.bezierCurveTo(
+      0.06 * sc,
+      0.02 * sc,
+      0.06 * sc,
+      -0.08 * sc,
+      0.0 * sc,
+      -0.085 * sc
+    );
+    elbShape.absarc(0, 0, 0.088 * sc, -Math.PI * 0.5, Math.PI * 0.85, true);
+    elbShape.closePath();
+
+    const elbGeo = new THREE.ExtrudeGeometry(elbShape, {
+      depth: 0.125 * sc,
+      bevelEnabled: true,
+      bevelThickness: 0.018 * sc,
+      bevelSize: 0.016 * sc,
+      bevelSegments: 4,
+    });
+    elbGeo.translate(0, 0, -0.0625 * sc);
+    const elbCasting = new THREE.Mesh(elbGeo, bodyMat);
+    j3ElbowGroup.add(elbCasting);
+
+    // Compact Twin Rear Wrist-Drive Servo Motors nestled cleanly behind elbow casting
+    for (const zMot of [-0.042 * sc, 0.042 * sc]) {
+      const rearMot = this.createSculptedServoMotor(0.044 * sc, 0.15 * sc);
+      rearMot.rotation.z = Math.PI * 0.5;
+      rearMot.position.set(-0.18 * sc, 0.115 * sc, zMot);
+      j3ElbowGroup.add(rearMot);
+    }
+
+    // 5. J4 Tapered Monocoque Cast-Aluminum Forearm Roll Tube (LatheGeometry along +X!)
+    const j4ForearmRoll = new THREE.Group();
+    j4ForearmRoll.position.set(0.16 * sc, 0.115 * sc, 0);
+    j3ElbowGroup.add(j4ForearmRoll);
+
+    const forearmLen = 0.64 * sc;
+    const wristR = (opts.hollowWrist ? 0.062 : 0.054) * sc;
+    const faPts = [
+      new THREE.Vector2(0.084 * sc, 0.0),
+      new THREE.Vector2(0.086 * sc, forearmLen * 0.08),
+      new THREE.Vector2(0.076 * sc, forearmLen * 0.35),
+      new THREE.Vector2(wristR * 1.08, forearmLen * 0.84),
+      new THREE.Vector2(wristR, forearmLen),
+      new THREE.Vector2(0.0, forearmLen),
+    ];
+    const forearmGeo = new THREE.LatheGeometry(faPts, 26);
+    forearmGeo.rotateZ(-Math.PI * 0.5); // Orient along +X!
+    const forearmMesh = new THREE.Mesh(forearmGeo, bodyMat);
+    j4ForearmRoll.add(forearmMesh);
+
+    // Sleek graphite rotary seal ring at J4 roll joint
+    const j4Seal = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.087 * sc, 0.087 * sc, 0.022 * sc, 26),
+      this.stealthGraphiteMat
+    );
+    j4Seal.rotation.z = Math.PI * 0.5;
+    j4Seal.position.x = 0.012 * sc;
+    j4ForearmRoll.add(j4Seal);
+
+    // LeanID Integrated Corrugated Dress-Pack smoothly clamped over elbow into hollow forearm!
+    const leanDress = this.createDressPackTube(
+      [
+        new THREE.Vector3(-0.08 * sc, 0.06 * sc, 0.085 * sc),
+        new THREE.Vector3(0.06 * sc, 0.24 * sc, 0.055 * sc),
+        new THREE.Vector3(0.28 * sc, 0.21 * sc, 0.0),
+        new THREE.Vector3(0.48 * sc, 0.145 * sc, 0.0),
+      ],
+      0.021 * sc
+    );
+    j3ElbowGroup.add(leanDress);
+
+    // Moulded rubber strain-relief clamp collar holding LeanID dress-pack
+    const dressClamp = new THREE.Mesh(
+      new THREE.TorusGeometry(0.072 * sc, 0.011 * sc, 8, 20),
+      this.stealthGraphiteMat
+    );
+    dressClamp.rotation.y = Math.PI * 0.5;
+    dressClamp.position.set(0.32 * sc, 0.125 * sc, 0);
+    j3ElbowGroup.add(dressClamp);
+
+    // Sculpted Wrist Fork Cheeks (ExtrudeGeometry smooth rounded arms cradling J5!)
+    const wfShape = new THREE.Shape();
+    wfShape.moveTo(-0.02 * sc, -wristR * 0.92);
+    wfShape.lineTo(0.11 * sc, -wristR * 0.78);
+    wfShape.absarc(0.11 * sc, 0, wristR * 0.78, -Math.PI * 0.5, Math.PI * 0.5, false);
+    wfShape.lineTo(-0.02 * sc, wristR * 0.92);
+    wfShape.closePath();
+
+    const wfGeo = new THREE.ExtrudeGeometry(wfShape, {
+      depth: 0.022 * sc,
+      bevelEnabled: true,
+      bevelThickness: 0.006 * sc,
+      bevelSize: 0.006 * sc,
+      bevelSegments: 3,
+    });
+
+    for (const zFork of [-wristR * 0.95, wristR * 0.55]) {
+      const forkEar = new THREE.Mesh(wfGeo, bodyMat);
+      forkEar.position.set(forearmLen - 0.01 * sc, 0, zFork);
+      j4ForearmRoll.add(forkEar);
+    }
+
+    // 6. J5 Biaxial Wrist Pitch Sphere/Barrel + J6 ISO-9409 Tool Flange!
+    const j5WristPitch = new THREE.Group();
+    j5WristPitch.position.set(forearmLen + 0.11 * sc, 0, 0);
+    j4ForearmRoll.add(j5WristPitch);
+
+    const wristCore = new THREE.Mesh(
+      new THREE.SphereGeometry(wristR * 0.82, 22, 18),
+      this.stealthGraphiteMat
+    );
+    j5WristPitch.add(wristCore);
+
+    for (const sgn of [-1, 1]) {
+      const cap = new THREE.Mesh(
+        new THREE.CylinderGeometry(wristR * 0.52, wristR * 0.52, 0.018 * sc, 18),
+        this.machinedAluminumMat
+      );
+      cap.rotation.x = Math.PI * 0.5;
+      cap.position.z = sgn * wristR * 0.96;
+      j5WristPitch.add(cap);
+    }
+
+    // Tapered J5->J6 wrist nose cone
+    const nosePts = [
+      new THREE.Vector2(wristR * 0.76, 0.0),
+      new THREE.Vector2(wristR * 0.68, 0.065 * sc),
+      new THREE.Vector2(wristR * 0.78, 0.085 * sc),
+      new THREE.Vector2(0.0, 0.085 * sc),
+    ];
+    const wristNoseGeo = new THREE.LatheGeometry(nosePts, 22);
+    wristNoseGeo.rotateZ(-Math.PI * 0.5);
+    const wristNose = new THREE.Mesh(wristNoseGeo, this.stealthGraphiteMat);
+    j5WristPitch.add(wristNose);
+
+    const j6ToolFlange = new THREE.Group();
+    j6ToolFlange.position.set(0.092 * sc, 0, 0);
+    j5WristPitch.add(j6ToolFlange);
+
+    const isoDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(wristR * 0.78, wristR * 0.78, 0.018 * sc, 24),
+      this.machinedAluminumMat
+    );
+    isoDisc.rotation.z = Math.PI * 0.5;
+    j6ToolFlange.add(isoDisc);
+
+    return {
+      j1Turret,
+      j2LowerArm,
+      j3ElbowGroup,
+      j4ForearmRoll,
+      j5WristPitch,
+      j6ToolFlange,
+      counterbalance,
+      cbRearAnchor,
+      cbArmLocalLug,
+      lowerArmLen,
+    };
+  }
+
+  private syncCounterbalance(rig: Ergonomic6AxisRig): void {
+    if (!rig.counterbalance) return;
+    const armWorldInTurret = rig.cbArmLocalLug
+      .clone()
+      .applyAxisAngle(new THREE.Vector3(0, 0, 1), rig.j2LowerArm.rotation.z)
+      .add(rig.j2LowerArm.position);
+    this.updateContouredCylinder(rig.counterbalance, rig.cbRearAnchor, armWorldInTurret);
   }
 
   // ===========================================================================
-  // #01 — 6-AXIS ARTICULATED SERVO SPOT-WELDING C-GUN ROBOT (WLD-6X)
+  // #01 — SCULPTED 6-AXIS CAST-ALUMINUM SERVO SPOT-WELDING ROBOT (KR-240)
   // ===========================================================================
   private buildSpotWelding6AxisRobot(root: THREE.Group): (deploy: number, t: number) => void {
     const floorY = -1.25;
-    const armDecalMat = new THREE.MeshStandardMaterial({
-      map: this.robotOrangeStencilMap,
-      roughness: 0.35,
-      metalness: 0.25,
+    const baseMount = new THREE.Group();
+    baseMount.position.set(-0.22, floorY, 0);
+    root.add(baseMount);
+
+    // Chamfered octagonal machined steel floor anchor plinth
+    const plinthShape = new THREE.Shape();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const px = Math.cos(a) * 0.42;
+      const py = Math.sin(a) * 0.42;
+      if (i === 0) plinthShape.moveTo(px, py);
+      else plinthShape.lineTo(px, py);
+    }
+    plinthShape.closePath();
+    const plinthGeo = new THREE.ExtrudeGeometry(plinthShape, {
+      depth: 0.055,
+      bevelEnabled: true,
+      bevelThickness: 0.012,
+      bevelSize: 0.014,
+      bevelSegments: 3,
+    });
+    plinthGeo.rotateX(-Math.PI * 0.5);
+    plinthGeo.translate(0, 0.012, 0);
+    baseMount.add(new THREE.Mesh(plinthGeo, this.stealthGraphiteMat));
+
+    const robotMount = new THREE.Group();
+    robotMount.position.y = 0.067;
+    baseMount.add(robotMount);
+
+    const rig = this.buildSculpted6AxisRobotCore(robotMount, this.kukaOrangeCastMat, {
+      scale: 1.04,
+      withCounterbalance: true,
+      hollowWrist: false,
     });
 
-    // 1. 12-Bolt Octagonal Floor Pedestal + J1 Harmonic Waist Base
-    const baseGroup = new THREE.Group();
-    baseGroup.position.y = floorY;
-    root.add(baseGroup);
-
-    const basePlate = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.42, 0.45, 0.06, 8),
-      this.stealthCharcoalMat
-    );
-    basePlate.position.y = 0.03;
-    baseGroup.add(basePlate);
-
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const bolt = this.makeHexBolt(0.011, 0.015);
-      bolt.position.set(Math.cos(a) * 0.36, 0.06, Math.sin(a) * 0.36);
-      baseGroup.add(bolt);
-    }
-
-    const baseRiser = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.28, 0.34, 0.22, 24),
-      this.gunmetalCastMat
-    );
-    baseRiser.position.y = 0.17;
-    baseGroup.add(baseRiser);
-
-    // Side coolant & pneumatic FRL manifold block
-    const frlBox = new THREE.Mesh(
-      new THREE.BoxGeometry(0.16, 0.14, 0.12),
-      this.brushedAluminumMat
-    );
-    frlBox.position.set(0, 0.18, 0.34);
-    baseGroup.add(frlBox);
-
-    // 2. J1 Slewing Waist Turret + Counterbalance Cylinder Clevis
-    const j1Turret = new THREE.Group();
-    j1Turret.position.y = floorY + 0.28;
-    root.add(j1Turret);
-
-    const turretCast = new THREE.Mesh(
-      new THREE.BoxGeometry(0.46, 0.32, 0.38),
-      this.kukaOrangeMat
-    );
-    turretCast.position.set(-0.04, 0.16, 0);
-    j1Turret.add(turretCast);
-
-    // Rear J1 vertical servo motor + brass encoder cap
-    const j1Motor = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.085, 0.085, 0.26, 16),
-      this.stealthCharcoalMat
-    );
-    j1Motor.position.set(-0.32, 0.24, 0);
-    j1Turret.add(j1Motor);
-
-    // Rear Twin-Ear Clevis for Hydropneumatic Counterbalance Cylinder!
-    const cbRearClevis = this.createTwinEarClevisBracket(0.095, 0.08, 0.095, this.gunmetalCastMat);
-    cbRearClevis.rotation.z = Math.PI * 0.32;
-    cbRearClevis.position.set(-0.26, 0.16, 0);
-    j1Turret.add(cbRearClevis);
-
-    // J2 Shoulder Pivot Joint
-    const j2ShoulderJoint = this.createHarmonicServoJoint(0.15, 0.36, 12, this.stealthCharcoalMat);
-    j2ShoulderJoint.position.set(0.12, 0.28, 0);
-    j1Turret.add(j2ShoulderJoint);
-
-    // 3. J2 Lower Arm + Tie-Rod Counterbalance Cylinder
-    const j2Arm = new THREE.Group();
-    j2Arm.position.set(0.12, 0.28, 0);
-    j1Turret.add(j2Arm);
-
-    for (const zSide of [-0.14, 0.14]) {
-      const spar = new THREE.Mesh(
-        new THREE.BoxGeometry(0.22, 0.96, 0.065),
-        armDecalMat
-      );
-      spar.position.set(0, 0.46, zSide);
-      j2Arm.add(spar);
-    }
-    const armBridge = new THREE.Mesh(
-      new THREE.BoxGeometry(0.18, 0.56, 0.22),
-      this.kukaOrangeMat
-    );
-    armBridge.position.set(0, 0.46, 0);
-    j2Arm.add(armBridge);
-
-    // Counterbalance front clevis lug on J2 arm
-    const cbFrontClevis = this.createTwinEarClevisBracket(0.09, 0.075, 0.09, this.gunmetalCastMat);
-    cbFrontClevis.rotation.z = Math.PI * 0.5;
-    cbFrontClevis.position.set(-0.11, 0.36, 0);
-    j2Arm.add(cbFrontClevis);
-
-    const cbCylinder = this.createTieRodCylinder(0.052, 0.42, 0.44, this.stealthCharcoalMat);
-    j1Turret.add(cbCylinder.group);
-
-    // 4. J3 Elbow + Forearm + Triple Wrist Servo Motors + Dress-Pack Umbilical
-    const j3Elbow = new THREE.Group();
-    j3Elbow.position.set(0, 0.92, 0);
-    j2Arm.add(j3Elbow);
-
-    const j3Joint = this.createHarmonicServoJoint(0.125, 0.32, 10, this.stealthCharcoalMat);
-    j3Elbow.add(j3Joint);
-
-    const forearmHousing = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.22, 0.22),
-      this.kukaOrangeMat
-    );
-    forearmHousing.position.set(-0.08, 0.14, 0);
-    j3Elbow.add(forearmHousing);
-
-    // Rear wrist drive servo triad
-    for (const [my, mz] of [
-      [0.2, -0.06],
-      [0.2, 0.06],
-      [0.1, 0.0],
-    ]) {
-      const wMotor = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.042, 0.042, 0.18, 12),
-        this.stealthCharcoalMat
-      );
-      wMotor.rotation.z = Math.PI * 0.5;
-      wMotor.position.set(-0.34, my, mz);
-      j3Elbow.add(wMotor);
-    }
-
-    const forearmTube = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.068, 0.082, 0.72, 18),
-      armDecalMat
-    );
-    forearmTube.rotation.z = Math.PI * 0.5;
-    forearmTube.position.set(0.42, 0.14, 0);
-    j3Elbow.add(forearmTube);
-
-    // Corrugated black dress-pack umbilical conduit looped cleanly over forearm + bolted saddle clamps!
-    const dressPack = this.createTubeConduit(
+    // Lower waist-to-elbow flexible corrugated umbilical loop
+    const waistDress = this.createDressPackTube(
       [
-        new THREE.Vector3(-0.18, 0.24, 0.08),
-        new THREE.Vector3(0.16, 0.38, 0.11),
-        new THREE.Vector3(0.52, 0.32, 0.08),
-        new THREE.Vector3(0.76, 0.2, 0.04),
+        new THREE.Vector3(-0.22, 0.14, 0.14),
+        new THREE.Vector3(-0.28, 0.52, 0.19),
+        new THREE.Vector3(-0.1, 0.88, 0.15),
       ],
-      0.024
+      0.023
     );
-    j3Elbow.add(dressPack);
+    rig.j1Turret.add(waistDress);
 
-    for (const cx of [0.16, 0.52]) {
-      const clampRing = new THREE.Mesh(
-        new THREE.TorusGeometry(0.03, 0.008, 8, 14),
-        this.brushedAluminumMat
-      );
-      clampRing.rotation.y = Math.PI * 0.5;
-      clampRing.position.set(cx, cx < 0.3 ? 0.38 : 0.32, cx < 0.3 ? 0.11 : 0.08);
-      j3Elbow.add(clampRing);
-    }
+    // =========================================================================
+    // SCULPTED MONOCOQUE CAST-ALUMINUM SERVO C-FRAME SPOT-WELDING GUN!
+    // =========================================================================
+    const gunRoot = new THREE.Group();
+    rig.j6ToolFlange.add(gunRoot);
 
-    // 5. J5 Wrist Pitch + Servo C-Frame Spot-Welding Gun + CuCrZr Copper Electrodes + Plasma Arc!
-    const wristGroup = new THREE.Group();
-    wristGroup.position.set(0.8, 0.14, 0);
-    j3Elbow.add(wristGroup);
+    // Compact rounded medium-frequency inverter weld transformer smoothly mounted behind yoke
+    const mfTransformer = this.createSculptedServoMotor(0.068, 0.16);
+    mfTransformer.rotation.z = -Math.PI * 0.5;
+    mfTransformer.position.set(0.02, 0.065, 0);
+    gunRoot.add(mfTransformer);
 
-    const wristJoint = this.createHarmonicServoJoint(0.078, 0.15, 8, this.gunmetalCastMat);
-    wristGroup.add(wristJoint);
+    // Sweeping Monocoque Cast-Aluminum C-Frame Yoke (ExtrudeGeometry with deep fillets!)
+    const cShape = new THREE.Shape();
+    cShape.moveTo(0.02, -0.04);
+    cShape.lineTo(0.14, 0.15);
+    cShape.bezierCurveTo(0.2, 0.21, 0.34, 0.21, 0.39, 0.14);
+    cShape.lineTo(0.39, 0.07);
+    cShape.lineTo(0.31, 0.07);
+    cShape.bezierCurveTo(0.28, 0.12, 0.2, 0.12, 0.16, 0.06);
+    cShape.bezierCurveTo(0.12, -0.02, 0.12, -0.14, 0.22, -0.18);
+    cShape.bezierCurveTo(0.28, -0.2, 0.35, -0.18, 0.38, -0.11);
+    cShape.lineTo(0.43, -0.11);
+    cShape.bezierCurveTo(0.42, -0.25, 0.28, -0.29, 0.14, -0.24);
+    cShape.bezierCurveTo(0.03, -0.2, 0.0, -0.11, 0.02, -0.04);
+    cShape.closePath();
 
-    // ISO Bolted Tool-Changer Adapter Flange
-    const toolChanger = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.085, 0.085, 0.06, 16),
-      this.brushedAluminumMat
+    const cFrameGeo = new THREE.ExtrudeGeometry(cShape, {
+      depth: 0.048,
+      bevelEnabled: true,
+      bevelThickness: 0.01,
+      bevelSize: 0.009,
+      bevelSegments: 4,
+    });
+    cFrameGeo.translate(0, 0, -0.024);
+    const cFrameMesh = new THREE.Mesh(cFrameGeo, this.machinedAluminumMat);
+    gunRoot.add(cFrameMesh);
+
+    // Revolved Roller-Screw Linear Servo Actuator mounted vertically atop upper C-arm!
+    const gunServoAct = this.createSculptedServoMotor(0.042, 0.17);
+    gunServoAct.position.set(0.35, 0.11, 0);
+    gunRoot.add(gunServoAct);
+
+    // Moving Upper CuCrZr Copper Electrode Ram + Conical Weld Cap!
+    const upperElectrodeGroup = new THREE.Group();
+    upperElectrodeGroup.position.set(0.35, 0.07, 0);
+    gunRoot.add(upperElectrodeGroup);
+
+    const servoPlunger = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.016, 0.016, 0.085, 16),
+      this.chromeShaftMat
     );
-    toolChanger.rotation.z = Math.PI * 0.5;
-    toolChanger.position.x = 0.09;
-    wristGroup.add(toolChanger);
+    servoPlunger.position.y = -0.035;
+    upperElectrodeGroup.add(servoPlunger);
 
-    // Heavy Forged Aluminum Spot-Welding C-Frame Yoke + MFDC Weld Transformer!
-    const spotGun = new THREE.Group();
-    spotGun.position.x = 0.14;
-    wristGroup.add(spotGun);
-
-    const transformerBox = new THREE.Mesh(
-      new THREE.BoxGeometry(0.22, 0.22, 0.18),
-      this.yaskawaCyanBlueMat
+    const upperCopperHolder = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.015, 0.011, 0.065, 16),
+      this.copperElectrodeMat
     );
-    transformerBox.position.set(0.11, 0.04, 0);
-    spotGun.add(transformerBox);
+    upperCopperHolder.position.y = -0.095;
+    upperElectrodeGroup.add(upperCopperHolder);
 
-    // Brass water-cooling manifold + blue coolant loop
-    const coolManifold = new THREE.Mesh(
-      new THREE.BoxGeometry(0.06, 0.08, 0.12),
-      this.brassManifoldMat
-    );
-    coolManifold.position.set(0.08, 0.17, 0);
-    spotGun.add(coolManifold);
-
-    const coolantLoop = this.createTubeConduit(
-      [
-        new THREE.Vector3(0.08, 0.19, 0.04),
-        new THREE.Vector3(0.26, 0.24, 0.07),
-        new THREE.Vector3(0.46, 0.18, 0.03),
-      ],
-      0.008,
-      this.coolantBlueTubeMat
-    );
-    spotGun.add(coolantLoop);
-
-    // Lower Fixed C-Frame Jaw Arm + Bolted Gusset + Tapered Copper Electrode Shank
-    const cSpine = new THREE.Mesh(
-      new THREE.BoxGeometry(0.08, 0.46, 0.09),
-      this.brushedAluminumMat
-    );
-    cSpine.position.set(0.24, -0.06, 0);
-    spotGun.add(cSpine);
-
-    const lowerJawBeam = new THREE.Mesh(
-      new THREE.BoxGeometry(0.38, 0.075, 0.085),
-      this.brushedAluminumMat
-    );
-    lowerJawBeam.position.set(0.4, -0.26, 0);
-    spotGun.add(lowerJawBeam);
-
-    const cGusset = this.createBoltedGussetBracket(0.11, 0.092, this.gunmetalCastMat);
-    cGusset.position.set(0.28, -0.22, 0);
-    spotGun.add(cGusset);
-
+    // Stationary Curved Lower Copper Electrode Shank + Conical Weld Cap!
+    const lowerShankCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.4, -0.13, 0),
+      new THREE.Vector3(0.37, -0.095, 0),
+      new THREE.Vector3(0.35, -0.055, 0),
+    ]);
     const lowerCopperShank = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.018, 0.024, 0.14, 14),
-      this.electrodeCopperMat
+      new THREE.TubeGeometry(lowerShankCurve, 14, 0.013, 14, false),
+      this.copperElectrodeMat
     );
-    lowerCopperShank.position.set(0.55, -0.16, 0);
-    spotGun.add(lowerCopperShank);
+    gunRoot.add(lowerCopperShank);
 
-    const lowerTipCap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.008, 0.018, 0.032, 14),
-      this.electrodeCopperMat
+    const lowerWeldCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.008, 0.013, 0.024, 14),
+      this.copperElectrodeMat
     );
-    lowerTipCap.position.set(0.55, -0.075, 0);
-    spotGun.add(lowerTipCap);
+    lowerWeldCap.position.set(0.35, -0.044, 0);
+    gunRoot.add(lowerWeldCap);
 
-    // Upper Servo-Linear Electrode Actuator + Moving Copper Electrode + Flexible Copper Shunt!
-    const upperServoHousing = new THREE.Mesh(
-      new THREE.BoxGeometry(0.36, 0.095, 0.095),
-      this.gunmetalCastMat
-    );
-    upperServoHousing.position.set(0.4, 0.2, 0);
-    spotGun.add(upperServoHousing);
-
-    const upperServoMotor = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.042, 0.042, 0.22, 14),
-      this.stealthCharcoalMat
-    );
-    upperServoMotor.position.set(0.55, 0.32, 0);
-    spotGun.add(upperServoMotor);
-
-    // Laminated Copper Power Shunt Ribbon
-    const copperShunt = this.createTubeConduit(
-      [
-        new THREE.Vector3(0.22, 0.09, -0.06),
-        new THREE.Vector3(0.38, 0.14, -0.09),
-        new THREE.Vector3(0.52, 0.1, -0.05),
-      ],
-      0.014,
-      this.electrodeCopperMat
-    );
-    spotGun.add(copperShunt);
-
-    const movingUpperElectrode = new THREE.Group();
-    movingUpperElectrode.position.set(0.55, 0.12, 0);
-    spotGun.add(movingUpperElectrode);
-
-    const chromePlunger = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.022, 0.022, 0.14, 14),
-      this.hardChromeMat
-    );
-    chromePlunger.position.y = 0.04;
-    movingUpperElectrode.add(chromePlunger);
-
-    const upperCopperShank = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.022, 0.018, 0.11, 14),
-      this.electrodeCopperMat
-    );
-    upperCopperShank.position.y = -0.06;
-    movingUpperElectrode.add(upperCopperShank);
-
-    const upperTipCap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.018, 0.008, 0.032, 14),
-      this.electrodeCopperMat
-    );
-    upperTipCap.position.y = -0.13;
-    movingUpperElectrode.add(upperTipCap);
-
-    // Live Electric Spot-Weld Plasma Core + Spark Corona at Weld Pinch Point!
-    const weldArcGroup = new THREE.Group();
-    weldArcGroup.position.set(0.55, -0.055, 0);
-    spotGun.add(weldArcGroup);
-
-    const plasmaCore = new THREE.Mesh(
-      new THREE.SphereGeometry(0.032, 14, 14),
+    // Pulsing Spot-Weld Plasma Halo between copper electrode tips!
+    const weldSpotCore = new THREE.Mesh(
+      new THREE.SphereGeometry(0.02, 16, 12),
       this.weldArcPlasmaEmitMat
     );
-    weldArcGroup.add(plasmaCore);
+    weldSpotCore.position.set(0.35, -0.028, 0);
+    gunRoot.add(weldSpotCore);
 
-    const sparkHalo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.052, 0.007, 8, 18),
+    const weldSparkHalo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.032, 0.005, 8, 20),
       this.weldSparkAmberEmitMat
     );
-    sparkHalo.rotation.x = Math.PI * 0.5;
-    weldArcGroup.add(sparkHalo);
+    weldSparkHalo.rotation.x = Math.PI * 0.5;
+    weldSparkHalo.position.set(0.35, -0.028, 0);
+    gunRoot.add(weldSparkHalo);
 
     return (deploy: number, t: number) => {
-      j1Turret.rotation.y = Math.sin(t * 0.65) * 0.42;
-      const sAngle = THREE.MathUtils.lerp(0.18, -0.34, deploy);
-      j2Arm.rotation.z = sAngle;
-      j3Elbow.rotation.z = THREE.MathUtils.lerp(-0.36, 0.24, deploy);
-      wristGroup.rotation.z = THREE.MathUtils.lerp(0.18, 0.1, deploy);
-      spotGun.rotation.x = Math.sin(t * 1.1) * 0.18;
+      rig.j1Turret.rotation.y = Math.sin(t * 0.52) * 0.34;
+      const j2Ang = THREE.MathUtils.lerp(0.14, -0.32, deploy);
+      const j3Ang = THREE.MathUtils.lerp(-0.18, 0.28, deploy);
+      rig.j2LowerArm.rotation.z = j2Ang;
+      rig.j3ElbowGroup.rotation.z = j3Ang;
+      rig.j4ForearmRoll.rotation.x = Math.sin(t * 0.9) * 0.25;
+      rig.j5WristPitch.rotation.z = -(j2Ang + j3Ang) - 0.12;
+      rig.j6ToolFlange.rotation.x = Math.sin(t * 0.7) * 0.18;
 
-      // Electrode pinch stroke: closes onto weld point when deploy > 0.55!
-      const pinch = THREE.MathUtils.clamp((deploy - 0.35) / 0.55, 0, 1);
-      movingUpperElectrode.position.y = THREE.MathUtils.lerp(0.14, 0.072, pinch);
+      this.syncCounterbalance(rig);
 
-      const firing = pinch > 0.82;
-      weldArcGroup.visible = firing;
-      if (firing) {
-        const flicker = 0.85 + Math.sin(t * 38.0) * 0.28;
-        weldArcGroup.scale.setScalar(flicker);
-      }
-
-      // Live Tie-Rod Counterbalance Cylinder between turret rear clevis & J2 front lug
-      const pRear = new THREE.Vector3(-0.28, 0.2, 0);
-      const pFront = new THREE.Vector3(-0.14, 0.36, 0)
-        .applyAxisAngle(new THREE.Vector3(0, 0, 1), sAngle)
-        .add(j2Arm.position);
-      this.updateTieRodCylinder(cbCylinder, pRear, pFront);
+      // Servo spot-gun pinch stroke + pulsing weld plasma when electrodes meet!
+      const pinch = Math.pow(Math.sin(t * 2.4) * 0.5 + 0.5, 1.6);
+      upperElectrodeGroup.position.y = THREE.MathUtils.lerp(0.11, 0.092, pinch);
+      const arcGlow = pinch > 0.72 ? (pinch - 0.72) / 0.28 : 0.08;
+      weldSpotCore.scale.setScalar(0.35 + arcGlow * 0.95);
+      weldSparkHalo.scale.setScalar(0.4 + arcGlow * 1.15);
     };
   }
 
   // ===========================================================================
-  // #02 — ROBOTIC MIG/TIG ARC-WELDING CELL & 2-AXIS ROTARY POSITIONER (MIG-CELL)
+  // #02 — ERGONOMIC HOLLOW-WRIST MIG ARC-WELDING CELL & SKYHOOK POSITIONER
   // ===========================================================================
   private buildMigArcWeldingCellRobot(root: THREE.Group): (deploy: number, t: number) => void {
     const floorY = -1.15;
-    const blueArmMat = new THREE.MeshStandardMaterial({
-      map: this.arcCyanStencilMap,
-      roughness: 0.35,
-      metalness: 0.3,
+
+    // 1. Chamfered Rounded-Corner Steel Cell Base Platform (ExtrudeGeometry — NO sharp box slab!)
+    const skidW = 2.08;
+    const skidD = 1.16;
+    const rCorner = 0.14;
+    const skidShape = new THREE.Shape();
+    skidShape.moveTo(-skidW * 0.5 + rCorner, -skidD * 0.5);
+    skidShape.lineTo(skidW * 0.5 - rCorner, -skidD * 0.5);
+    skidShape.absarc(skidW * 0.5 - rCorner, -skidD * 0.5 + rCorner, rCorner, -Math.PI * 0.5, 0, false);
+    skidShape.lineTo(skidW * 0.5, skidD * 0.5 - rCorner);
+    skidShape.absarc(skidW * 0.5 - rCorner, skidD * 0.5 - rCorner, rCorner, 0, Math.PI * 0.5, false);
+    skidShape.lineTo(-skidW * 0.5 + rCorner, skidD * 0.5);
+    skidShape.absarc(-skidW * 0.5 + rCorner, skidD * 0.5 - rCorner, rCorner, Math.PI * 0.5, Math.PI, false);
+    skidShape.lineTo(-skidW * 0.5, -skidD * 0.5 + rCorner);
+    skidShape.absarc(-skidW * 0.5 + rCorner, -skidD * 0.5 + rCorner, rCorner, Math.PI, Math.PI * 1.5, false);
+
+    const skidGeo = new THREE.ExtrudeGeometry(skidShape, {
+      depth: 0.068,
+      bevelEnabled: true,
+      bevelThickness: 0.014,
+      bevelSize: 0.014,
+      bevelSegments: 3,
     });
-    const spoolMat = new THREE.MeshStandardMaterial({
-      map: this.copperWireSpoolMap,
-      roughness: 0.25,
-      metalness: 0.9,
+    skidGeo.rotateX(-Math.PI * 0.5);
+    skidGeo.translate(0, floorY + 0.014, 0);
+    root.add(new THREE.Mesh(skidGeo, this.stealthGraphiteMat));
+
+    // Safety hazard trim along front & back edges of rounded cell platform
+    for (const sz of [-1, 1]) {
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(1.68, 0.036, 0.012),
+        this.hazardStripeMat
+      );
+      strip.position.set(0, floorY + 0.048, sz * (skidD * 0.5 + 0.008));
+      root.add(strip);
+    }
+
+    // 2. Sculpted Hollow-Wrist 6-Axis Arc Welding Robot (-X station, ABB Graphite-White!)
+    const robotBase = new THREE.Group();
+    robotBase.position.set(-0.56, floorY + 0.096, 0);
+    root.add(robotBase);
+
+    const rig = this.buildSculpted6AxisRobotCore(robotBase, this.abbGraphiteWhiteMat, {
+      scale: 0.88,
+      withCounterbalance: false,
+      hollowWrist: true,
     });
 
-    // 1. Heavy Bolted Steel Welding Cell Floor Skid Base
-    const skidGroup = new THREE.Group();
-    skidGroup.position.y = floorY;
-    root.add(skidGroup);
+    // Enclosed Rear 4-Roll MIG Wire Feeder + Tinted Spool Dome on Elbow!
+    const spoolUnit = new THREE.Group();
+    spoolUnit.position.set(-0.19, 0.22, 0);
+    rig.j3ElbowGroup.add(spoolUnit);
 
-    const skidDeck = new THREE.Mesh(
-      new THREE.BoxGeometry(2.55, 0.08, 1.24),
-      this.stealthCharcoalMat
+    const feederCradle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.055, 0.068, 0.11, 20),
+      this.kukaOrangeCastMat
     );
-    skidDeck.position.y = 0.04;
-    skidGroup.add(skidDeck);
+    spoolUnit.add(feederCradle);
 
-    // Side H-beam edge rails + corner anchor bolts
-    for (const zEdge of [-0.58, 0.58]) {
-      const rail = new THREE.Mesh(
-        new THREE.BoxGeometry(2.58, 0.11, 0.08),
-        this.gunmetalCastMat
-      );
-      rail.position.set(0, 0.055, zEdge);
-      skidGroup.add(rail);
-    }
-
-    // Automatic Torch Nozzle Reamer & Wire-Cutter Cleaning Station at front corner!
-    const reamerStation = new THREE.Group();
-    reamerStation.position.set(-0.22, 0.08, 0.44);
-    const reamerPost = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.036, 0.045, 0.52, 14),
-      this.gunmetalCastMat
+    const copperReel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.095, 0.095, 0.068, 24),
+      this.copperSpoolMat
     );
-    reamerPost.position.y = 0.26;
-    reamerStation.add(reamerPost);
-    const reamerHead = new THREE.Mesh(
-      new THREE.BoxGeometry(0.16, 0.12, 0.14),
-      this.yaskawaCyanBlueMat
+    copperReel.rotation.x = Math.PI * 0.5;
+    copperReel.position.y = 0.11;
+    spoolUnit.add(copperReel);
+
+    // Sleek protective smoked polycarbonate clam-shell cover over wire spool
+    const polyDome = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.108, 0.108, 0.082, 24, 1, false, 0, Math.PI * 1.35),
+      this.tintedPolyCoverMat
     );
-    reamerHead.position.y = 0.54;
-    reamerStation.add(reamerHead);
-    const antiSpatterCup = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.038, 0.032, 0.08, 14),
-      this.brassManifoldMat
+    polyDome.rotation.x = Math.PI * 0.5;
+    polyDome.rotation.z = -0.35;
+    polyDome.position.y = 0.11;
+    spoolUnit.add(polyDome);
+
+    // Hollow-Wrist Curved Chrome Swan-Neck MIG Torch + Tapered Copper Gas Nozzle!
+    const torchRoot = new THREE.Group();
+    rig.j6ToolFlange.add(torchRoot);
+
+    const collisionMount = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.028, 0.036, 0.065, 18),
+      this.stealthGraphiteMat
     );
-    antiSpatterCup.position.set(0.04, 0.62, 0);
-    reamerStation.add(antiSpatterCup);
-    skidGroup.add(reamerStation);
+    collisionMount.rotation.z = -Math.PI * 0.5;
+    collisionMount.position.x = 0.032;
+    torchRoot.add(collisionMount);
 
-    // 2. 6-Axis Hollow-Wrist MIG/TIG Arc-Welding Robot on Bolted Riser Pedestal (-X side)
-    const riserPedestal = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.24, 0.28, 0.36, 20),
-      this.gunmetalCastMat
+    const neckCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.062, 0, 0),
+      new THREE.Vector3(0.145, 0.012, 0),
+      new THREE.Vector3(0.205, -0.038, 0),
+      new THREE.Vector3(0.235, -0.095, 0),
+    ]);
+    const swanNeck = new THREE.Mesh(
+      new THREE.TubeGeometry(neckCurve, 18, 0.011, 14, false),
+      this.chromeShaftMat
     );
-    riserPedestal.position.set(-0.78, 0.26, 0);
-    skidGroup.add(riserPedestal);
-
-    for (let g = 0; g < 4; g++) {
-      const ga = (g / 4) * Math.PI * 2 + Math.PI * 0.25;
-      const gus = this.createBoltedGussetBracket(0.12, 0.075, this.brushedAluminumMat);
-      gus.position.set(-0.78 + Math.cos(ga) * 0.24, 0.08, Math.sin(ga) * 0.24);
-      gus.rotation.y = -ga;
-      skidGroup.add(gus);
-    }
-
-    const robotWaist = new THREE.Group();
-    robotWaist.position.set(-0.78, floorY + 0.44, 0);
-    root.add(robotWaist);
-
-    const waistHousing = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.21, 0.23, 0.22, 20),
-      this.yaskawaCyanBlueMat
-    );
-    waistHousing.position.y = 0.11;
-    robotWaist.add(waistHousing);
-
-    const shoulderJoint = this.createHarmonicServoJoint(0.13, 0.28, 10, this.stealthCharcoalMat);
-    shoulderJoint.position.set(0.06, 0.24, 0);
-    robotWaist.add(shoulderJoint);
-
-    const lowerArm = new THREE.Group();
-    lowerArm.position.set(0.06, 0.24, 0);
-    robotWaist.add(lowerArm);
-
-    const lowerArmBody = new THREE.Mesh(
-      new THREE.BoxGeometry(0.18, 0.78, 0.19),
-      blueArmMat
-    );
-    lowerArmBody.position.set(0, 0.38, 0);
-    lowerArm.add(lowerArmBody);
-
-    const elbowGroup = new THREE.Group();
-    elbowGroup.position.set(0, 0.76, 0);
-    lowerArm.add(elbowGroup);
-
-    elbowGroup.add(this.createHarmonicServoJoint(0.105, 0.24, 8, this.stealthCharcoalMat));
-
-    // Rear-Mounted 4-Roll MIG Wire Feeder + Gleaming Copper Welding Wire Spool!
-    const wireFeederBox = new THREE.Mesh(
-      new THREE.BoxGeometry(0.24, 0.16, 0.16),
-      this.stealthCharcoalMat
-    );
-    wireFeederBox.position.set(-0.18, 0.14, 0);
-    elbowGroup.add(wireFeederBox);
-
-    const spoolBracket = this.createBoltedGussetBracket(0.12, 0.06, this.brushedAluminumMat);
-    spoolBracket.position.set(-0.3, 0.18, 0);
-    spoolBracket.rotation.z = Math.PI * 0.5;
-    elbowGroup.add(spoolBracket);
-
-    const wireSpool = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.115, 0.115, 0.085, 24),
-      spoolMat
-    );
-    wireSpool.rotation.x = Math.PI * 0.5;
-    wireSpool.position.set(-0.38, 0.24, 0);
-    elbowGroup.add(wireSpool);
-
-    for (const zRim of [-0.046, 0.046]) {
-      const clearRim = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.13, 0.13, 0.006, 24),
-        this.brushedAluminumMat
-      );
-      clearRim.rotation.x = Math.PI * 0.5;
-      clearRim.position.set(-0.38, 0.24, zRim);
-      elbowGroup.add(clearRim);
-    }
-
-    // Hollow-Wrist Forearm + Curved Brass Swan-Neck MIG Welding Torch!
-    const hollowForearm = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.062, 0.078, 0.68, 18),
-      this.yaskawaCyanBlueMat
-    );
-    hollowForearm.rotation.z = Math.PI * 0.5;
-    hollowForearm.position.set(0.34, 0.11, 0);
-    elbowGroup.add(hollowForearm);
-
-    const torchWrist = new THREE.Group();
-    torchWrist.position.set(0.7, 0.11, 0);
-    elbowGroup.add(torchWrist);
-
-    torchWrist.add(this.createHarmonicServoJoint(0.062, 0.11, 8, this.gunmetalCastMat));
-
-    // Shock-sensor collision clutch + curved brass swan-neck torch + copper gas nozzle!
-    const clutchMount = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.048, 0.052, 0.08, 14),
-      this.stealthCharcoalMat
-    );
-    clutchMount.rotation.z = Math.PI * 0.5;
-    clutchMount.position.x = 0.06;
-    torchWrist.add(clutchMount);
-
-    const swanNeck = this.createTubeConduit(
-      [
-        new THREE.Vector3(0.09, 0, 0),
-        new THREE.Vector3(0.2, -0.03, 0),
-        new THREE.Vector3(0.28, -0.14, 0),
-      ],
-      0.015,
-      this.brassManifoldMat
-    );
-    torchWrist.add(swanNeck);
+    torchRoot.add(swanNeck);
 
     const gasNozzle = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.014, 0.022, 0.075, 14),
-      this.electrodeCopperMat
+      new THREE.CylinderGeometry(0.01, 0.016, 0.058, 16),
+      this.copperElectrodeMat
     );
-    gasNozzle.position.set(0.3, -0.18, 0);
-    gasNozzle.rotation.z = 0.48;
-    torchWrist.add(gasNozzle);
+    gasNozzle.position.set(0.248, -0.122, 0);
+    gasNozzle.rotation.z = 0.46;
+    torchRoot.add(gasNozzle);
 
-    // Blazing Cyan-White MIG Arc Plasma Cone at Torch Tip!
-    const migArcPlasma = new THREE.Mesh(
-      new THREE.ConeGeometry(0.038, 0.095, 14),
+    const arcTipPlasma = new THREE.Mesh(
+      new THREE.SphereGeometry(0.018, 16, 12),
       this.weldArcPlasmaEmitMat
     );
-    migArcPlasma.position.set(0.33, -0.23, 0);
-    migArcPlasma.rotation.z = 0.48;
-    torchWrist.add(migArcPlasma);
+    arcTipPlasma.position.set(0.262, -0.152, 0);
+    torchRoot.add(arcTipPlasma);
 
-    // 3. 2-Axis Headstock/Tailstock Tilt-Rotate Welding Positioner + Clamped Turbine Weldment (+X)
-    const posStand = new THREE.Group();
-    posStand.position.set(0.56, floorY + 0.08, 0);
-    root.add(posStand);
-
-    for (const zPost of [-0.42, 0.42]) {
-      const trunnionCol = new THREE.Mesh(
-        new THREE.BoxGeometry(0.22, 0.54, 0.14),
-        this.yaskawaCyanBlueMat
-      );
-      trunnionCol.position.set(0, 0.27, zPost);
-      posStand.add(trunnionCol);
-
-      const postGusset = this.createBoltedGussetBracket(0.12, 0.11, this.brushedAluminumMat);
-      postGusset.position.set(-0.11, 0, zPost);
-      postGusset.rotation.y = Math.PI;
-      posStand.add(postGusset);
-    }
-
-    const tiltCradle = new THREE.Group();
-    tiltCradle.position.set(0, 0.46, 0);
-    posStand.add(tiltCradle);
-
-    tiltCradle.add(this.createHarmonicServoJoint(0.11, 0.88, 10, this.gunmetalCastMat));
-
-    const cradleBeam = new THREE.Mesh(
-      new THREE.BoxGeometry(0.28, 0.08, 0.72),
-      this.stealthCharcoalMat
+    // Cylindrical Nozzle Reamer / Anti-Spatter Cleaning Station beside robot
+    const reamerPedestal = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.042, 0.056, 0.48, 18),
+      this.stealthGraphiteMat
     );
-    cradleBeam.position.y = -0.12;
-    tiltCradle.add(cradleBeam);
+    reamerPedestal.position.set(-0.12, floorY + 0.33, 0.36);
+    root.add(reamerPedestal);
 
-    // Rotary faceplate jig table + 4 crimson pneumatic toggle clamps + turbine weldment!
-    const rotaryPlatter = new THREE.Group();
-    rotaryPlatter.position.y = -0.04;
-    tiltCradle.add(rotaryPlatter);
-
-    const jigDisc = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.34, 0.34, 0.04, 28),
-      this.brushedAluminumMat
+    const reamerCup = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.058, 0.044, 0.11, 18),
+      this.kukaOrangeCastMat
     );
-    rotaryPlatter.add(jigDisc);
+    reamerCup.position.set(-0.12, floorY + 0.61, 0.36);
+    root.add(reamerCup);
 
-    // 4 Red Bolted Pneumatic Toggle-Clamp Fixtures gripping the workpiece!
-    for (let c = 0; c < 4; c++) {
-      const ca = (c / 4) * Math.PI * 2 + Math.PI * 0.25;
-      const clampBrk = this.createTwinEarClevisBracket(0.065, 0.065, 0.055, this.crimsonClampMat);
-      clampBrk.position.set(Math.cos(ca) * 0.27, 0.02, Math.sin(ca) * 0.27);
-      clampBrk.rotation.y = -ca;
-      rotaryPlatter.add(clampBrk);
-    }
+    // 3. SCULPTED CAST-TRUNNION 2-AXIS SKYHOOK ROTARY POSITIONER (+X station!)
+    const posBase = new THREE.Group();
+    posBase.position.set(0.54, floorY + 0.096, 0);
+    root.add(posBase);
 
-    // Steel Turbine/Gearbox Weldment with Glowing Molten Orange Weld Seam!
-    const weldmentHub = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.19, 0.22, 0.22, 24),
-      this.gunmetalCastMat
+    const posColumn = this.createRevolvedWaistPedestal(
+      0.24,
+      0.15,
+      0.46,
+      this.abbGraphiteWhiteMat
     );
-    weldmentHub.position.y = 0.13;
-    rotaryPlatter.add(weldmentHub);
+    posBase.add(posColumn);
 
-    const glowingWeldBead = new THREE.Mesh(
-      new THREE.TorusGeometry(0.194, 0.011, 8, 28, Math.PI * 1.35),
+    const trunnionHead = this.createHarmonicReducerDome(0.145, 0.055, this.stealthGraphiteMat);
+    trunnionHead.rotation.z = Math.PI * 0.5;
+    trunnionHead.position.set(-0.12, 0.44, 0);
+    posBase.add(trunnionHead);
+
+    // Sculpted Curved Cast L-Arm ('Skyhook') tilting around X axis!
+    const tiltAxisGroup = new THREE.Group();
+    tiltAxisGroup.position.set(-0.12, 0.44, 0);
+    posBase.add(tiltAxisGroup);
+
+    const lShape = new THREE.Shape();
+    lShape.absarc(0, 0, 0.11, Math.PI * 0.35, Math.PI * 1.4, false);
+    lShape.bezierCurveTo(-0.08, -0.24, -0.22, -0.34, -0.38, -0.32);
+    lShape.absarc(-0.38, -0.22, 0.1, -Math.PI * 0.5, Math.PI * 0.5, false);
+    lShape.bezierCurveTo(-0.24, -0.12, -0.12, -0.06, -0.06, 0.08);
+    lShape.closePath();
+
+    const lArmGeo = new THREE.ExtrudeGeometry(lShape, {
+      depth: 0.09,
+      bevelEnabled: true,
+      bevelThickness: 0.014,
+      bevelSize: 0.014,
+      bevelSegments: 4,
+    });
+    lArmGeo.rotateY(Math.PI * 0.5);
+    const skyhookArm = new THREE.Mesh(lArmGeo, this.kukaOrangeCastMat);
+    skyhookArm.position.set(-0.045, 0, 0);
+    tiltAxisGroup.add(skyhookArm);
+
+    // Rotary Chuck Platter + Aerospace Impeller Casing with Glowing Circumferential Weld Seam!
+    const platterSpinGroup = new THREE.Group();
+    platterSpinGroup.position.set(-0.05, -0.14, -0.38);
+    platterSpinGroup.rotation.x = Math.PI * 0.5;
+    tiltAxisGroup.add(platterSpinGroup);
+
+    // Note: positioner L-arm sweeps in YZ when rotated Y=PI/2: (-0.38 in shape X -> +0.38 in Z or -0.38 in Z)
+    // Let's place rotary chuck cleanly centered at skyhook distal hub (x = -0.0, y = -0.22, z = 0.38)!
+    platterSpinGroup.position.set(0.0, -0.13, 0.38);
+    platterSpinGroup.rotation.set(0, 0, 0);
+
+    const chuckTable = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.21, 0.048, 28),
+      this.machinedAluminumMat
+    );
+    platterSpinGroup.add(chuckTable);
+
+    // Sculpted Revolved Aerospace Impeller Volute Casing + Glowing Circumferential Weld Bead!
+    const impellerPts = [
+      new THREE.Vector2(0.18, 0.024),
+      new THREE.Vector2(0.175, 0.095),
+      new THREE.Vector2(0.13, 0.135),
+      new THREE.Vector2(0.115, 0.21),
+      new THREE.Vector2(0.065, 0.21),
+      new THREE.Vector2(0.065, 0.024),
+    ];
+    const impellerMesh = new THREE.Mesh(
+      new THREE.LatheGeometry(impellerPts, 28),
+      this.stealthGraphiteMat
+    );
+    platterSpinGroup.add(impellerMesh);
+
+    const glowingWeldSeam = new THREE.Mesh(
+      new THREE.TorusGeometry(0.132, 0.008, 10, 32),
       this.weldSparkAmberEmitMat
     );
-    glowingWeldBead.rotation.x = Math.PI * 0.5;
-    glowingWeldBead.position.y = 0.22;
-    rotaryPlatter.add(glowingWeldBead);
+    glowingWeldSeam.rotation.x = Math.PI * 0.5;
+    glowingWeldSeam.position.y = 0.135;
+    platterSpinGroup.add(glowingWeldSeam);
 
     return (deploy: number, t: number) => {
-      // Positioner tilts toward robot and continuously rotates workpiece under the torch!
-      tiltCradle.rotation.z = THREE.MathUtils.lerp(0.28, 0.52, deploy);
-      rotaryPlatter.rotation.y = t * 0.85 + deploy * 2.2;
-      wireSpool.rotation.z = t * 1.8;
+      const tilt = THREE.MathUtils.lerp(-0.28, 0.24, deploy);
+      tiltAxisGroup.rotation.x = tilt;
+      platterSpinGroup.rotation.y = t * 0.85;
+      copperReel.rotation.z = t * 1.4;
 
-      // Robot tracks smoothly along circular seam
-      const weave = Math.sin(t * 4.5) * 0.05;
-      robotWaist.rotation.y = weave * 1.4;
-      lowerArm.rotation.z = THREE.MathUtils.lerp(-0.26, -0.44, deploy) + weave * 0.4;
-      elbowGroup.rotation.z = THREE.MathUtils.lerp(0.18, 0.34, deploy);
-      torchWrist.rotation.z = -0.25;
+      rig.j1Turret.rotation.y = -0.34 + Math.sin(t * 0.6) * 0.12;
+      const j2 = THREE.MathUtils.lerp(-0.18, -0.44, deploy);
+      const j3 = THREE.MathUtils.lerp(0.16, 0.42, deploy);
+      rig.j2LowerArm.rotation.z = j2;
+      rig.j3ElbowGroup.rotation.z = j3;
+      rig.j5WristPitch.rotation.z = -(j2 + j3) - 0.36;
+      rig.j6ToolFlange.rotation.x = Math.sin(t * 1.6) * 0.2;
 
-      const arcPulse = 0.82 + Math.sin(t * 42.0) * 0.26;
-      migArcPlasma.scale.setScalar(arcPulse);
+      arcTipPlasma.scale.setScalar(0.82 + Math.sin(t * 18.0) * 0.22);
     };
   }
 
   // ===========================================================================
-  // #03 — OVERHEAD 7-AXIS LINEAR-RAIL INVERTED WELDING & RIVETING ROBOT (OVR-7X)
+  // #03 — OVERHEAD 7-AXIS LINEAR-TRACK INVERTED ERGONOMIC ROBOT (M-900iB/7X)
   // ===========================================================================
   private buildOverheadRailRobotArm(root: THREE.Group): (deploy: number, t: number) => void {
-    const railY = 1.08;
-    const trackLen = 3.35;
-    const railStencilMat = new THREE.MeshStandardMaterial({
-      map: this.overheadRailStencilMap,
-      roughness: 0.42,
-      metalness: 0.55,
+    const railY = 1.04;
+    const railLen = 2.74;
+
+    // 1. Sculpted Extruded 7th-Axis Overhead Monorail Track Girder (ExtrudeGeometry cross-section!)
+    const girderProfile = new THREE.Shape();
+    girderProfile.moveTo(-0.22, -0.11);
+    girderProfile.lineTo(0.22, -0.11);
+    girderProfile.lineTo(0.24, -0.06);
+    girderProfile.lineTo(0.18, 0.08);
+    girderProfile.lineTo(0.23, 0.12);
+    girderProfile.lineTo(-0.23, 0.12);
+    girderProfile.lineTo(-0.18, 0.08);
+    girderProfile.lineTo(-0.24, -0.06);
+    girderProfile.closePath();
+
+    const girderGeo = new THREE.ExtrudeGeometry(girderProfile, {
+      depth: railLen,
+      bevelEnabled: true,
+      bevelThickness: 0.012,
+      bevelSize: 0.01,
+      bevelSegments: 2,
     });
+    girderGeo.rotateY(Math.PI * 0.5);
+    girderGeo.translate(-railLen * 0.5, railY, 0);
+    root.add(new THREE.Mesh(girderGeo, this.stealthGraphiteMat));
 
-    // 1. 7th-Axis Overhead Linear Box-Beam Track + Bolted Ceiling Hanger Gussets + Hiwin Rails
-    const beamGroup = new THREE.Group();
-    beamGroup.position.y = railY;
-    root.add(beamGroup);
-
-    const boxBeam = new THREE.Mesh(
-      new THREE.BoxGeometry(trackLen, 0.28, 0.54),
-      railStencilMat
-    );
-    beamGroup.add(boxBeam);
-
-    // 3 Pairs of Heavy Bolted Ceiling Hanger Stanchions with Gusset Brackets!
-    for (const xHang of [-1.35, 0, 1.35]) {
-      const topPlate = new THREE.Mesh(
-        new THREE.BoxGeometry(0.28, 0.032, 0.72),
-        this.brushedAluminumMat
+    // Twin precision ground chrome linear guideways + central helical rack strip
+    for (const zGuide of [-0.185, 0.185]) {
+      const guideRail = new THREE.Mesh(
+        new THREE.BoxGeometry(railLen - 0.06, 0.022, 0.026),
+        this.chromeShaftMat
       );
-      topPlate.position.set(xHang, 0.28, 0);
-      beamGroup.add(topPlate);
-
-      const post = new THREE.Mesh(
-        new THREE.BoxGeometry(0.14, 0.26, 0.44),
-        this.gunmetalCastMat
-      );
-      post.position.set(xHang, 0.16, 0);
-      beamGroup.add(post);
-
-      for (const zG of [-0.24, 0.24]) {
-        const gus = this.createBoltedGussetBracket(0.12, 0.08, this.brushedAluminumMat);
-        gus.position.set(xHang + 0.07, 0.14, zG);
-        beamGroup.add(gus);
-      }
+      guideRail.position.set(0, railY - 0.118, zGuide);
+      root.add(guideRail);
     }
 
-    // Twin Precision Ground Chrome Linear Profile Rails + Helical Rack Strip on Underside!
-    for (const zRail of [-0.19, 0.19]) {
-      const profileRail = new THREE.Mesh(
-        new THREE.BoxGeometry(trackLen - 0.12, 0.036, 0.042),
-        this.hardChromeMat
-      );
-      profileRail.position.set(0, -0.158, zRail);
-      beamGroup.add(profileRail);
-    }
-    const helicalRack = new THREE.Mesh(
-      new THREE.BoxGeometry(trackLen - 0.16, 0.028, 0.045),
-      this.brassManifoldMat
-    );
-    helicalRack.position.set(0, -0.152, 0);
-    beamGroup.add(helicalRack);
+    // 3 Sculpted Cast Ceiling Hanger Arches along the overhead track
+    const archProfile = new THREE.Shape();
+    archProfile.moveTo(-0.32, 0.1);
+    archProfile.lineTo(0.32, 0.1);
+    archProfile.lineTo(0.36, 0.28);
+    archProfile.lineTo(-0.36, 0.28);
+    archProfile.closePath();
+    const archGeo = new THREE.ExtrudeGeometry(archProfile, {
+      depth: 0.09,
+      bevelEnabled: true,
+      bevelThickness: 0.01,
+      bevelSize: 0.01,
+      bevelSegments: 3,
+    });
+    archGeo.rotateY(Math.PI * 0.5);
 
-    // End hydraulic rail bump-stops
-    for (const xStop of [-trackLen * 0.5 + 0.05, trackLen * 0.5 - 0.05]) {
-      const buffer = new THREE.Mesh(
-        new THREE.BoxGeometry(0.08, 0.16, 0.58),
-        this.crimsonClampMat
-      );
-      buffer.position.set(xStop, -0.1, 0);
-      beamGroup.add(buffer);
+    for (const xHanger of [-1.05, 0.0, 1.05]) {
+      const hanger = new THREE.Mesh(archGeo, this.machinedAluminumMat);
+      hanger.position.set(xHanger - 0.045, railY, 0);
+      root.add(hanger);
     }
 
-    // 2. Translating 4-Block Linear Saddle + Rolling Caterpillar E-Chain Loop!
+    // 2. Aerodynamic Cast Linear-Servo Carriage Saddle + Inverted Ergonomic 6-Axis Robot!
     const carriageGroup = new THREE.Group();
-    carriageGroup.position.y = railY - 0.22;
+    carriageGroup.position.set(0, railY - 0.12, 0);
     root.add(carriageGroup);
 
-    const saddlePlate = new THREE.Mesh(
-      new THREE.BoxGeometry(0.68, 0.065, 0.58),
-      this.gunmetalCastMat
-    );
-    carriageGroup.add(saddlePlate);
+    const saddleShape = new THREE.Shape();
+    saddleShape.moveTo(-0.34, 0.02);
+    saddleShape.lineTo(0.34, 0.02);
+    saddleShape.bezierCurveTo(0.38, -0.08, 0.28, -0.16, 0.18, -0.16);
+    saddleShape.lineTo(-0.18, -0.16);
+    saddleShape.bezierCurveTo(-0.28, -0.16, -0.38, -0.08, -0.34, 0.02);
+    saddleShape.closePath();
 
-    // 4 Red/Anodized Hiwin Linear Bearing Runner Blocks bolted to saddlePlate!
-    for (const bx of [-0.24, 0.24]) {
-      for (const bz of [-0.19, 0.19]) {
-        const block = new THREE.Mesh(
-          new THREE.BoxGeometry(0.13, 0.055, 0.085),
-          this.crimsonClampMat
-        );
-        block.position.set(bx, 0.055, bz);
-        carriageGroup.add(block);
-      }
-    }
+    const saddleGeo = new THREE.ExtrudeGeometry(saddleShape, {
+      depth: 0.44,
+      bevelEnabled: true,
+      bevelThickness: 0.016,
+      bevelSize: 0.015,
+      bevelSegments: 4,
+    });
+    saddleGeo.translate(0, 0, -0.22);
+    carriageGroup.add(new THREE.Mesh(saddleGeo, this.fanucYellowCastMat));
 
-    // 7th-axis Rack-and-Pinion Servo Drive Motor on side of saddle
-    const axis7Servo = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.068, 0.068, 0.24, 16),
-      this.stealthCharcoalMat
-    );
-    axis7Servo.position.set(-0.22, 0.12, 0.34);
-    carriageGroup.add(axis7Servo);
+    // Rack-and-pinion servo drive motor smoothly tucked on side of carriage
+    const carriageServo = this.createSculptedServoMotor(0.058, 0.17);
+    carriageServo.rotation.x = Math.PI * 0.5;
+    carriageServo.position.set(0.22, -0.05, 0.24);
+    carriageGroup.add(carriageServo);
 
-    // Rolling Caterpillar Energy Drag-Chain (e-chain) looping between beam & saddle!
-    const eChainLoopGroup = new THREE.Group();
-    eChainLoopGroup.position.set(0.36, 0.18, -0.32);
-    const upperTrack = new THREE.Mesh(
-      new THREE.BoxGeometry(0.95, 0.042, 0.075),
-      this.stealthCharcoalMat
-    );
-    upperTrack.position.set(0.45, 0.08, 0);
-    eChainLoopGroup.add(upperTrack);
-    const uBend = new THREE.Mesh(
-      new THREE.TorusGeometry(0.08, 0.024, 8, 16, Math.PI),
-      this.stealthCharcoalMat
-    );
-    uBend.rotation.z = -Math.PI * 0.5;
-    uBend.position.set(0.92, 0, 0);
-    eChainLoopGroup.add(uBend);
-    const lowerTrack = new THREE.Mesh(
-      new THREE.BoxGeometry(0.95, 0.042, 0.075),
-      this.stealthCharcoalMat
-    );
-    lowerTrack.position.set(0.45, -0.08, 0);
-    eChainLoopGroup.add(lowerTrack);
-    carriageGroup.add(eChainLoopGroup);
+    // Inverted Mount Group (flipped upside-down cleanly under aerodynamic saddle!)
+    const invertedMount = new THREE.Group();
+    invertedMount.position.set(0, -0.15, 0);
+    invertedMount.rotation.x = Math.PI;
+    carriageGroup.add(invertedMount);
 
-    // 3. Inverted 6-Axis Industrial Robot Hanging Upside-Down + Tie-Rod Counterbalance!
-    const invTurret = new THREE.Group();
-    invTurret.position.y = -0.04;
-    carriageGroup.add(invTurret);
+    const rig = this.buildSculpted6AxisRobotCore(invertedMount, this.fanucYellowCastMat, {
+      scale: 0.9,
+      withCounterbalance: true,
+      hollowWrist: false,
+    });
 
-    const turretBell = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.24, 0.2, 0.24, 24),
-      this.fanucYellowMat
-    );
-    turretBell.position.y = -0.12;
-    invTurret.add(turretBell);
-
-    const j2InvJoint = this.createHarmonicServoJoint(0.135, 0.3, 10, this.stealthCharcoalMat);
-    j2InvJoint.position.set(0.08, -0.26, 0);
-    invTurret.add(j2InvJoint);
-
-    const invUpperArm = new THREE.Group();
-    invUpperArm.position.set(0.08, -0.26, 0);
-    invTurret.add(invUpperArm);
-
-    for (const zS of [-0.12, 0.12]) {
-      const cheekArm = new THREE.Mesh(
-        new THREE.BoxGeometry(0.19, 0.82, 0.055),
-        this.fanucYellowMat
-      );
-      cheekArm.position.set(0, -0.39, zS);
-      invUpperArm.add(cheekArm);
-    }
-
-    const invCounterCyl = this.createTieRodCylinder(0.042, 0.34, 0.36, this.stealthCharcoalMat);
-    invTurret.add(invCounterCyl.group);
-
-    const invElbow = new THREE.Group();
-    invElbow.position.set(0, -0.78, 0);
-    invUpperArm.add(invElbow);
-
-    invElbow.add(this.createHarmonicServoJoint(0.105, 0.24, 8, this.stealthCharcoalMat));
-
-    const invForearm = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.062, 0.076, 0.68, 18),
-      this.fanucYellowMat
-    );
-    invForearm.rotation.z = Math.PI * 0.5;
-    invForearm.position.set(0.34, -0.09, 0);
-    invElbow.add(invForearm);
-
-    const invDressHose = this.createTubeConduit(
-      [
-        new THREE.Vector3(-0.12, -0.18, 0.09),
-        new THREE.Vector3(0.22, -0.28, 0.11),
-        new THREE.Vector3(0.58, -0.18, 0.06),
-      ],
-      0.02
-    );
-    invElbow.add(invDressHose);
-
-    // 4. Dual-Laser Optical Seam-Tracking Hybrid Weld & Self-Piercing Rivet Head!
+    // Sculpted Contoured Dual-Laser Seam-Tracking & Hybrid Weld End-Effector!
     const laserHead = new THREE.Group();
-    laserHead.position.set(0.7, -0.09, 0);
-    invElbow.add(laserHead);
+    rig.j6ToolFlange.add(laserHead);
 
-    laserHead.add(this.createHarmonicServoJoint(0.068, 0.13, 8, this.gunmetalCastMat));
+    const headShape = new THREE.Shape();
+    headShape.moveTo(0.0, -0.055);
+    headShape.lineTo(0.18, -0.075);
+    headShape.bezierCurveTo(0.25, -0.075, 0.27, 0.075, 0.18, 0.075);
+    headShape.lineTo(0.0, 0.055);
+    headShape.closePath();
+    const headGeo = new THREE.ExtrudeGeometry(headShape, {
+      depth: 0.072,
+      bevelEnabled: true,
+      bevelThickness: 0.01,
+      bevelSize: 0.01,
+      bevelSegments: 3,
+    });
+    headGeo.translate(0.01, 0, -0.036);
+    laserHead.add(new THREE.Mesh(headGeo, this.stealthGraphiteMat));
 
-    const opticBody = new THREE.Mesh(
-      new THREE.BoxGeometry(0.2, 0.24, 0.16),
-      this.stealthCharcoalMat
+    const focusCone = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.014, 0.034, 0.095, 20),
+      this.brassNozzleMat
     );
-    opticBody.position.set(0.14, -0.06, 0);
-    laserHead.add(opticBody);
+    focusCone.rotation.z = -Math.PI * 0.5;
+    focusCone.position.set(0.285, 0, 0);
+    laserHead.add(focusCone);
 
-    // Bolted Twin-Ear Clevis mounting optical triangulation scanner pod
-    const scannerClevis = this.createTwinEarClevisBracket(0.06, 0.055, 0.06, this.brushedAluminumMat);
-    scannerClevis.rotation.z = -Math.PI * 0.5;
-    scannerClevis.position.set(0.24, -0.02, 0);
-    laserHead.add(scannerClevis);
+    // Dual triangulation laser scan fans + hybrid focal plasma spot!
+    const scanFanGeo = new THREE.ConeGeometry(0.095, 0.22, 3, 1, true);
+    const scanFan = new THREE.Mesh(scanFanGeo, this.laserScanRedEmitMat);
+    scanFan.rotation.z = Math.PI * 0.5;
+    scanFan.position.set(0.42, 0, 0);
+    laserHead.add(scanFan);
 
-    const copperFocusCone = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.036, 0.012, 0.14, 16),
-      this.electrodeCopperMat
-    );
-    copperFocusCone.position.set(0.14, -0.24, 0);
-    laserHead.add(copperFocusCone);
-
-    // Twin Ruby-Red Optical Seam-Tracking Laser Fan Planes + Plasma Spot!
-    for (const xScan of [0.09, 0.19]) {
-      const scanFan = new THREE.Mesh(
-        new THREE.ConeGeometry(0.09, 0.24, 3),
-        this.laserScanRedEmitMat
-      );
-      scanFan.position.set(xScan, -0.4, 0);
-      laserHead.add(scanFan);
-    }
-
-    const laserPlasma = new THREE.Mesh(
-      new THREE.SphereGeometry(0.028, 12, 12),
+    const focalPlasma = new THREE.Mesh(
+      new THREE.SphereGeometry(0.02, 16, 12),
       this.weldArcPlasmaEmitMat
     );
-    laserPlasma.position.set(0.14, -0.34, 0);
-    laserHead.add(laserPlasma);
+    focalPlasma.position.set(0.35, 0, 0);
+    laserHead.add(focalPlasma);
 
     return (deploy: number, t: number) => {
-      // 7th-axis linear travel along overhead box beam!
-      const slideX = THREE.MathUtils.lerp(-0.68, 0.62, deploy) + Math.sin(t * 0.7) * 0.18;
+      const slideX = THREE.MathUtils.lerp(-0.72, 0.72, deploy) + Math.sin(t * 0.45) * 0.18;
       carriageGroup.position.x = slideX;
 
-      invTurret.rotation.y = Math.sin(t * 0.55) * 0.45;
-      const uAng = THREE.MathUtils.lerp(-0.32, 0.22, deploy);
-      invUpperArm.rotation.z = uAng;
-      invElbow.rotation.z = THREE.MathUtils.lerp(0.38, -0.16, deploy);
-      laserHead.rotation.z = THREE.MathUtils.lerp(-0.12, -0.28, deploy);
+      rig.j1Turret.rotation.y = Math.sin(t * 0.55) * 0.35;
+      const j2 = THREE.MathUtils.lerp(-0.12, -0.46, deploy);
+      const j3 = THREE.MathUtils.lerp(0.22, 0.58, deploy);
+      rig.j2LowerArm.rotation.z = j2;
+      rig.j3ElbowGroup.rotation.z = j3;
+      rig.j4ForearmRoll.rotation.x = Math.sin(t * 0.8) * 0.22;
+      rig.j5WristPitch.rotation.z = -(j2 + j3) + 0.45;
 
-      const pTop = new THREE.Vector3(-0.18, -0.16, 0);
-      const pArm = new THREE.Vector3(-0.12, -0.32, 0)
-        .applyAxisAngle(new THREE.Vector3(0, 0, 1), uAng)
-        .add(invUpperArm.position);
-      this.updateTieRodCylinder(invCounterCyl, pTop, pArm);
-
-      laserPlasma.scale.setScalar(0.85 + Math.sin(t * 36.0) * 0.24);
+      this.syncCounterbalance(rig);
+      focalPlasma.scale.setScalar(0.8 + Math.sin(t * 16.0) * 0.24);
     };
   }
 
   // ===========================================================================
-  // #04 — OVERHEAD DUAL-BRIDGE XYZ CARTESIAN CNC GANTRY ROBOT (CNC-XYZ)
+  // #04 — PRECISION EXTRUDED XYZ PORTAL GANTRY & BELLOWS-Z ROBOT (ZP-4 XYZ)
   // ===========================================================================
   private buildOverheadCartesianGantryRobot(root: THREE.Group): (deploy: number, t: number) => void {
-    const portalY = 1.06;
-    const xSpan = 3.15;
-    const zSpan = 1.68;
+    const portalY = 0.98;
+    const xSpan = 2.48;
+    const zSpan = 1.48;
 
-    const bridgeMat = new THREE.MeshStandardMaterial({
-      map: this.cncBridgeStencilMap,
-      roughness: 0.3,
-      metalness: 0.78,
-    });
+    // Chamfered Extruded Aluminum Portal Beam Helper (along Z, then rotated as needed)
+    const buildChamferedPortalBeam = (
+      w: number,
+      h: number,
+      len: number,
+      mat: THREE.Material
+    ): THREE.Mesh => {
+      const ch = Math.min(w, h) * 0.22;
+      const s = new THREE.Shape();
+      s.moveTo(-w * 0.5 + ch, -h * 0.5);
+      s.lineTo(w * 0.5 - ch, -h * 0.5);
+      s.lineTo(w * 0.5, -h * 0.5 + ch);
+      s.lineTo(w * 0.5, h * 0.5 - ch);
+      s.lineTo(w * 0.5 - ch, h * 0.5);
+      s.lineTo(-w * 0.5 + ch, h * 0.5);
+      s.lineTo(-w * 0.5, h * 0.5 - ch);
+      s.lineTo(-w * 0.5, -h * 0.5 + ch);
+      s.closePath();
+      const geo = new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false });
+      geo.translate(0, 0, -len * 0.5);
+      return new THREE.Mesh(geo, mat);
+    };
 
-    // 1. Twin Parallel X-Axis Overhead Box Rails + Bolted Cross-Header Gusset Frames!
-    const portalFrame = new THREE.Group();
-    portalFrame.position.y = portalY;
-    root.add(portalFrame);
-
+    // 1. Twin Parallel X-Axis Runway Girders + End Tie-Headers + Sculpted Cast Corner Saddles
     for (const zSide of [-1, 1]) {
-      const zPos = zSide * (zSpan * 0.5);
-      const xBeam = new THREE.Mesh(
-        new THREE.BoxGeometry(xSpan, 0.2, 0.18),
-        this.gunmetalCastMat
-      );
-      xBeam.position.z = zPos;
-      portalFrame.add(xBeam);
+      const xBeam = buildChamferedPortalBeam(0.13, 0.16, xSpan, this.machinedAluminumMat);
+      xBeam.rotation.y = Math.PI * 0.5;
+      xBeam.position.set(0, portalY, zSide * (zSpan * 0.5));
+      root.add(xBeam);
 
-      // Top precision linear rail + stainless ball-screw shaft
       const linRail = new THREE.Mesh(
-        new THREE.BoxGeometry(xSpan - 0.1, 0.028, 0.036),
-        this.hardChromeMat
+        new THREE.BoxGeometry(xSpan - 0.08, 0.018, 0.024),
+        this.chromeShaftMat
       );
-      linRail.position.set(0, 0.114, zPos);
-      portalFrame.add(linRail);
-
-      // End synchronous AC servo motors
-      const xServo = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.055, 0.055, 0.22, 14),
-        this.stealthCharcoalMat
-      );
-      xServo.rotation.z = Math.PI * 0.5;
-      xServo.position.set(-xSpan * 0.5 - 0.11, 0.04, zPos);
-      portalFrame.add(xServo);
+      linRail.position.set(0, portalY + 0.088, zSide * (zSpan * 0.5));
+      root.add(linRail);
     }
 
-    // End Tie-Headers with Bolted L-Gusset Brackets!
-    for (const xEnd of [-xSpan * 0.5 + 0.09, xSpan * 0.5 - 0.09]) {
-      const tieBeam = new THREE.Mesh(
-        new THREE.BoxGeometry(0.16, 0.16, zSpan - 0.18),
-        this.stealthCharcoalMat
+    for (const xEnd of [-1, 1]) {
+      const endTie = buildChamferedPortalBeam(
+        0.11,
+        0.12,
+        zSpan + 0.18,
+        this.stealthGraphiteMat
       );
-      tieBeam.position.x = xEnd;
-      portalFrame.add(tieBeam);
-
-      for (const zSide of [-1, 1]) {
-        const gus = this.createBoltedGussetBracket(0.14, 0.09, this.brushedAluminumMat);
-        gus.rotation.x = Math.PI * 0.5;
-        gus.position.set(
-          xEnd < 0 ? xEnd + 0.08 : xEnd - 0.08,
-          0.08,
-          zSide * (zSpan * 0.5 - 0.09)
-        );
-        if (xEnd > 0) gus.rotation.z = Math.PI;
-        portalFrame.add(gus);
-      }
+      endTie.position.set(xEnd * (xSpan * 0.5 - 0.06), portalY + 0.13, 0);
+      root.add(endTie);
     }
 
-    // 2. Translating Y-Axis Cross-Bridge Carriage (moves along X)
-    const yBridgeGroup = new THREE.Group();
-    yBridgeGroup.position.y = portalY + 0.18;
-    root.add(yBridgeGroup);
+    // 2. Moving X-Bridge Girder + Aerodynamic End Trucks!
+    const xBridgeGroup = new THREE.Group();
+    xBridgeGroup.position.set(0, portalY + 0.15, 0);
+    root.add(xBridgeGroup);
+
+    const yGirder = buildChamferedPortalBeam(
+      0.16,
+      0.16,
+      zSpan + 0.12,
+      this.gudelCobaltAnodizedMat
+    );
+    xBridgeGroup.add(yGirder);
 
     for (const zSide of [-1, 1]) {
-      const endTruck = new THREE.Mesh(
-        new THREE.BoxGeometry(0.38, 0.12, 0.24),
-        this.yaskawaCyanBlueMat
-      );
-      endTruck.position.set(0, -0.02, zSide * (zSpan * 0.5));
-      yBridgeGroup.add(endTruck);
+      const endTruck = this.createHarmonicReducerDome(0.11, 0.08, this.stealthGraphiteMat);
+      endTruck.position.set(0, -0.08, zSide * (zSpan * 0.5));
+      endTruck.rotation.z = Math.PI;
+      xBridgeGroup.add(endTruck);
+
+      const driveServo = this.createSculptedServoMotor(0.048, 0.15);
+      driveServo.position.set(0, 0.08, zSide * (zSpan * 0.5));
+      xBridgeGroup.add(driveServo);
     }
 
-    const crossGirder = new THREE.Mesh(
-      new THREE.BoxGeometry(0.24, 0.22, zSpan + 0.16),
-      bridgeMat
-    );
-    crossGirder.position.y = 0.08;
-    yBridgeGroup.add(crossGirder);
+    // 3. Y-Axis Cross-Saddle + Accordion-Bellows Telescoping Z-Mast (LatheGeometry pleats!)
+    const yCarriageGroup = new THREE.Group();
+    xBridgeGroup.add(yCarriageGroup);
 
-    for (const xRail of [-0.128, 0.128]) {
-      const yLinRail = new THREE.Mesh(
-        new THREE.BoxGeometry(0.022, 0.032, zSpan - 0.1),
-        this.hardChromeMat
-      );
-      yLinRail.position.set(xRail, 0.08, 0);
-      yBridgeGroup.add(yLinRail);
+    // Sculpted rounded cast aluminum Z-carriage housing
+    const zHousingShape = new THREE.Shape();
+    zHousingShape.absarc(0, 0, 0.145, 0, Math.PI * 2, false);
+    const zHousingGeo = new THREE.ExtrudeGeometry(zHousingShape, {
+      depth: 0.24,
+      bevelEnabled: true,
+      bevelThickness: 0.018,
+      bevelSize: 0.018,
+      bevelSegments: 4,
+    });
+    zHousingGeo.rotateX(Math.PI * 0.5);
+    zHousingGeo.translate(0, 0.12, 0);
+    yCarriageGroup.add(new THREE.Mesh(zHousingGeo, this.machinedAluminumMat));
+
+    const zTopServo = this.createSculptedServoMotor(0.062, 0.19);
+    zTopServo.position.set(0, 0.15, 0);
+    yCarriageGroup.add(zTopServo);
+
+    // Accordion Protective Cylindrical Bellows Boot (LatheGeometry 14-pleat accordion!)
+    const pleatPts: THREE.Vector2[] = [new THREE.Vector2(0.0, 0.0)];
+    const numPleats = 14;
+    for (let i = 0; i <= numPleats; i++) {
+      const r = i % 2 === 0 ? 0.092 : 0.066;
+      pleatPts.push(new THREE.Vector2(r, (i / numPleats) * 1.0));
     }
-
-    // 3. Translating Z-Axis Saddle (moves along Z) + Ball-Screw Telescoping Vertical Mast!
-    const zSaddleGroup = new THREE.Group();
-    yBridgeGroup.add(zSaddleGroup);
-
-    const zCarriageBox = new THREE.Mesh(
-      new THREE.BoxGeometry(0.34, 0.32, 0.34),
-      this.stealthCharcoalMat
+    pleatPts.push(new THREE.Vector2(0.0, 1.0));
+    const bellowsBoot = new THREE.Mesh(
+      new THREE.LatheGeometry(pleatPts, 24),
+      this.stealthGraphiteMat
     );
-    zCarriageBox.position.y = 0.08;
-    zSaddleGroup.add(zCarriageBox);
+    yCarriageGroup.add(bellowsBoot);
 
-    const zTopServo = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.062, 0.062, 0.24, 16),
-      this.yaskawaCyanBlueMat
+    // Rigid chrome Z-guide shaft core + Sculpted Biaxial Rotary Wrist + 4 Curved CNC Jaws!
+    const zWristGroup = new THREE.Group();
+    yCarriageGroup.add(zWristGroup);
+
+    const wristSphere = new THREE.Mesh(
+      new THREE.SphereGeometry(0.088, 22, 18),
+      this.gudelCobaltAnodizedMat
     );
-    zTopServo.position.y = 0.36;
-    zSaddleGroup.add(zTopServo);
+    zWristGroup.add(wristSphere);
 
-    // Telescoping Z-Mast Group (moves vertically along Y!)
-    const zMastGroup = new THREE.Group();
-    zSaddleGroup.add(zMastGroup);
-
-    const mastColumn = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14, 1.48, 0.14),
-      this.brushedAluminumMat
+    // Revolved circular self-centering CNC gripper platter
+    const chuckHub = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16, 0.19, 0.056, 28),
+      this.machinedAluminumMat
     );
-    mastColumn.position.y = 0.22;
-    zMastGroup.add(mastColumn);
+    chuckHub.position.y = -0.11;
+    zWristGroup.add(chuckHub);
 
-    const ballScrewRod = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.022, 0.022, 1.46, 12),
-      this.hardChromeMat
-    );
-    ballScrewRod.position.set(0.09, 0.22, 0);
-    zMastGroup.add(ballScrewRod);
+    // 4 Sculpted Curved Self-Centering CNC Pallet/Billet Fingers (ExtrudeGeometry!)
+    const fingerShape = new THREE.Shape();
+    fingerShape.moveTo(0, 0.02);
+    fingerShape.lineTo(0.065, 0.015);
+    fingerShape.bezierCurveTo(0.08, -0.06, 0.065, -0.14, 0.02, -0.19);
+    fingerShape.lineTo(-0.045, -0.19);
+    fingerShape.lineTo(-0.045, -0.15);
+    fingerShape.lineTo(-0.008, -0.14);
+    fingerShape.lineTo(-0.008, -0.02);
+    fingerShape.closePath();
+    const fingerGeo = new THREE.ExtrudeGeometry(fingerShape, {
+      depth: 0.036,
+      bevelEnabled: true,
+      bevelThickness: 0.006,
+      bevelSize: 0.006,
+      bevelSegments: 3,
+    });
+    fingerGeo.translate(0, 0, -0.018);
 
-    // Vertical Z-axis drag-chain along mast
-    const zDragChain = new THREE.Mesh(
-      new THREE.BoxGeometry(0.042, 1.38, 0.065),
-      this.stealthCharcoalMat
-    );
-    zDragChain.position.set(-0.098, 0.22, 0);
-    zMastGroup.add(zDragChain);
-
-    // 4. Bottom 2-Axis Rotary Gimbal Wrist + 4-Jaw Tie-Rod Gripper + Vacuum Suction Cups!
-    const gimbalWrist = new THREE.Group();
-    gimbalWrist.position.y = -0.54;
-    zMastGroup.add(gimbalWrist);
-
-    const cAxisCollar = this.createHarmonicServoJoint(0.095, 0.1, 8, this.gunmetalCastMat);
-    cAxisCollar.rotation.x = Math.PI * 0.5;
-    gimbalWrist.add(cAxisCollar);
-
-    const spreaderCross = new THREE.Group();
-    spreaderCross.position.y = -0.11;
-    gimbalWrist.add(spreaderCross);
-
-    const manifoldHub = new THREE.Mesh(
-      new THREE.BoxGeometry(0.28, 0.09, 0.28),
-      this.yaskawaCyanBlueMat
-    );
-    spreaderCross.add(manifoldHub);
-
-    for (let armIdx = 0; armIdx < 4; armIdx++) {
-      const ang = (armIdx / 4) * Math.PI * 2 + Math.PI * 0.25;
-      const armBranch = new THREE.Mesh(
-        new THREE.BoxGeometry(0.42, 0.055, 0.065),
-        this.brushedAluminumMat
-      );
-      armBranch.position.set(Math.cos(ang) * 0.22, 0, Math.sin(ang) * 0.22);
-      armBranch.rotation.y = -ang;
-      spreaderCross.add(armBranch);
-
-      // Ribbed bellows vacuum suction cup + brass pneumatic stem under each arm!
-      const vacStem = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.014, 0.014, 0.09, 10),
-        this.brassManifoldMat
-      );
-      vacStem.position.set(Math.cos(ang) * 0.28, -0.065, Math.sin(ang) * 0.28);
-      spreaderCross.add(vacStem);
-
-      const suctionCup = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.032, 0.058, 0.042, 16),
-        this.wiperTealMat
-      );
-      suctionCup.position.set(Math.cos(ang) * 0.28, -0.125, Math.sin(ang) * 0.28);
-      spreaderCross.add(suctionCup);
-    }
-
-    // 4 Articulated Mechanical Retention Jaws with Tie-Rod Pneumatic Clamp Cylinders!
-    const cncJaws: Array<{ jaw: THREE.Group; cyl: TieRodCylinderRef; sign: number; axis: 'x' | 'z' }> = [];
-    for (const axis of ['x', 'z'] as const) {
-      for (const sign of [-1, 1]) {
-        const clevis = this.createTwinEarClevisBracket(0.065, 0.055, 0.065, this.gunmetalCastMat);
-        clevis.rotation.z = Math.PI;
-        if (axis === 'x') {
-          clevis.position.set(sign * 0.34, -0.025, 0);
-        } else {
-          clevis.rotation.y = Math.PI * 0.5;
-          clevis.position.set(0, -0.025, sign * 0.34);
-        }
-        spreaderCross.add(clevis);
-
-        const jaw = new THREE.Group();
-        jaw.position.set(
-          axis === 'x' ? sign * 0.36 : 0,
-          -0.075,
-          axis === 'z' ? sign * 0.36 : 0
-        );
-        if (axis === 'z') jaw.rotation.y = Math.PI * 0.5;
-
-        const jawArm = new THREE.Mesh(
-          new THREE.BoxGeometry(0.042, 0.18, 0.058),
-          this.fanucYellowMat
-        );
-        jawArm.position.set(sign * 0.015, -0.08, 0);
-        jaw.add(jawArm);
-
-        const inwardTooth = new THREE.Mesh(
-          new THREE.BoxGeometry(0.065, 0.032, 0.062),
-          this.stealthCharcoalMat
-        );
-        inwardTooth.position.set(-sign * 0.022, -0.165, 0);
-        jaw.add(inwardTooth);
-
-        spreaderCross.add(jaw);
-
-        const cyl = this.createTieRodCylinder(0.014, 0.09, 0.1, this.crimsonClampMat);
-        spreaderCross.add(cyl.group);
-        cncJaws.push({ jaw, cyl, sign, axis });
-      }
+    const cncJaws: Array<{ group: THREE.Group; angle: number }> = [];
+    for (let k = 0; k < 4; k++) {
+      const ang = (k / 4) * Math.PI * 2 + Math.PI * 0.25;
+      const jg = new THREE.Group();
+      jg.rotation.y = ang;
+      const finger = new THREE.Mesh(fingerGeo, this.gudelCobaltAnodizedMat);
+      jg.add(finger);
+      zWristGroup.add(jg);
+      cncJaws.push({ group: jg, angle: ang });
     }
 
     return (deploy: number, t: number) => {
-      yBridgeGroup.position.x = THREE.MathUtils.lerp(-0.72, 0.72, deploy);
-      zSaddleGroup.position.z = Math.sin(t * 0.75) * 0.42;
-      zMastGroup.position.y = THREE.MathUtils.lerp(-0.08, -0.62, deploy);
-      gimbalWrist.rotation.y = Math.sin(t * 0.5) * 0.45;
+      xBridgeGroup.position.x = Math.sin(t * 0.48) * 0.62;
+      yCarriageGroup.position.z = Math.cos(t * 0.62) * 0.36;
 
-      const jawTilt = Math.sin(deploy * Math.PI) * 0.28;
-      for (const cj of cncJaws) {
-        cj.jaw.rotation.z = cj.sign * jawTilt;
-        const pHub =
-          cj.axis === 'x'
-            ? new THREE.Vector3(cj.sign * 0.16, 0.04, 0)
-            : new THREE.Vector3(0, 0.04, cj.sign * 0.16);
-        const pJaw =
-          cj.axis === 'x'
-            ? new THREE.Vector3(cj.sign * (0.36 + Math.sin(jawTilt) * 0.08), -0.14, 0)
-            : new THREE.Vector3(0, -0.14, cj.sign * (0.36 + Math.sin(jawTilt) * 0.08));
-        this.updateTieRodCylinder(cj.cyl, pHub, pJaw);
+      const zStroke = THREE.MathUtils.lerp(0.56, 1.24, deploy);
+      bellowsBoot.scale.set(1, zStroke, 1);
+      bellowsBoot.position.y = -0.12 - zStroke;
+
+      zWristGroup.position.y = -0.18 - zStroke;
+      zWristGroup.rotation.y = t * 0.55;
+
+      const jawRadius = THREE.MathUtils.lerp(0.165, 0.105, Math.sin(deploy * Math.PI));
+      for (const j of cncJaws) {
+        j.group.position.set(
+          Math.cos(j.angle) * jawRadius,
+          -0.135,
+          -Math.sin(j.angle) * jawRadius
+        );
       }
     };
   }
 
   // ===========================================================================
-  // #05 — HEAVY FOUNDRY PARALLEL-LINK FORGING MANIPULATOR ROBOT (FND-900)
+  // #05 — HEAVY SCULPTED PARALLEL-LINKAGE FOUNDRY FORGING MANIPULATOR
   // ===========================================================================
-  private buildFoundryForgingManipulatorRobot(root: THREE.Group): (deploy: number, t: number) => void {
+  private buildFoundryForgingManipulatorRobot(
+    root: THREE.Group
+  ): (deploy: number, t: number) => void {
     const floorY = -1.28;
-    const forgeArmorMat = new THREE.MeshStandardMaterial({
-      map: this.foundryHeatStencilMap,
-      roughness: 0.38,
-      metalness: 0.34,
-    });
-
-    // 1. 16-Bolt Heavy Cast-Iron Foundry Pedestal + Slewing Turret
     const baseGroup = new THREE.Group();
     baseGroup.position.set(-0.46, floorY, 0);
     root.add(baseGroup);
 
-    const floorRing = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.48, 0.52, 0.08, 28),
-      this.stealthCharcoalMat
-    );
-    floorRing.position.y = 0.04;
-    baseGroup.add(floorRing);
-
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      const b = this.makeHexBolt(0.011, 0.015);
-      b.position.set(Math.cos(a) * 0.44, 0.08, Math.sin(a) * 0.44);
-      baseGroup.add(b);
+    // 1. Custom Chamfered Octagonal Foundry Plinth + Revolved Cast-Steel Turret Bell!
+    const octShape = new THREE.Shape();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const px = Math.cos(a) * 0.54;
+      const py = Math.sin(a) * 0.54;
+      if (i === 0) octShape.moveTo(px, py);
+      else octShape.lineTo(px, py);
     }
+    octShape.closePath();
+    const octGeo = new THREE.ExtrudeGeometry(octShape, {
+      depth: 0.085,
+      bevelEnabled: true,
+      bevelThickness: 0.016,
+      bevelSize: 0.018,
+      bevelSegments: 3,
+    });
+    octGeo.rotateX(-Math.PI * 0.5);
+    octGeo.translate(0, 0.016, 0);
+    baseGroup.add(new THREE.Mesh(octGeo, this.stealthGraphiteMat));
 
-    const pedestalDrum = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.36, 0.42, 0.24, 28),
-      this.gunmetalCastMat
+    const waistBell = this.createRevolvedWaistPedestal(
+      0.44,
+      0.29,
+      0.38,
+      this.foundryCrimsonCastMat
     );
-    pedestalDrum.position.y = 0.2;
-    baseGroup.add(pedestalDrum);
+    waistBell.position.y = 0.085;
+    baseGroup.add(waistBell);
 
+    // 2. Slewing Turret Frame with Sculpted Cast Twin Cheeks!
     const turret = new THREE.Group();
-    turret.position.set(-0.46, floorY + 0.32, 0);
+    turret.position.set(-0.46, floorY + 0.465, 0);
     root.add(turret);
 
-    const turretCast = new THREE.Mesh(
-      new THREE.BoxGeometry(0.68, 0.28, 0.56),
-      forgeArmorMat
-    );
-    turretCast.position.set(-0.08, 0.14, 0);
-    turret.add(turretCast);
+    const turretCheekShape = new THREE.Shape();
+    turretCheekShape.moveTo(-0.34, 0.0);
+    turretCheekShape.bezierCurveTo(-0.38, 0.24, -0.24, 0.54, -0.02, 0.58);
+    turretCheekShape.absarc(0.04, 0.48, 0.1, Math.PI * 0.65, -Math.PI * 0.35, true);
+    turretCheekShape.bezierCurveTo(0.22, 0.32, 0.26, 0.14, 0.18, 0.0);
+    turretCheekShape.closePath();
 
-    // Rear heavy cast-iron counterweight slab
-    const rearBallast = new THREE.Mesh(
-      new THREE.BoxGeometry(0.32, 0.42, 0.62),
-      this.stealthCharcoalMat
-    );
-    rearBallast.position.set(-0.52, 0.24, 0);
-    turret.add(rearBallast);
+    const turretCheekGeo = new THREE.ExtrudeGeometry(turretCheekShape, {
+      depth: 0.068,
+      bevelEnabled: true,
+      bevelThickness: 0.016,
+      bevelSize: 0.016,
+      bevelSegments: 4,
+    });
 
-    // 2. True 4-Bar Parallelogram Linkage + Twin Tie-Rod Hydraulic Lift Cylinders!
-    const mainPivotPos = new THREE.Vector3(0.08, 0.28, 0);
-    turret.add(
-      (() => {
-        const j = this.createHarmonicServoJoint(0.14, 0.44, 12, this.stealthCharcoalMat);
-        j.position.copy(mainPivotPos);
-        return j;
-      })()
-    );
-
-    const lowerLinkArm = new THREE.Group();
-    lowerLinkArm.position.copy(mainPivotPos);
-    turret.add(lowerLinkArm);
-
-    const linkLen = 0.92;
-    for (const zS of [-0.15, 0.15]) {
-      const beam = new THREE.Mesh(
-        new THREE.BoxGeometry(0.22, linkLen, 0.068),
-        forgeArmorMat
-      );
-      beam.position.set(0, linkLen * 0.5, zS);
-      lowerLinkArm.add(beam);
+    for (const zCheek of [-0.21, 0.142]) {
+      const tc = new THREE.Mesh(turretCheekGeo, this.foundryCrimsonCastMat);
+      tc.position.z = zCheek;
+      turret.add(tc);
     }
 
-    // Parallel rear tie-rod bar with bolted twin-ear clevis bearings (keeps elbow level!)
-    const rearParallelBar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.026, 0.026, 1.0, 12),
-      this.brushedAluminumMat
+    // Smooth curved rear counterweight casting nestled between turret cheeks
+    const rearCounterPts = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.18, 0.02),
+      new THREE.Vector2(0.21, 0.18),
+      new THREE.Vector2(0.17, 0.34),
+      new THREE.Vector2(0.0, 0.36),
+    ];
+    const rearWeight = new THREE.Mesh(
+      new THREE.LatheGeometry(rearCounterPts, 24),
+      this.stealthGraphiteMat
     );
-    turret.add(rearParallelBar);
+    rearWeight.position.set(-0.26, 0.06, 0);
+    turret.add(rearWeight);
 
-    // Twin Tie-Rod Hydraulic Lift Rams flanking turret!
-    const liftRams: Array<{ cyl: TieRodCylinderRef; zPos: number }> = [];
-    for (const zRam of [-0.26, 0.26]) {
-      const baseClevis = this.createTwinEarClevisBracket(0.085, 0.075, 0.08, this.brushedAluminumMat);
-      baseClevis.position.set(0.24, 0.14, zRam);
-      turret.add(baseClevis);
+    // 3. Parallel-Linkage Curved Cast Booms (keeps forging peel horizontal throughout lift!)
+    const boomLen = 0.72;
+    const pLowerBase = new THREE.Vector3(0.08, 0.18, 0);
+    const pUpperBase = new THREE.Vector3(0.02, 0.48, 0);
 
-      const cyl = this.createTieRodCylinder(0.038, 0.44, 0.48, this.crimsonClampMat);
+    const lowerBoomGroup = new THREE.Group();
+    lowerBoomGroup.position.copy(pLowerBase);
+    turret.add(lowerBoomGroup);
+
+    const upperBoomGroup = new THREE.Group();
+    upperBoomGroup.position.copy(pUpperBase);
+    turret.add(upperBoomGroup);
+
+    const lowerLinkMesh = this.createErgonomicCastArmLink(
+      boomLen,
+      0.095,
+      0.082,
+      0.16,
+      -0.045,
+      this.foundryCrimsonCastMat
+    );
+    lowerLinkMesh.rotation.z = -Math.PI * 0.5; // Extend along +X at rotation 0!
+    lowerBoomGroup.add(lowerLinkMesh);
+
+    const upperLinkMesh = this.createErgonomicCastArmLink(
+      boomLen,
+      0.076,
+      0.068,
+      0.12,
+      0.035,
+      this.machinedAluminumMat
+    );
+    upperLinkMesh.rotation.z = -Math.PI * 0.5;
+    upperBoomGroup.add(upperLinkMesh);
+
+    // Twin Contoured Hydraulic Lift Cylinders driving the parallel-bar boom!
+    const liftCyls: Array<{ cyl: ContouredCylinderRef; zOff: number }> = [];
+    for (const zCyl of [-0.23, 0.23]) {
+      const cyl = this.createContouredCylinder(
+        0.048,
+        0.34,
+        0.32,
+        this.stealthGraphiteMat
+      );
       turret.add(cyl.group);
-      liftRams.push({ cyl, zPos: zRam });
+      liftCyls.push({ cyl, zOff: zCyl });
     }
 
-    // 3. Level-Maintained Forearm Triangle + Aluminized Radiant-Heat Shield + Forging Lance!
-    const elbowTriangle = new THREE.Group();
-    elbowTriangle.position.set(0, linkLen, 0);
-    lowerLinkArm.add(elbowTriangle);
+    // 4. Sculpted Vertical Front Peel Saddle + Seamless Revolved Tapered Rotary Peel Shaft!
+    const peelCarriage = new THREE.Group();
+    turret.add(peelCarriage);
 
-    elbowTriangle.add(this.createHarmonicServoJoint(0.115, 0.38, 10, this.stealthCharcoalMat));
-
-    // Extended heat-shielded forging lance (+X)
-    const lanceHousing = new THREE.Mesh(
-      new THREE.BoxGeometry(0.68, 0.22, 0.24),
-      forgeArmorMat
+    const saddleLink = this.createErgonomicCastArmLink(
+      0.3,
+      0.088,
+      0.082,
+      0.18,
+      0.02,
+      this.stealthGraphiteMat
     );
-    lanceHousing.position.set(0.26, 0.06, 0);
-    elbowTriangle.add(lanceHousing);
+    peelCarriage.add(saddleLink);
 
-    // Brushed-silver aluminized radiant heat shield baffle near hot zone!
-    const heatBaffle = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.24, 0.035, 20),
-      this.brushedAluminumMat
+    // Rotary Peel Barrel (LatheGeometry seamless tapered forged-steel barrel along +X!)
+    const rotaryPeel = new THREE.Group();
+    rotaryPeel.position.set(0.08, 0.15, 0);
+    peelCarriage.add(rotaryPeel);
+
+    const peelPts = [
+      new THREE.Vector2(0.125, 0.0),
+      new THREE.Vector2(0.132, 0.14),
+      new THREE.Vector2(0.105, 0.28),
+      new THREE.Vector2(0.088, 0.62),
+      new THREE.Vector2(0.108, 0.72), // Flared forging-tong clevis head!
+      new THREE.Vector2(0.0, 0.74),
+    ];
+    const peelGeo = new THREE.LatheGeometry(peelPts, 28);
+    peelGeo.rotateZ(-Math.PI * 0.5);
+    rotaryPeel.add(new THREE.Mesh(peelGeo, this.machinedAluminumMat));
+
+    // Copper hydraulic rotary slip-ring manifold band around peel barrel
+    const slipBand = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.116, 0.116, 0.085, 28),
+      this.copperElectrodeMat
     );
-    heatBaffle.rotation.z = Math.PI * 0.5;
-    heatBaffle.position.set(0.72, 0.06, 0);
-    elbowTriangle.add(heatBaffle);
+    slipBand.rotation.z = Math.PI * 0.5;
+    slipBand.position.x = 0.24;
+    rotaryPeel.add(slipBand);
 
-    const rotaryLance = new THREE.Group();
-    rotaryLance.position.set(0.74, 0.06, 0);
-    elbowTriangle.add(rotaryLance);
+    // 5. Sculpted Curved Forged-Steel Billet Tongs + Incandescent White-Hot Forged Billet!
+    const buildForgedTongJaw = (zSign: number): THREE.Group => {
+      const jg = new THREE.Group();
+      const s = new THREE.Shape();
+      s.moveTo(0, -zSign * 0.025);
+      s.bezierCurveTo(0.12, zSign * 0.09, 0.26, zSign * 0.09, 0.36, zSign * 0.015);
+      s.lineTo(0.35, -zSign * 0.032);
+      s.bezierCurveTo(0.24, zSign * 0.035, 0.12, zSign * 0.035, 0.02, -zSign * 0.045);
+      s.closePath();
 
-    const lanceShaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.068, 0.078, 0.56, 18),
-      this.gunmetalCastMat
-    );
-    lanceShaft.rotation.z = Math.PI * 0.5;
-    lanceShaft.position.x = 0.28;
-    rotaryLance.add(lanceShaft);
+      const jGeo = new THREE.ExtrudeGeometry(s, {
+        depth: 0.068,
+        bevelEnabled: true,
+        bevelThickness: 0.009,
+        bevelSize: 0.008,
+        bevelSegments: 3,
+      });
+      jGeo.rotateX(Math.PI * 0.5);
+      jGeo.translate(0, 0.034, 0);
+      jg.add(new THREE.Mesh(jGeo, this.stealthGraphiteMat));
+      return jg;
+    };
 
-    // Tie-rod hydraulic tong-actuation cylinder mounted atop rotaryLance
-    const tongCyl = this.createTieRodCylinder(0.028, 0.26, 0.28, this.stealthCharcoalMat);
-    this.updateTieRodCylinder(
-      tongCyl,
-      new THREE.Vector3(0.08, 0.12, 0),
-      new THREE.Vector3(0.46, 0.12, 0)
-    );
-    rotaryLance.add(tongCyl.group);
+    const leftTong = buildForgedTongJaw(1);
+    leftTong.position.set(0.7, 0, 0.068);
+    rotaryPeel.add(leftTong);
 
-    // 4. 3-Jaw Articulated Forged-Steel Ingot Tongs + Glowing 1,150°C Molten Forged Billet!
-    const tongHead = new THREE.Group();
-    tongHead.position.x = 0.58;
-    rotaryLance.add(tongHead);
+    const rightTong = buildForgedTongJaw(-1);
+    rightTong.position.set(0.7, 0, -0.068);
+    rotaryPeel.add(rightTong);
 
-    const tongCollar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.12, 0.1, 0.09, 18),
-      this.brushedAluminumMat
-    );
-    tongCollar.rotation.z = Math.PI * 0.5;
-    tongHead.add(tongCollar);
-
-    const tongJaws: THREE.Group[] = [];
-    for (let j = 0; j < 3; j++) {
-      const ang = (j / 3) * Math.PI * 2;
-      const jawAnchor = new THREE.Group();
-      jawAnchor.rotation.x = ang;
-      tongHead.add(jawAnchor);
-
-      const clevis = this.createTwinEarClevisBracket(0.065, 0.055, 0.06, this.gunmetalCastMat);
-      clevis.position.set(0.02, 0.1, 0);
-      jawAnchor.add(clevis);
-
-      const jawPivot = new THREE.Group();
-      jawPivot.position.set(0.04, 0.14, 0);
-      jawAnchor.add(jawPivot);
-
-      const fingerProx = new THREE.Mesh(
-        new THREE.BoxGeometry(0.24, 0.038, 0.046),
-        this.gunmetalCastMat
-      );
-      fingerProx.position.set(0.12, 0.02, 0);
-      fingerProx.rotation.z = 0.18;
-      jawPivot.add(fingerProx);
-
-      const fingerClaw = new THREE.Mesh(
-        new THREE.BoxGeometry(0.12, 0.042, 0.052),
-        this.stealthCharcoalMat
-      );
-      fingerClaw.position.set(0.25, -0.025, 0);
-      fingerClaw.rotation.z = -0.68;
-      jawPivot.add(fingerClaw);
-
-      tongJaws.push(jawPivot);
-    }
-
-    // Glowing Red-Hot 1,150°C Forged Steel Gear Blank Clamped in the 3 Tongs!
-    const hotBilletGroup = new THREE.Group();
-    hotBilletGroup.position.x = 0.24;
-    tongHead.add(hotBilletGroup);
-
-    const billetCore = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.14, 0.14, 0.16, 20),
-      this.moltenBilletEmitMat
-    );
-    billetCore.rotation.z = Math.PI * 0.5;
-    hotBilletGroup.add(billetCore);
-
-    const billetRim = new THREE.Mesh(
-      new THREE.TorusGeometry(0.14, 0.022, 10, 20),
-      this.weldSparkAmberEmitMat
-    );
-    billetRim.rotation.y = Math.PI * 0.5;
-    hotBilletGroup.add(billetRim);
+    // Radiant Incandescent Orange-White Octagonal Forged Steel Billet!
+    const billetGeo = new THREE.CylinderGeometry(0.082, 0.082, 0.44, 8);
+    billetGeo.rotateZ(Math.PI * 0.5);
+    const glowingBillet = new THREE.Mesh(billetGeo, this.moltenBilletEmitMat);
+    glowingBillet.position.set(0.98, 0, 0);
+    rotaryPeel.add(glowingBillet);
 
     return (deploy: number, t: number) => {
-      turret.rotation.y = Math.sin(t * 0.42) * 0.34;
-      const lean = THREE.MathUtils.lerp(0.12, -0.38, deploy);
-      lowerLinkArm.rotation.z = lean;
-      // 4-bar parallelogram keeps elbowTriangle horizontal!
-      elbowTriangle.rotation.z = -lean + THREE.MathUtils.lerp(-0.08, 0.08, deploy);
-      rotaryLance.rotation.x = t * 0.9;
+      turret.rotation.y = Math.sin(t * 0.38) * 0.24;
+      const liftAngle = THREE.MathUtils.lerp(-0.18, 0.26, deploy);
 
-      // Update rear parallelogram tie-rod bar
-      const pBotRear = new THREE.Vector3(-0.14, 0.28, 0);
-      const pTopRear = new THREE.Vector3(0, linkLen, 0)
-        .applyAxisAngle(new THREE.Vector3(0, 0, 1), lean)
-        .add(mainPivotPos)
-        .add(new THREE.Vector3(-0.22, 0, 0));
-      const dBar = pTopRear.clone().sub(pBotRear);
-      rearParallelBar.scale.set(1, dBar.length(), 1);
-      rearParallelBar.position.copy(pBotRear).addScaledVector(dBar, 0.5);
-      rearParallelBar.quaternion.setFromUnitVectors(
-        new THREE.Vector3(0, 1, 0),
-        dBar.normalize()
-      );
+      lowerBoomGroup.rotation.z = liftAngle;
+      upperBoomGroup.rotation.z = liftAngle;
 
-      // Update twin tie-rod hydraulic lift rams
-      for (const lr of liftRams) {
-        const pBase = new THREE.Vector3(0.24, 0.2, lr.zPos);
-        const pArm = new THREE.Vector3(0.09, 0.56, lr.zPos)
-          .applyAxisAngle(new THREE.Vector3(0, 0, 1), lean)
-          .add(mainPivotPos);
-        this.updateTieRodCylinder(lr.cyl, pBase, pArm);
+      // Parallel-bar distal pivot keeps peelCarriage strictly level!
+      const dx = Math.cos(liftAngle) * boomLen;
+      const dy = Math.sin(liftAngle) * boomLen;
+      peelCarriage.position.set(pLowerBase.x + dx, pLowerBase.y + dy, 0);
+
+      for (const lc of liftCyls) {
+        const pRear = new THREE.Vector3(-0.14, 0.09, lc.zOff);
+        const pFront = new THREE.Vector3(
+          pLowerBase.x + Math.cos(liftAngle) * 0.42,
+          pLowerBase.y + Math.sin(liftAngle) * 0.42,
+          lc.zOff * 0.52
+        );
+        this.updateContouredCylinder(lc.cyl, pRear, pFront);
       }
 
-      // Tong grip modulation + molten heat shimmer
-      const grip = Math.sin(deploy * Math.PI) * 0.08;
-      for (const tj of tongJaws) {
-        tj.rotation.z = -0.05 + grip;
-      }
-      this.moltenBilletEmitMat.emissiveIntensity = 3.0 + Math.sin(t * 5.0) * 0.55;
+      // Continuous axial billet-forging peel roll + subtle clamp pulse
+      rotaryPeel.rotation.x = t * 0.65;
+      const squeeze = 0.04 + Math.sin(t * 1.8) * 0.015;
+      leftTong.rotation.y = squeeze;
+      rightTong.rotation.y = -squeeze;
     };
   }
 
+  public dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.hexSocketBoltGeo.dispose();
+    this.hazardMap.dispose();
+    this.corrugatedMap.dispose();
+    this.copperWireMap.dispose();
+  }
+
   // ===========================================================================
-  // PROCEDURAL ROBOTICS STENCIL & UMBILICAL TEXTURES
+  // PROCEDURAL TEXTURES
   // ===========================================================================
-  private makeIndustrialLabelTexture(
-    bgHex: string,
-    fgHex: string,
-    codeText: string,
-    subText: string
-  ): THREE.CanvasTexture {
+  private makeHazardStripeTexture(): THREE.CanvasTexture {
     const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 192;
+    c.width = 256;
+    c.height = 64;
     const ctx = c.getContext('2d')!;
-    ctx.fillStyle = bgHex;
-    ctx.fillRect(0, 0, 512, 192);
-
-    ctx.strokeStyle = fgHex;
-    ctx.lineWidth = 5;
-    ctx.strokeRect(8, 8, 496, 176);
-
-    ctx.fillStyle = fgHex;
-    ctx.font = '900 54px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(codeText, 256, 98);
-    ctx.font = 'bold 22px sans-serif';
-    ctx.fillText(subText, 256, 142);
-
+    ctx.fillStyle = '#eab308';
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.fillStyle = '#14171c';
+    for (let x = -64; x < 320; x += 48) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + 24, 0);
+      ctx.lineTo(x + 56, 64);
+      ctx.lineTo(x + 32, 64);
+      ctx.closePath();
+      ctx.fill();
+    }
     const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(3, 1);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
   }
