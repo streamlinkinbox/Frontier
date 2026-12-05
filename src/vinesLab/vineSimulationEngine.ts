@@ -944,6 +944,15 @@ export class VineSimulationEngine {
         n.targetBodyId = null;
         n.activeReachBlend = 0;
         n.latchBlend = 0;
+        // A severed piece is dead tissue: it must let go of whatever it was clinging to. Without
+        // this a cut-off creeper kept its `rootBodyId`, so it stayed glued to the chassis and was
+        // dragged along by the car forever ("cut but still holding on").
+        if (n.rootBodyId !== null) {
+          const host = this.findMovingBody(n.rootBodyId);
+          if (host) n.vel.copy(host.velocity).multiplyScalar(0.35);
+          n.rootBodyId = null;
+          n.restPos.copy(n.pos);
+        }
         const prevCount = this.plantNodeCounts.get(n.plantId) ?? 1;
         this.plantNodeCounts.set(n.plantId, Math.max(0, prevCount - 1));
       }
@@ -1851,6 +1860,9 @@ export class VineSimulationEngine {
       const spec = getVineSpeciesSpec(tip.speciesId);
       if (!spec.canReachMovingObjects || tip.depth < 7) continue;
       if (tip.pos.y < 0.4 && tip.hasSurfaceHoldfast) continue;
+      // A shoot that is itself rooted on a body never shoots a tendril at that same body (or any
+      // other): creepers spread by crawling, they do not lasso the vehicle they live on.
+      if (this.getRootNode(i).rootBodyId !== null) continue;
 
       // --- STATE: COOLDOWN (Smooth ~1.6s Glide-Back to Curved Rest Posture!) ---
       if (tip.hunterState === 'COOLDOWN') {
@@ -1966,7 +1978,14 @@ export class VineSimulationEngine {
         const actualDist = pullVec.length() || 1e-4;
         const stretch = Math.max(0, actualDist - chainRestLen * 0.9);
 
-        if (stretch > 0.002 && !body.isUserDragged) {
+        // CREEPERS ALREADY GROWING ON THE VEHICLE HINDER SIGHT, THEY DO NOT TOW IT.
+        // A vine whose own root sits on the chassis has nothing to pull against, so a grip made by
+        // such a plant must transmit no force into the vehicle at all. Only vines rooted in the
+        // world (ground, walls) may tether the car — that is what keeps a fully overgrown vehicle
+        // drivable-but-blind instead of nailed down.
+        const rootedOnTarget = this.getRootNode(i).rootBodyId === body.id;
+
+        if (stretch > 0.002 && !body.isUserDragged && !rootedOnTarget) {
           pullVec.divideScalar(actualDist);
           // A bonded pad holds hard but drives no winch; a grappling hook pulls as it uncoils.
           const adhesionScale = isEntangle ? 0.3 : 1.0;

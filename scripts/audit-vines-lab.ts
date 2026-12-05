@@ -437,6 +437,99 @@ for (const design of ['NOMAD', 'TITAN', 'MANTIS', 'IRONCLAD'] as const) {
 }
 console.log(`PHASE D (4 CHASSIS UNDER VINE FIRE):\n  ${designReports.join('\n  ')}`);
 
+// ============================================================================
+// PHASE E: CUT CREEPERS MUST LET GO, THEN REGROW ON THE VEHICLE
+//   1. A severed piece may never stay attached to a body (no "cut but still holding on").
+//   2. Car-borne creepers must transmit ZERO tension into the chassis (they only block sight).
+//   3. Cutting a creeper back must be followed by real regrowth on the car.
+// ============================================================================
+vines.clearAllVines();
+glitter.clearAll();
+arena.resetMovingBodies();
+arena.playerCarInput.forward = 0;
+arena.playerCarInput.boost = false;
+arena.playerCarInput.brake = false;
+arena.car.setVehicleDesign('NOMAD');
+arena.car.autoDriveEnabled = false;
+arena.car.resetCarPose(new THREE.Vector3(0, 0.56, 5.0), 0);
+vines.params.growthSpeed = 2.2;
+
+const eCarBody = arena.movingBodies.find((b) => b.id === CAR_BODY_ID)!;
+for (const [sx, sy, sz, sp] of [
+  [-0.45, 0.66, -1.1, 'ENGLISH_IVY'],
+  [0.45, 0.66, -1.1, 'PASSIFLORA_TENDRIL'],
+  [-0.85, 0.55, 0.0, 'LUX_MYCELIAL'],
+  [0.85, 0.55, 0.0, 'WISTERIA_LIANA'],
+] as const) {
+  const lp = new THREE.Vector3(sx, sy, sz);
+  const ln = new THREE.Vector3();
+  arena.car.queryLocalCarSurface(lp, ln);
+  vines.plantSeed(
+    arena.car.localToWorld(lp, new THREE.Vector3()),
+    ln.applyQuaternion(eCarBody.quaternion).normalize(),
+    sp,
+    undefined,
+    eCarBody,
+    4
+  );
+}
+for (let step = 0; step < 420; step++) {
+  const t = step * dt;
+  arena.stepPhysics(dt, t);
+  glitter.update(dt, t, arena.movingBodies);
+  vines.update(dt, t);
+}
+const liveCarCount = () =>
+  vines.nodes.filter((n) => !n.severed && n.rootBodyId === CAR_BODY_ID).length;
+const beforeCutCount = liveCarCount();
+
+// Tension that car-borne creepers can ever inject into the chassis while the car drives off.
+arena.playerCarInput.forward = 1.0;
+arena.playerCarInput.boost = true;
+let carBorneForcePeak = 0;
+for (let step = 0; step < 90; step++) {
+  const t = step * dt;
+  arena.stepPhysics(dt, t);
+  glitter.update(dt, t, arena.movingBodies);
+  vines.update(dt, t);
+  carBorneForcePeak = Math.max(
+    carBorneForcePeak,
+    (arena.car as unknown as { accumVineForce: THREE.Vector3 }).accumVineForce.length()
+  );
+}
+arena.playerCarInput.forward = 0;
+arena.playerCarInput.boost = false;
+
+// Cut a big chunk of the creeper away, then let it regrow.
+const cutTargets = vines.nodes
+  .filter((n) => !n.severed && n.rootBodyId === CAR_BODY_ID && n.depth > 4)
+  .slice(0, 40);
+for (const target of cutTargets) {
+  const idx = vines.nodes.indexOf(target);
+  if (idx > 0 && !target.severed) vines.severSubtreeAt(idx, true);
+}
+const afterCutCount = liveCarCount();
+
+let severedStillAttached = 0;
+let severedStillBodyRooted = 0;
+for (const n of vines.nodes) {
+  if (!n.severed) continue;
+  if (n.attachedBodyId !== null || n.hunterState === 'LATCHED') severedStillAttached++;
+  if (n.rootBodyId !== null) severedStillBodyRooted++;
+}
+
+for (let step = 0; step < 480; step++) {
+  const t = step * dt;
+  arena.stepPhysics(dt, t);
+  glitter.update(dt, t, arena.movingBodies);
+  vines.update(dt, t);
+}
+const regrownCount = liveCarCount();
+
+console.log(
+  `PHASE E (CUT / LET-GO / REGROW): carBorneNodes=${beforeCutCount} -> cut -> ${afterCutCount} -> regrown=${regrownCount} severedStillAttached=${severedStillAttached} severedStillBodyRooted=${severedStillBodyRooted} carBorneTensionPeak=${carBorneForcePeak.toFixed(1)}N`
+);
+
 if (
   maxNodeY > 5.8 ||
   meanBendDeg < 8.0 ||
@@ -446,6 +539,10 @@ if (
   carLatchedEvents < 1 ||
   peakCarSpeedKmh < 10 ||
   chassisFailures > 0 ||
+  severedStillAttached > 0 ||
+  severedStillBodyRooted > 0 ||
+  carBorneForcePeak > 1.0 ||
+  regrownCount <= afterCutCount + 4 ||
   maxStraightRunM > 1.9 ||
   floorSprawlMaxM > 2.2 ||
   arena.car.vinesBrokenByCar < 1 ||
@@ -464,6 +561,10 @@ if (
   if (carLatchedEvents < 1) failed.push('carLatchedEvents');
   if (peakCarSpeedKmh < 10) failed.push(`peakCarSpeed ${peakCarSpeedKmh.toFixed(1)}`);
   if (chassisFailures > 0) failed.push(`chassisFailures ${chassisFailures}`);
+  if (severedStillAttached > 0) failed.push(`severedStillAttached ${severedStillAttached}`);
+  if (severedStillBodyRooted > 0) failed.push(`severedStillBodyRooted ${severedStillBodyRooted}`);
+  if (carBorneForcePeak > 1.0) failed.push(`carBorneTension ${carBorneForcePeak.toFixed(1)}N`);
+  if (regrownCount <= afterCutCount + 4) failed.push(`noRegrowth ${regrownCount}<=${afterCutCount}`);
   if (maxStraightRunM > 1.9) failed.push(`straightRun ${maxStraightRunM.toFixed(2)}`);
   if (floorSprawlMaxM > 2.2) failed.push(`floorSprawl ${floorSprawlMaxM.toFixed(2)}`);
   if (arena.car.vinesBrokenByCar < 1) failed.push('vinesBrokenByCar');
