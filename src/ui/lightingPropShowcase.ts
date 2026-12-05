@@ -750,6 +750,7 @@ export class LightingPropShowcase {
             <button class="lps-tab" id="lps-tab-robots">ROBOTS (5)</button>
             <button class="lps-tab" id="lps-tab-factory">STAIRS &amp; PIPING (6)</button>
             <button class="lps-tab" id="lps-tab-lights">LIGHTS (17)</button>
+            <a class="lps-tab" href="/vines.html" style="text-decoration:none;border-color:#8ef56a;color:#c9ffba">🌿 VINES DEMO</a>
           </div>
           <div class="lps-eyebrow">
             <span class="lps-badge" id="lps-index-badge">FOUNDRY 01 / 08</span>

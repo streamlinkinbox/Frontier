@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Living Vines Engine — Surface Glitter Colonization &amp; Intelligent Grasping</title>
+    <style>
+      :root {
+        --bg-glass: rgba(12, 18, 16, 0.82);
+        --bg-card: rgba(20, 30, 26, 0.88);
+        --border-subtle: rgba(130, 215, 155, 0.22);
+        --accent-lime: #8ef56a;
+        --accent-gold: #ffd95e;
+        --accent-rose: #ff5d73;
+        --accent-cyan: #48f5dc;
+        --text-main: #eef7f0;
+        --text-muted: #9cb5a4;
+      }
+
+      * {
+        box-sizing: border-box;
+        user-select: none;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #0b110e;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        color: var(--text-main);
+      }
+
+      #vines-canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        cursor: crosshair;
+      }
+
+      .ui-shell {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 14px 16px;
+      }
+
+      .top-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 14px;
+      }
+
+      .glass-panel {
+        pointer-events: auto;
+        background: var(--bg-glass);
+        backdrop-filter: blur(12px);
+        border: 1px solid var(--border-subtle);
+        border-radius: 12px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      }
+
+      .brand-panel {
+        padding: 12px 16px;
+        max-width: 470px;
+      }
+
+      .eyebrow {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 10.5px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--accent-lime);
+        margin-bottom: 4px;
+      }
+
+      .eyebrow-pill {
+        background: rgba(142, 245, 106, 0.15);
+        border: 1px solid rgba(142, 245, 106, 0.4);
+        padding: 2px 7px;
+        border-radius: 99px;
+      }
+
+      .brand-title {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 800;
+        letter-spacing: -0.01em;
+      }
+
+      .brand-sub {
+        margin: 4px 0 10px;
+        font-size: 11.5px;
+        line-height: 1.42;
+        color: var(--text-muted);
+      }
+
+      .telemetry-strip {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+        padding-top: 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      .stat-box {
+        background: rgba(255, 255, 255, 0.035);
+        border-radius: 7px;
+        padding: 5px 8px;
+      }
+
+      .stat-lbl {
+        display: block;
+        font-size: 9.5px;
+        letter-spacing: 0.06em;
+        color: var(--text-muted);
+        text-transform: uppercase;
+      }
+
+      .stat-val {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--accent-gold);
+      }
+
+      .right-dock {
+        padding: 12px 14px;
+        width: 320px;
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        max-height: calc(100vh - 175px);
+        overflow-y: auto;
+      }
+
+      .sec-head {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+        color: var(--accent-lime);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .preset-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 5px;
+      }
+
+      .mini-btn {
+        background: var(--bg-card);
+        color: var(--text-main);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 7px;
+        padding: 6px 7px;
+        font-size: 10.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.14s ease;
+      }
+
+      .mini-btn:hover {
+        border-color: var(--accent-lime);
+        background: rgba(142, 245, 106, 0.14);
+      }
+
+      .mini-btn.active {
+        background: rgba(142, 245, 106, 0.22);
+        border-color: var(--accent-lime);
+        color: #fff;
+      }
+
+      .mini-btn.danger:hover {
+        border-color: var(--accent-rose);
+        background: rgba(255, 93, 115, 0.18);
+      }
+
+      .slider-group {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .slider-lbl {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        color: var(--text-muted);
+      }
+
+      .slider-lbl strong {
+        color: var(--text-main);
+        font-weight: 600;
+      }
+
+      input[type='range'] {
+        width: 100%;
+        accent-color: var(--accent-lime);
+        height: 5px;
+        cursor: pointer;
+      }
+
+      .chk-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11px;
+        color: var(--text-muted);
+        gap: 8px;
+      }
+
+      .bottom-dock {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .event-toast {
+        background: rgba(16, 28, 22, 0.9);
+        border: 1px solid rgba(142, 245, 106, 0.45);
+        color: #d9ffe2;
+        padding: 6px 14px;
+        border-radius: 99px;
+        font-size: 11.5px;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+        opacity: 0;
+        transform: translateY(6px);
+        transition: all 0.2s ease;
+      }
+
+      .event-toast.visible {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      .bars-wrap {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+        width: 100%;
+      }
+
+      .tool-bar,
+      .species-bar {
+        padding: 7px 9px;
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+
+      .tool-btn {
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        color: var(--text-main);
+        border-radius: 8px;
+        padding: 7px 10px;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        transition: all 0.14s ease;
+      }
+
+      .tool-btn kbd {
+        background: rgba(255, 255, 255, 0.12);
+        padding: 1px 5px;
+        border-radius: 4px;
+        font-size: 10px;
+        font-family: inherit;
+      }
+
+      .tool-btn:hover {
+        border-color: rgba(255, 255, 255, 0.38);
+      }
+
+      .tool-btn.active {
+        background: rgba(142, 245, 106, 0.22);
+        border-color: var(--accent-lime);
+        box-shadow: 0 0 14px rgba(142, 245, 106, 0.25);
+      }
+
+      .species-chip {
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        color: var(--text-main);
+        border-radius: 8px;
+        padding: 5px 9px;
+        cursor: pointer;
+        text-align: left;
+        transition: all 0.14s ease;
+      }
+
+      .species-chip .sp-name {
+        display: block;
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .species-chip .sp-sub {
+        display: block;
+        font-size: 9.5px;
+        color: var(--text-muted);
+      }
+
+      .species-chip.active {
+        background: rgba(142, 245, 106, 0.18);
+        border-color: var(--accent-lime);
+      }
+
+      .hint-line {
+        font-size: 10.5px;
+        color: rgba(225, 242, 230, 0.72);
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="vines-canvas"></canvas>
+
+    <div class="ui-shell">
+      <div class="top-row">
+        <div class="glass-panel brand-panel">
+          <div class="eyebrow">
+            <span class="eyebrow-pill">GAME-READY BOTANICAL SYSTEM</span>
+            <span>HÄDRICH ET AL. 2017 · GORIELY TENDRIL PERVERSION</span>
+          </div>
+          <h1 class="brand-title">Living &amp; Intelligent Vines Sandbox</h1>
+          <p class="brand-sub" id="species-desc">
+            Paint shimmering Bio-Auxin Glitter onto any 3D surface to guide real-time climbing vines, or watch intelligent prehensile vines predict, reach out, coil around, and tether moving objects.
+          </p>
+
+          <div class="telemetry-strip">
+            <div class="stat-box">
+              <span class="stat-lbl">Living Plants</span>
+              <span class="stat-val" id="st-plants">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-lbl">Stem Segments</span>
+              <span class="stat-val" id="st-nodes">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-lbl">Glitter Auxin</span>
+              <span class="stat-val" id="st-glitter">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-lbl">Object Grabs</span>
+              <span class="stat-val" id="st-grabs" style="color: var(--accent-cyan)">0</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-panel right-dock">
+          <div class="sec-head">
+            <span>SCENE PRESETS</span>
+            <button class="mini-btn" id="btn-night">🌙 TWILIGHT: OFF</button>
+          </div>
+          <div class="preset-row">
+            <button class="mini-btn active" id="pre-sanctuary">Living Ruin</button>
+            <button class="mini-btn" id="pre-canvas">Paint Canvas</button>
+            <button class="mini-btn" id="pre-gauntlet">Hunter Arena</button>
+          </div>
+
+          <div class="sec-head" style="margin-top: 2px">
+            <span>SURFACE BRUSH &amp; GROWTH</span>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-lbl">
+              <span>Glitter Brush Radius</span>
+              <strong id="val-brush">0.48 m</strong>
+            </div>
+            <input type="range" id="rng-brush" min="0.15" max="1.35" step="0.03" value="0.48" />
+          </div>
+
+          <label class="chk-row">
+            <span>Auto-Sprout Seed on Unreached Paint</span>
+            <input type="checkbox" id="chk-autoseed" checked />
+          </label>
+
+          <div class="slider-group">
+            <div class="slider-lbl">
+              <span>Apical Growth Speed</span>
+              <strong id="val-growth">1.15x</strong>
+            </div>
+            <input type="range" id="rng-growth" min="0" max="3.0" step="0.05" value="1.15" />
+          </div>
+
+          <div class="sec-head" style="margin-top: 2px">
+            <span>INTELLIGENCE &amp; BIOMECHANICS</span>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-lbl">
+              <span>Vine Reach Intelligence &amp; Pull</span>
+              <strong id="val-intel">1.20x</strong>
+            </div>
+            <input type="range" id="rng-intel" min="0" max="2.0" step="0.05" value="1.2" />
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-lbl">
+              <span>Phototropism Sun Angle</span>
+              <strong id="val-sun">38°</strong>
+            </div>
+            <input type="range" id="rng-sun" min="-140" max="140" step="2" value="38" />
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-lbl">
+              <span>Tensile Snap / Break Strength</span>
+              <strong id="val-break">1.00x</strong>
+            </div>
+            <input type="range" id="rng-break" min="0.35" max="2.2" step="0.05" value="1.0" />
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-lbl">
+              <span>Wind Turbulence</span>
+              <strong id="val-wind">0.45</strong>
+            </div>
+            <input type="range" id="rng-wind" min="0" max="1.6" step="0.05" value="0.45" />
+          </div>
+
+          <div class="preset-row" style="margin-top: 3px">
+            <button class="mini-btn" id="btn-patrol">⏸ Patrol: ON</button>
+            <button class="mini-btn" id="btn-clear-glitter">Clear Glitter</button>
+            <button class="mini-btn danger" id="btn-clear-vines">Clear Vines</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="bottom-dock">
+        <div class="event-toast" id="event-toast">READY</div>
+
+        <div class="bars-wrap">
+          <div class="glass-panel tool-bar">
+            <button class="tool-btn active" data-tool="PAINT_ATTRACTOR">
+              <kbd>1</kbd> ✨ Paint Glitter
+            </button>
+            <button class="tool-btn" data-tool="PAINT_REPULSOR">
+              <kbd>2</kbd> 🛡️ Repulsor
+            </button>
+            <button class="tool-btn" data-tool="PLANT_SEED">
+              <kbd>3</kbd> 🌱 Plant Seed
+            </button>
+            <button class="tool-btn" data-tool="GRAB_INTERACT">
+              <kbd>4</kbd> ✋ Grab Object / Vine
+            </button>
+            <button class="tool-btn" data-tool="PRUNE_SLASH">
+              <kbd>5</kbd> ✂️ Prune Blade
+            </button>
+            <button class="tool-btn" data-tool="TOSS_OBJECT">
+              <kbd>F</kbd> ☄️ Toss Target
+            </button>
+          </div>
+
+          <div class="glass-panel species-bar" id="species-bar"></div>
+        </div>
+
+        <div class="hint-line">
+          <strong>LMB</strong>: Use Active Tool on 3D Surfaces / Objects &nbsp;·&nbsp;
+          <strong>RMB Drag</strong>: 360° Orbit Camera &nbsp;·&nbsp;
+          <strong>MMB / WASD / QE</strong>: Pan View &nbsp;·&nbsp;
+          <strong>Scroll</strong>: Macro Zoom &nbsp;·&nbsp;
+          <strong>[F]</strong>: Launch Moving Target Sphere
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/vinesLab/vinesMain.ts"></script>
+  </body>
+</html>

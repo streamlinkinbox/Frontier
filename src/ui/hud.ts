@@ -265,6 +265,7 @@ export class ExpeditionHud {
 
         <div class="top-right-stack">
           <div class="hud-actions">
+            <a class="hud-btn mode-btn" href="/vines.html" style="text-decoration:none;border-color:#8ef56a;color:#c9ffba">🌿 VINES DEMO</a>
             <button class="hud-btn mode-btn" id="btn-mode">[V] MODE: UNREAL FREE-CAM</button>
             <button class="hud-btn mode-btn" id="btn-foundry" style="border-color:#ff6a2b;color:#ffd0b8">[U] FOUNDRY (8)</button>
             <button class="hud-btn mode-btn" id="btn-cranes" style="border-color:#4bd8ff;color:#b8f0ff">[K] CRANES (5)</button>
