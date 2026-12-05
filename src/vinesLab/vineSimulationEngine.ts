@@ -7,6 +7,7 @@ import {
 import { VineBotanyAssetPack } from './vineBotanyAssets';
 import { MovingTargetBody, VineArenaEnvironment } from './vineArenaEnvironment';
 import { GlitterAttractorSystem } from './glitterAttractorSystem';
+import { CAR_BODY_ID, CAR_GRAB_HARDPOINTS } from './vineVehicleController';
 
 export type VineHunterState = 'NONE' | 'EXPLORING' | 'PURSUING' | 'LATCHED' | 'COOLDOWN';
 
@@ -26,6 +27,9 @@ export interface VineNode {
   restPos: THREE.Vector3;
   /** Local-space rest offset when rooted onto a moving rigid body */
   restLocalOnBody: THREE.Vector3;
+  /** Local-space forward tangent & surface normal when rooted on a moving vehicle */
+  localForwardOnBody: THREE.Vector3;
+  localNormalOnBody: THREE.Vector3;
 
   forward: THREE.Vector3;
   surfaceNormal: THREE.Vector3;
@@ -58,6 +62,9 @@ export interface VineNode {
   activeReachBlend: number;
   /** Smooth [0..1] contact latch blend (prevents 1-frame snap onto grabbed object!) */
   latchBlend: number;
+  /** Duration latched to vehicle before sprouting a creeper vine onto the car hull/windshield */
+  latchedCarTimer: number;
+  colonizedCar: boolean;
   circumnutationPhase: number;
   chirality: number; // +1 right-handed, -1 left-handed
 
@@ -135,6 +142,8 @@ export class VineSimulationEngine {
   };
 
   public onVineSnapped: ((pos: THREE.Vector3) => void) | null = null;
+  public onVineBrokenByCar: ((pos: THREE.Vector3) => void) | null = null;
+  public onCarColonizedByVine: ((species: VineSpeciesSpec) => void) | null = null;
   public onObjectGrabbedByVine:
     | ((body: MovingTargetBody, species: VineSpeciesSpec) => void)
     | null = null;
@@ -567,7 +576,24 @@ export class VineSimulationEngine {
     }
 
     let growDir: THREE.Vector3;
-    if (initialHeading && initialHeading.lengthSq() > 0.01) {
+    if (attachedBody && attachedBody.id === CAR_BODY_ID) {
+      // Snap seed directly onto the Car Hull / Windshield surface & aim toward uncovered windshield/hull!
+      const localSeed = new THREE.Vector3();
+      this.arena.car.worldToLocal(worldPos, localSeed);
+      const localNorm = new THREE.Vector3();
+      const carSdf = this.arena.car.queryLocalCarSurface(localSeed, localNorm);
+      localSeed.addScaledVector(localNorm, spec.tipRadius * 2.0 + 0.014 - carSdf.distance);
+      this.arena.car.localToWorld(localSeed, rootPos);
+      surfaceNormal = localNorm.clone().applyQuaternion(this.arena.car.quaternion).normalize();
+
+      const localAim = new THREE.Vector3(0, 0.35, -0.85);
+      this.arena.car.findUncoveredTargetLocal(localSeed, localAim);
+      const dotN = localAim.dot(localNorm);
+      localAim.addScaledVector(localNorm, -dotN);
+      if (localAim.lengthSq() < 0.01) localAim.set(0, 0.5, -0.86);
+      localAim.normalize();
+      growDir = localAim.applyQuaternion(this.arena.car.quaternion).normalize();
+    } else if (initialHeading && initialHeading.lengthSq() > 0.01) {
       growDir = initialHeading.clone().normalize();
     } else if (speciesId === 'PREDATORY_SNARE') {
       growDir = new THREE.Vector3(
@@ -588,11 +614,13 @@ export class VineSimulationEngine {
     }
 
     const rootLocalOffset = new THREE.Vector3();
+    const localFwd = growDir.clone();
+    const localNrm = surfaceNormal.clone();
     if (attachedBody) {
-      rootLocalOffset
-        .copy(rootPos)
-        .sub(attachedBody.position)
-        .applyQuaternion(this._quat.copy(attachedBody.quaternion).invert());
+      const invQ = this._quat.copy(attachedBody.quaternion).invert();
+      rootLocalOffset.copy(rootPos).sub(attachedBody.position).applyQuaternion(invQ);
+      localFwd.applyQuaternion(invQ).normalize();
+      localNrm.applyQuaternion(invQ).normalize();
     }
 
     const chirality =
@@ -612,6 +640,8 @@ export class VineSimulationEngine {
       vel: new THREE.Vector3(),
       restPos: rootPos.clone(),
       restLocalOnBody: rootLocalOffset.clone(),
+      localForwardOnBody: localFwd,
+      localNormalOnBody: localNrm,
       forward: growDir.clone(),
       surfaceNormal: surfaceNormal.clone(),
       restLen: 0,
@@ -628,13 +658,15 @@ export class VineSimulationEngine {
       attachedLocalPos: rootLocalOffset,
       hasSurfaceHoldfast: true,
       holdfastPos: rootPos.clone(),
-      unsupportedSpan: surfaceNormal.y > 0.8 ? 1 : 0,
+      unsupportedSpan: attachedBody ? 0 : surfaceNormal.y > 0.8 ? 1 : 0,
       matureStop: false,
       hunterState: 'NONE',
       targetBodyId: null,
       hunterCooldown: 0,
       activeReachBlend: 0,
       latchBlend: 0,
+      latchedCarTimer: 0,
+      colonizedCar: false,
       circumnutationPhase: phase,
       chirality,
       severed: false,
@@ -667,12 +699,28 @@ export class VineSimulationEngine {
         n.age += 0.32;
         if (n.parentIdx >= 0) {
           const p = this.nodes[n.parentIdx];
-          n.pos.copy(p.pos).addScaledVector(n.forward, n.restLen);
-          this.enforceCleanPlacement(n.pos, i, n.parentIdx, n.radius);
-          n.prevPos.copy(n.pos);
-          n.restPos.copy(n.pos);
-          n.holdfastPos.copy(n.pos);
-          this.syncNodeLocalRestOnBody(n);
+          if (n.rootBodyId === CAR_BODY_ID) {
+            const locChild = p.restLocalOnBody
+              .clone()
+              .addScaledVector(n.localForwardOnBody, n.restLen);
+            const locNrm = new THREE.Vector3();
+            const cSdf = this.arena.car.queryLocalCarSurface(locChild, locNrm);
+            locChild.addScaledVector(locNrm, n.radius + 0.016 - cSdf.distance);
+            n.restLocalOnBody.copy(locChild);
+            n.localNormalOnBody.copy(locNrm);
+            this.arena.car.localToWorld(locChild, n.pos);
+            n.prevPos.copy(n.pos);
+            n.restPos.copy(n.pos);
+            n.holdfastPos.copy(n.pos);
+            n.surfaceNormal.copy(locNrm).applyQuaternion(this.arena.car.quaternion);
+          } else {
+            n.pos.copy(p.pos).addScaledVector(n.forward, n.restLen);
+            this.enforceCleanPlacement(n.pos, i, n.parentIdx, n.radius);
+            n.prevPos.copy(n.pos);
+            n.restPos.copy(n.pos);
+            n.holdfastPos.copy(n.pos);
+            this.syncNodeLocalRestOnBody(n);
+          }
         }
 
         const dir = this.computeBiologicalGrowthDirection(i, spec);
@@ -722,6 +770,36 @@ export class VineSimulationEngine {
     }
   }
 
+  public clearVinesOnBody(bodyId: string): void {
+    // 1. Release any external vines latched onto this body
+    for (let i = 0; i < this.nodes.length; i++) {
+      const n = this.nodes[i];
+      if (n.targetBodyId === bodyId || n.attachedBodyId === bodyId) {
+        if (!n.isRoot && n.rootBodyId !== bodyId) {
+          this.releaseLatchedVine(i, 1.5);
+        }
+      }
+    }
+    // 2. Mark all vines rooted on this body for immediate removal & compact!
+    let anyRemoved = false;
+    for (let i = 0; i < this.nodes.length; i++) {
+      const n = this.nodes[i];
+      if (n.rootBodyId === bodyId) {
+        n.severed = true;
+        n.severTimer = -1;
+        anyRemoved = true;
+      }
+    }
+    if (anyRemoved) {
+      this.compactDecomposedSeveredNodes();
+    }
+    this.glitter.clearBodyParticles(bodyId);
+    if (bodyId === CAR_BODY_ID) {
+      this.arena.car.evaluateVineOvergrowth([]);
+      this.arena.car.isDisabledByVines = false;
+    }
+  }
+
   public clearAllVines(): void {
     this.nodes.length = 0;
     this.organs.length = 0;
@@ -739,6 +817,8 @@ export class VineSimulationEngine {
     this.thornMesh.count = 0;
     this.tendrilHelixLeftMesh.count = 0;
     this.tendrilHelixRightMesh.count = 0;
+    this.arena.car.evaluateVineOvergrowth([]);
+    this.arena.car.isDisabledByVines = false;
   }
 
   public findClosestNodeToRay(ray: THREE.Ray, maxRayDist = 0.38): number {
@@ -765,11 +845,19 @@ export class VineSimulationEngine {
     return bestIdx;
   }
 
-  public hasLivingVineNear(worldPos: THREE.Vector3, radius: number): boolean {
+  public hasLivingVineNear(
+    worldPos: THREE.Vector3,
+    radius: number,
+    hostBodyId: string | null = null
+  ): boolean {
     const rSq = radius * radius;
     for (let i = 0; i < this.nodes.length; i++) {
       const n = this.nodes[i];
-      if (!n.severed && n.pos.distanceToSquared(worldPos) <= rSq) {
+      if (
+        !n.severed &&
+        n.rootBodyId === hostBodyId &&
+        n.pos.distanceToSquared(worldPos) <= rSq
+      ) {
         return true;
       }
     }
@@ -925,19 +1013,34 @@ export class VineSimulationEngine {
     // 4. Motion-Gated Critically-Damped Physics + Exact Non-Intersecting Capsule Solver!
     this.stepPhysicsAndConstraints(clampedDt, elapsed);
 
-    // 5. Rebuild Smooth Continuous Tubular Stem Mesh + Instanced Botanical Organs
+    // 5. Evaluate Car Windshield & Full-Hull Vine Overgrowth -> Immobilization Check!
+    this.updateCarOvergrowthTelemetry();
+
+    // 6. Rebuild Smooth Continuous Tubular Stem Mesh + Instanced Botanical Organs
     this.rebuildStemMesh();
     this.rebuildInstancedOrgans(elapsed);
+  }
+
+  private readonly _carLocalSamples: THREE.Vector3[] = [];
+  private updateCarOvergrowthTelemetry(): void {
+    this._carLocalSamples.length = 0;
+    for (let i = 0; i < this.nodes.length; i++) {
+      const n = this.nodes[i];
+      if (!n.severed && n.rootBodyId === CAR_BODY_ID) {
+        this._carLocalSamples.push(n.restLocalOnBody);
+      }
+    }
+    this.arena.car.evaluateVineOvergrowth(this._carLocalSamples);
   }
 
   private syncNodeLocalRestOnBody(n: VineNode): void {
     if (!n.rootBodyId) return;
     const body = this.findMovingBody(n.rootBodyId);
     if (!body) return;
-    n.restLocalOnBody
-      .copy(n.restPos)
-      .sub(body.position)
-      .applyQuaternion(this._quat.copy(body.quaternion).invert());
+    const invQ = this._quat.copy(body.quaternion).invert();
+    n.restLocalOnBody.copy(n.restPos).sub(body.position).applyQuaternion(invQ);
+    n.localForwardOnBody.copy(n.forward).applyQuaternion(invQ).normalize();
+    n.localNormalOnBody.copy(n.surfaceNormal).applyQuaternion(invQ).normalize();
   }
 
   private getWorldRestPos(n: VineNode, out: THREE.Vector3): THREE.Vector3 {
@@ -982,44 +1085,111 @@ export class VineSimulationEngine {
 
       const spec = getVineSpeciesSpec(n.speciesId);
       const plantCount = this.plantNodeCounts.get(n.plantId) ?? 0;
+      const isOnCar = n.rootBodyId === CAR_BODY_ID;
 
-      const field = this.glitter.queryFieldAt(n.pos, n.forward, 2.75);
+      const field = this.glitter.queryFieldAt(
+        n.pos,
+        n.forward,
+        isOnCar ? 2.1 : 2.75,
+        isOnCar ? CAR_BODY_ID : null
+      );
+      const baseMax = isOnCar ? Math.max(spec.maxNodesPerPlant, 85) : spec.maxNodesPerPlant;
       const maxAllowed =
-        field.nearbyAttractors > 0 ? spec.maxNodesPerPlant + 110 : spec.maxNodesPerPlant;
+        field.nearbyAttractors > 0 ? baseMax + 110 : baseMax;
       if (plantCount >= maxAllowed) {
         n.matureStop = true;
         continue;
       }
 
-      const nutrientBoost = field.nearbyAttractors > 0 ? 1.55 : 1.0;
+      const nutrientBoost = field.nearbyAttractors > 0 ? 1.6 : isOnCar ? 1.25 : 1.0;
       const prevRestLen = n.restLen;
       n.restLen = Math.min(
         n.targetSegLen,
         n.restLen + spec.growthRate * this.params.growthSpeed * nutrientBoost * dt
       );
 
-      // Smoothly advance ONLY this growing apical tip incrementally along its surface-hugging curve
-      // (updates n.forward tangentially so shoots NEVER tunnel across a column/beam medial axis!)
       const deltaLen = n.restLen - prevRestLen;
       if (deltaLen > 1e-6 && n.parentIdx >= 0) {
         const p = this.nodes[n.parentIdx];
-        this.getWorldRestPos(p, this._vA);
-        const grownPos = this._vC.copy(n.restPos).addScaledVector(n.forward, deltaLen);
-        this.enforceCleanPlacement(grownPos, i, n.parentIdx, n.radius);
-        this._vD.subVectors(grownPos, this._vA);
-        const newDist = this._vD.length();
-        if (newDist > 1e-4) {
-          n.forward.copy(this._vD).divideScalar(newDist);
-          // Clamp exact restLen to n.restLen so segment never stretches or jumps
-          grownPos.copy(this._vA).addScaledVector(n.forward, n.restLen);
+
+        if (isOnCar) {
+          // Grow directly in Car-Local Coordinates along the Windshield Glass & Hull SDF!
+          const localChild = this._vC
+            .copy(n.restLocalOnBody)
+            .addScaledVector(n.localForwardOnBody, deltaLen);
+          const localNrm = this._vB;
+          const carSdf = this.arena.car.queryLocalCarSurface(localChild, localNrm);
+          localChild.addScaledVector(localNrm, n.radius + 0.016 - carSdf.distance);
+
+          // Local steric push away from sibling car-creeping segments so car vines never intersect!
+          for (let j = 0; j < this.nodes.length; j++) {
+            const other = this.nodes[j];
+            if (
+              j === i ||
+              j === n.parentIdx ||
+              other.parentIdx === i ||
+              other.parentIdx === n.parentIdx ||
+              other.parentIdx < 0 ||
+              other.severed ||
+              other.rootBodyId !== CAR_BODY_ID
+            ) {
+              continue;
+            }
+            const op = this.nodes[other.parentIdx];
+            const res = this.closestPointsSegmentSegment(
+              p.restLocalOnBody,
+              localChild,
+              op.restLocalOnBody,
+              other.restLocalOnBody,
+              this._cA,
+              this._cB
+            );
+            const minSep = n.radius + other.radius + 0.012;
+            if (res.distSq < minSep * minSep) {
+              const d = Math.sqrt(res.distSq);
+              if (d > 1e-5) {
+                this._sep.subVectors(this._cA, this._cB).divideScalar(d);
+              } else {
+                this._sep.copy(localNrm);
+              }
+              localChild.addScaledVector(this._sep, minSep - d);
+            }
+          }
+
+          this._vD.subVectors(localChild, p.restLocalOnBody);
+          const locLen = this._vD.length();
+          if (locLen > 1e-4) {
+            n.localForwardOnBody.copy(this._vD).divideScalar(locLen);
+            localChild.copy(p.restLocalOnBody).addScaledVector(n.localForwardOnBody, n.restLen);
+            const s2 = this.arena.car.queryLocalCarSurface(localChild, localNrm);
+            localChild.addScaledVector(localNrm, n.radius + 0.016 - s2.distance);
+          }
+
+          n.restLocalOnBody.copy(localChild);
+          n.localNormalOnBody.copy(localNrm);
+          this.arena.car.localToWorld(n.restLocalOnBody, n.restPos);
+          n.forward.copy(n.localForwardOnBody).applyQuaternion(this.arena.car.quaternion);
+          n.surfaceNormal.copy(n.localNormalOnBody).applyQuaternion(this.arena.car.quaternion);
+          n.pos.copy(n.restPos);
+          n.prevPos.copy(n.restPos);
+        } else {
+          this.getWorldRestPos(p, this._vA);
+          const grownPos = this._vC.copy(n.restPos).addScaledVector(n.forward, deltaLen);
           this.enforceCleanPlacement(grownPos, i, n.parentIdx, n.radius);
-        }
-        n.restPos.copy(grownPos);
-        if (n.hasSurfaceHoldfast) n.holdfastPos.copy(grownPos);
-        this.syncNodeLocalRestOnBody(n);
-        if (this.nodeFreeCompliance[i] <= 0.001) {
-          n.pos.copy(grownPos);
-          n.prevPos.copy(grownPos);
+          this._vD.subVectors(grownPos, this._vA);
+          const newDist = this._vD.length();
+          if (newDist > 1e-4) {
+            n.forward.copy(this._vD).divideScalar(newDist);
+            grownPos.copy(this._vA).addScaledVector(n.forward, n.restLen);
+            this.enforceCleanPlacement(grownPos, i, n.parentIdx, n.radius);
+          }
+          n.restPos.copy(grownPos);
+          if (n.hasSurfaceHoldfast) n.holdfastPos.copy(grownPos);
+          this.syncNodeLocalRestOnBody(n);
+          if (this.nodeFreeCompliance[i] <= 0.001) {
+            n.pos.copy(grownPos);
+            n.prevPos.copy(grownPos);
+          }
         }
       }
 
@@ -1043,35 +1213,45 @@ export class VineSimulationEngine {
 
         this.spawnChildApex(i, nextDir, spec, 0.008);
 
-        // Lateral branching ONLY when well-spaced AND elevated off the floor (prevents floor bushes!)
+        // Lateral branching: fans across Car Windshield & Hull, or across stone walls!
         const steric = this.queryStemStericField(n.pos, i, n.parentIdx, this._sep);
-        const onFloor = n.pos.y < 0.28;
-        const maxNeighbors = onFloor ? 1 : 2;
+        const onFloor = !isOnCar && n.pos.y < 0.28;
+        const maxNeighbors = onFloor ? 1 : isOnCar ? 3 : 2;
+        const baseBranchProb = isOnCar ? Math.max(spec.branchProbability, 0.32) : spec.branchProbability;
         const branchChance =
-          spec.branchProbability *
-          (onFloor ? 0.35 : field.nearbyAttractors > 4 ? 1.45 : 1.0);
+          baseBranchProb *
+          (onFloor ? 0.35 : field.nearbyAttractors > 4 ? 1.45 : isOnCar ? 1.35 : 1.0);
+        const branchCadence = isOnCar ? 3 : 4;
         if (
           steric.nearbyCount <= maxNeighbors &&
-          n.unsupportedSpan <= 2 &&
-          n.depth > 3 &&
-          n.depth % 4 === 0 &&
+          (isOnCar || n.unsupportedSpan <= 2) &&
+          n.depth > 2 &&
+          n.depth % branchCadence === 0 &&
           Math.random() < branchChance &&
           this.nodes.length < MAX_NODES_CAP - 16
         ) {
-          this.buildOrthonormalBasis(nextDir, this._u1, this._u2);
           const sideSign = n.id % 2 === 0 ? 1 : -1;
-          const sdf = this.arena.queryClosestSupport(n.pos);
-          let latTangent = this._u1.clone().multiplyScalar(sideSign);
-          if (sdf.distance < 0.4) {
+          let latTangent: THREE.Vector3;
+          if (isOnCar) {
             latTangent = this._vB
-              .crossVectors(sdf.normal, nextDir)
+              .crossVectors(n.surfaceNormal, nextDir)
               .normalize()
               .multiplyScalar(sideSign);
+          } else {
+            this.buildOrthonormalBasis(nextDir, this._u1, this._u2);
+            const sdf = this.arena.queryClosestSupport(n.pos);
+            latTangent = this._u1.clone().multiplyScalar(sideSign);
+            if (sdf.distance < 0.4) {
+              latTangent = this._vB
+                .crossVectors(sdf.normal, nextDir)
+                .normalize()
+                .multiplyScalar(sideSign);
+            }
           }
           const latDir = nextDir
             .clone()
-            .multiplyScalar(0.74)
-            .addScaledVector(latTangent, 0.65)
+            .multiplyScalar(0.72)
+            .addScaledVector(latTangent, 0.68)
             .normalize();
           this.spawnChildApex(i, latDir, spec, 0.008);
         }
@@ -1090,6 +1270,56 @@ export class VineSimulationEngine {
     spec: VineSpeciesSpec
   ): THREE.Vector3 {
     const node = this.nodes[nodeIdx];
+
+    // SPECIAL PATH: Vines growing directly on the Car Windshield & Hull!
+    if (node.rootBodyId === CAR_BODY_ID) {
+      const localDir = new THREE.Vector3().copy(node.localForwardOnBody).multiplyScalar(1.05);
+      const localNrm = new THREE.Vector3();
+      const carSdf = this.arena.car.queryLocalCarSurface(node.restLocalOnBody, localNrm);
+
+      // 1. Follow any Sparkling Glitter painted directly onto the Car / Windshield!
+      const carField = this.glitter.queryFieldAt(node.pos, node.forward, 2.2, CAR_BODY_ID);
+      if (carField.attractStrength > 0.005 && carField.nearbyAttractors > 0) {
+        const invQ = this._quat.copy(this.arena.car.quaternion).invert();
+        const locAttr = carField.attractDir.clone().applyQuaternion(invQ);
+        localDir.addScaledVector(locAttr, 2.8);
+      } else {
+        // 2. Actively seek UNCOVERED Windshield Glass & Hull Zones until the car is 100% smothered!
+        const uncoveredAim = new THREE.Vector3();
+        if (this.arena.car.findUncoveredTargetLocal(node.restLocalOnBody, uncoveredAim)) {
+          localDir.addScaledVector(uncoveredAim, 1.65);
+        }
+      }
+
+      if (carField.repulseStrength > 0.001) {
+        const invQ = this._quat.copy(this.arena.car.quaternion).invert();
+        const locRep = carField.repulseDir.clone().applyQuaternion(invQ);
+        localDir.addScaledVector(locRep, -3.5 * carField.repulseStrength);
+      }
+
+      // 3. Sinuous organic wave tangent to the windshield / hood surface!
+      this.buildOrthonormalBasis(localNrm, this._u1, this._u2);
+      const wave = Math.sin(node.depth * 0.62 + node.circumnutationPhase) * 0.38;
+      localDir.addScaledVector(this._u1, wave);
+
+      // 4. Hug the car hull / windshield contour tightly!
+      if (carSdf.distance > 0.03) {
+        localDir.addScaledVector(localNrm, -2.2);
+      } else {
+        const intoHull = localDir.dot(localNrm);
+        localDir.addScaledVector(localNrm, -intoHull);
+      }
+
+      if (localDir.lengthSq() < 1e-5) localDir.set(0, 0.5, -0.86);
+      localDir.normalize();
+
+      const cosTurnLoc = localDir.dot(node.localForwardOnBody);
+      if (cosTurnLoc < 0.78) {
+        localDir.lerp(node.localForwardOnBody, 0.44).normalize();
+      }
+      return localDir.applyQuaternion(this.arena.car.quaternion).normalize();
+    }
+
     const dir = new THREE.Vector3();
 
     // 1. Apical forward persistence
@@ -1296,16 +1526,34 @@ export class VineSimulationEngine {
     parent.activeReachBlend = 0;
     parent.latchBlend = 0;
 
+    const isOnCar = parent.rootBodyId === CAR_BODY_ID;
     const childPos = parent.pos.clone().addScaledVector(dir, initialLen);
     const newIdx = this.nodes.length;
-    this.enforceCleanPlacement(childPos, newIdx, parentIdx, spec.tipRadius);
 
-    const sdf = this.arena.queryClosestSupport(childPos);
-    const onArchSupport = sdf.colliderId !== 'floor_slab' && sdf.distance < 0.28;
-    const canHoldfast =
-      spec.id !== 'PREDATORY_SNARE' &&
-      spec.adhesionStrength > 0.25 &&
-      sdf.distance < 0.22;
+    let surfNorm: THREE.Vector3;
+    let onArchSupport = false;
+    let canHoldfast = false;
+
+    if (isOnCar) {
+      const locChild = new THREE.Vector3();
+      this.arena.car.worldToLocal(childPos, locChild);
+      const locNrm = new THREE.Vector3();
+      const cSdf = this.arena.car.queryLocalCarSurface(locChild, locNrm);
+      locChild.addScaledVector(locNrm, spec.tipRadius + 0.016 - cSdf.distance);
+      this.arena.car.localToWorld(locChild, childPos);
+      surfNorm = locNrm.clone().applyQuaternion(this.arena.car.quaternion).normalize();
+      onArchSupport = true;
+      canHoldfast = true;
+    } else {
+      this.enforceCleanPlacement(childPos, newIdx, parentIdx, spec.tipRadius);
+      const sdf = this.arena.queryClosestSupport(childPos);
+      surfNorm = sdf.normal.clone();
+      onArchSupport = sdf.colliderId !== 'floor_slab' && sdf.distance < 0.28;
+      canHoldfast =
+        spec.id !== 'PREDATORY_SNARE' &&
+        spec.adhesionStrength > 0.25 &&
+        sdf.distance < 0.22;
+    }
 
     parent.children.push(newIdx);
     const prevCount = this.plantNodeCounts.get(parent.plantId) ?? 1;
@@ -1323,8 +1571,10 @@ export class VineSimulationEngine {
       vel: new THREE.Vector3(),
       restPos: childPos.clone(),
       restLocalOnBody: new THREE.Vector3(),
+      localForwardOnBody: dir.clone(),
+      localNormalOnBody: surfNorm.clone(),
       forward: dir.clone(),
-      surfaceNormal: sdf.normal.clone(),
+      surfaceNormal: surfNorm,
       restLen: initialLen,
       targetSegLen: spec.segmentLength * (0.94 + Math.random() * 0.12),
       radius: spec.tipRadius * 0.75,
@@ -1335,17 +1585,19 @@ export class VineSimulationEngine {
       sapPulse: parent.sapPulse * 0.9,
       isRoot: false,
       rootBodyId: parent.rootBodyId,
-      attachedBodyId: null,
+      attachedBodyId: isOnCar ? CAR_BODY_ID : null,
       attachedLocalPos: new THREE.Vector3(),
       hasSurfaceHoldfast: canHoldfast,
       holdfastPos: childPos.clone(),
       unsupportedSpan: onArchSupport ? 0 : parent.unsupportedSpan + 1,
       matureStop: false,
-      hunterState: spec.canReachMovingObjects ? 'EXPLORING' : 'NONE',
+      hunterState: !isOnCar && spec.canReachMovingObjects ? 'EXPLORING' : 'NONE',
       targetBodyId: null,
       hunterCooldown: 0,
       activeReachBlend: 0,
       latchBlend: 0,
+      latchedCarTimer: 0,
+      colonizedCar: false,
       circumnutationPhase: parent.circumnutationPhase,
       chirality: parent.chirality,
       severed: false,
@@ -1354,7 +1606,7 @@ export class VineSimulationEngine {
     this.syncNodeLocalRestOnBody(newNode);
     this.nodes.push(newNode);
 
-    this.spawnPhyllotacticOrgansForNode(parentIdx, spec, sdf.distance < 0.16);
+    this.spawnPhyllotacticOrgansForNode(parentIdx, spec, isOnCar || onArchSupport);
     return newIdx;
   }
 
@@ -1504,7 +1756,9 @@ export class VineSimulationEngine {
 
     for (let i = 0; i < this.nodes.length; i++) {
       const tip = this.nodes[i];
-      if (tip.severed || tip.isRoot || tip.children.length > 0) continue;
+      if (tip.severed || tip.isRoot || tip.children.length > 0 || tip.rootBodyId !== null) {
+        continue;
+      }
 
       const spec = getVineSpeciesSpec(tip.speciesId);
       if (!spec.canReachMovingObjects || tip.depth < 7) continue;
@@ -1514,6 +1768,7 @@ export class VineSimulationEngine {
       if (tip.hunterState === 'COOLDOWN') {
         tip.hunterCooldown -= dt;
         tip.latchBlend = 0;
+        tip.latchedCarTimer = 0;
         tip.activeReachBlend = Math.max(0, tip.activeReachBlend - dt * 0.62);
         this.smoothRestoreChainRestLengths(i, dt);
         this.propagateReachCompliance(i, tip.activeReachBlend);
@@ -1524,7 +1779,7 @@ export class VineSimulationEngine {
         continue;
       }
 
-      // --- STATE: LATCHED & SMOOTHLY COILING ON A MOVING OBJECT! ---
+      // --- STATE: LATCHED & SMOOTHLY COILING ON A MOVING OBJECT OR VEHICLE! ---
       if (tip.hunterState === 'LATCHED' && tip.targetBodyId) {
         const body = this.findMovingBody(tip.targetBodyId);
         if (!body) {
@@ -1536,6 +1791,7 @@ export class VineSimulationEngine {
         tip.latchBlend = Math.min(1.0, tip.latchBlend + dt * 4.2);
         this.propagateReachCompliance(i, 1.0);
 
+        const isCar = body.id === CAR_BODY_ID;
         const worldAttach = this._vA
           .copy(tip.attachedLocalPos)
           .applyQuaternion(body.quaternion)
@@ -1545,7 +1801,7 @@ export class VineSimulationEngine {
         const smoothLatch = tip.latchBlend * tip.latchBlend * (3 - 2 * tip.latchBlend);
         const toAttach = this._vB.subVectors(worldAttach, tip.pos);
         const attachDist = toAttach.length();
-        const maxLatchStep = Math.max(body.velocity.length() * dt + 0.025, 0.038);
+        const maxLatchStep = Math.max(body.velocity.length() * dt + 0.03, 0.045);
         if (attachDist > maxLatchStep) {
           tip.pos.addScaledVector(toAttach.divideScalar(attachDist), maxLatchStep);
         } else {
@@ -1574,41 +1830,127 @@ export class VineSimulationEngine {
         if (stretch > 0.002 && !body.isUserDragged) {
           pullVec.divideScalar(actualDist);
           const forceMag = Math.min(
-            spec.pullForceNewtons * intel * smoothLatch * (0.35 + stretch * 1.9),
-            190
+            spec.pullForceNewtons * intel * smoothLatch * (0.4 + stretch * 2.1),
+            240
           );
-          body.velocity.addScaledVector(pullVec, (forceMag / body.mass) * dt);
-          body.velocity.multiplyScalar(Math.max(0.94, 1.0 - 0.42 * dt));
+          if (isCar) {
+            this.arena.car.addVineTensionForce(
+              this._vD.copy(pullVec).multiplyScalar(forceMag)
+            );
+          } else {
+            body.velocity.addScaledVector(pullVec, (forceMag / body.mass) * dt);
+            body.velocity.multiplyScalar(Math.max(0.94, 1.0 - 0.42 * dt));
+          }
         }
 
-        const strainRatio = (actualDist - chainRestLen) / Math.max(0.25, chainRestLen);
-        if (strainRatio > spec.breakStrainThreshold * this.params.breakThresholdScale) {
+        // PARASITIC COLONIZATION ONTO CAR & WINDSHIELD:
+        // After holding the car for >= 0.85s, sprout a climbing creeper vine directly onto the car!
+        if (isCar && !tip.colonizedCar && this.params.growthSpeed > 0.01) {
+          tip.latchedCarTimer += dt;
+          if (tip.latchedCarTimer >= 0.85) {
+            tip.colonizedCar = true;
+            let carRootCount = 0;
+            for (let k = 0; k < this.nodes.length; k++) {
+              if (this.nodes[k].isRoot && !this.nodes[k].severed && this.nodes[k].rootBodyId === CAR_BODY_ID) {
+                carRootCount++;
+              }
+            }
+            if (carRootCount < 8) {
+              const creeperSpecies: VineSpeciesId =
+                tip.speciesId === 'PREDATORY_SNARE' ? 'ENGLISH_IVY' : tip.speciesId;
+              const locNrm = new THREE.Vector3();
+              this.arena.car.queryLocalCarSurface(tip.attachedLocalPos, locNrm);
+              const worldNrm = locNrm.applyQuaternion(body.quaternion).normalize();
+              this.plantSeed(worldAttach, worldNrm, creeperSpecies, undefined, body, 2);
+              if (this.onCarColonizedByVine) {
+                this.onCarColonizedByVine(getVineSpeciesSpec(creeperSpecies));
+              }
+            }
+          }
+        }
+
+        // CAR PULL-FORCE BREAKS VINES:
+        // When the car drives/boosts hard enough (plus Mantis RS serrated blade-fender bonus!),
+        // tensile strain turns the stem crimson and SNAPS / BREAKS the vine!
+        const carCutterBonus = isCar ? this.arena.car.preset.passiveCutterMultiplier : 1.0;
+        const effectiveStrain =
+          ((actualDist - chainRestLen) / Math.max(0.25, chainRestLen)) * carCutterBonus;
+        // Propagate visible crimson strain along the taut chain!
+        if (effectiveStrain > 0.15) {
+          let sIdx = i;
+          for (let s = 0; s < 8 && sIdx >= 0; s++) {
+            this.nodes[sIdx].strain = Math.max(this.nodes[sIdx].strain, effectiveStrain);
+            sIdx = this.nodes[sIdx].parentIdx;
+          }
+        }
+
+        const snapThresh =
+          spec.breakStrainThreshold * this.params.breakThresholdScale * (isCar ? 0.68 : 1.0);
+        if (effectiveStrain > snapThresh) {
           const breakIdx = tip.parentIdx > 0 ? tip.parentIdx : i;
-          this.releaseLatchedVine(i, 2.0);
-          if (strainRatio > spec.breakStrainThreshold * this.params.breakThresholdScale * 1.25) {
-            this.severSubtreeAt(breakIdx, true);
-          } else if (this.onVineSnapped) {
-            this.onVineSnapped(worldAttach.clone());
+          this.releaseLatchedVine(i, 2.2);
+          this.severSubtreeAt(breakIdx, true);
+          if (isCar) {
+            this.arena.car.vinesBrokenByCar++;
+            if (this.onVineBrokenByCar) {
+              this.onVineBrokenByCar(worldAttach.clone());
+            }
           }
         }
         continue;
       }
 
-      // --- STATE: CHECK IF ANY MOVING OBJECT IS NEAR ---
+      // --- STATE: CHECK IF ANY MOVING OBJECT OR CAR IS NEAR ---
       const rootNode = this.getRootNode(i);
       const maxChainReach = Math.min(
-        tip.depth * spec.segmentLength * 0.96,
+        tip.depth * spec.segmentLength * 0.98,
         spec.reachSenseRadius * intel
       );
 
       let bestBody: MovingTargetBody | null = null;
       let bestScore = Infinity;
       const bestIntercept = this._vC;
+      const bestCarLocalHp = new THREE.Vector3();
 
       for (let bIdx = 0; bIdx < this.arena.movingBodies.length; bIdx++) {
         const body = this.arena.movingBodies[bIdx];
+        if (body.id === CAR_BODY_ID && !this.arena.car.carEnabled) continue;
+
         const speed = body.velocity.length();
         if (body.behavior === 'FREE_RIGID' && speed < 0.25 && !body.isUserDragged) {
+          continue;
+        }
+
+        if (body.id === CAR_BODY_ID) {
+          // Evaluate closest structural / windshield hardpoint on the Car!
+          const distCenterFromRoot = rootNode.pos.distanceTo(body.position) - 2.1;
+          if (distCenterFromRoot > maxChainReach * 1.1) continue;
+
+          for (let h = 0; h < CAR_GRAB_HARDPOINTS.length; h++) {
+            const hp = CAR_GRAB_HARDPOINTS[h];
+            this.arena.car.localToWorld(hp.localPos, this._vA);
+            const dRoot = rootNode.pos.distanceTo(this._vA);
+            if (dRoot > maxChainReach * 1.06) continue;
+            const dTip = tip.pos.distanceTo(this._vA);
+            if (dTip > spec.reachSenseRadius * intel * 1.15) continue;
+
+            const leadTime = THREE.MathUtils.clamp(
+              dTip / Math.max(1.8, spec.strikeSpeed * intel * 1.35),
+              0.03,
+              0.36
+            );
+            const score = dTip * (1.0 + body.grabbedByVineCount * 0.32) * 0.82;
+            if (score < bestScore) {
+              bestScore = score;
+              bestBody = body;
+              bestCarLocalHp.copy(hp.localPos);
+              bestIntercept.set(
+                this._vA.x + body.velocity.x * leadTime,
+                Math.max(0.28, this._vA.y + body.velocity.y * leadTime),
+                this._vA.z + body.velocity.z * leadTime
+              );
+            }
+          }
           continue;
         }
 
@@ -1690,37 +2032,75 @@ export class VineSimulationEngine {
       }
       tip.forward.lerp(toTarget, THREE.MathUtils.clamp(dt * 6.0, 0, 1)).normalize();
 
-      // True Physical Surface Contact Check (NO 16cm jump — touches smoothly at 3.5cm!)
-      const liveDistToCenter = tip.pos.distanceTo(bestBody.position);
-      if (liveDistToCenter <= bestBody.radius + tip.radius + 0.042) {
-        const surfDir = this._vA.subVectors(tip.pos, bestBody.position).normalize();
-        if (surfDir.lengthSq() < 0.1) surfDir.set(0, 1, 0);
-        const worldContact = bestBody.position
-          .clone()
-          .addScaledVector(surfDir, bestBody.radius + tip.radius * 1.15);
+      // True Physical Surface / Hardpoint Contact Check (NO snappy jump — smooth surface kiss!)
+      if (bestBody.id === CAR_BODY_ID) {
+        const worldHp = this.arena.car.localToWorld(bestCarLocalHp, this._vA);
+        const distToHp = tip.pos.distanceTo(worldHp);
+        const locTip = this.arena.car.worldToLocal(tip.pos, this._vB);
+        const locNrm = new THREE.Vector3();
+        const carSdf = this.arena.car.queryLocalCarSurface(locTip, locNrm);
 
-        tip.hunterState = 'LATCHED';
-        tip.latchBlend = 0.15;
-        tip.attachedBodyId = bestBody.id;
-        tip.attachedLocalPos
-          .copy(worldContact)
-          .sub(bestBody.position)
-          .applyQuaternion(this._quat.copy(bestBody.quaternion).invert());
-        tip.sapPulse = 1.0;
+        if (distToHp <= 0.30 || carSdf.distance <= tip.radius + 0.075) {
+          const latchLocal =
+            distToHp <= 0.30
+              ? bestCarLocalHp.clone()
+              : locTip.clone().addScaledVector(locNrm, tip.radius + 0.015 - carSdf.distance);
 
-        const springParent = tip.parentIdx > 0 ? tip.parentIdx : i;
-        if (this.tendrilSprings.length < 595) {
-          this.tendrilSprings.push({
-            active: true,
-            fromNodeIdx: springParent,
-            toBodyId: bestBody.id,
-            staticAnchorPos: new THREE.Vector3(),
-            localBodyOffset: tip.attachedLocalPos.clone(),
-          });
+          tip.hunterState = 'LATCHED';
+          tip.latchBlend = 0.18;
+          tip.latchedCarTimer = 0;
+          tip.colonizedCar = false;
+          tip.attachedBodyId = CAR_BODY_ID;
+          tip.attachedLocalPos.copy(latchLocal);
+          tip.sapPulse = 1.0;
+
+          const springParent = tip.parentIdx > 0 ? tip.parentIdx : i;
+          if (this.tendrilSprings.length < 595) {
+            this.tendrilSprings.push({
+              active: true,
+              fromNodeIdx: springParent,
+              toBodyId: CAR_BODY_ID,
+              staticAnchorPos: new THREE.Vector3(),
+              localBodyOffset: tip.attachedLocalPos.clone(),
+            });
+          }
+
+          if (this.onObjectGrabbedByVine) {
+            this.onObjectGrabbedByVine(bestBody, spec);
+          }
         }
+      } else {
+        const liveDistToCenter = tip.pos.distanceTo(bestBody.position);
+        if (liveDistToCenter <= bestBody.radius + tip.radius + 0.042) {
+          const surfDir = this._vA.subVectors(tip.pos, bestBody.position).normalize();
+          if (surfDir.lengthSq() < 0.1) surfDir.set(0, 1, 0);
+          const worldContact = bestBody.position
+            .clone()
+            .addScaledVector(surfDir, bestBody.radius + tip.radius * 1.15);
 
-        if (this.onObjectGrabbedByVine) {
-          this.onObjectGrabbedByVine(bestBody, spec);
+          tip.hunterState = 'LATCHED';
+          tip.latchBlend = 0.15;
+          tip.attachedBodyId = bestBody.id;
+          tip.attachedLocalPos
+            .copy(worldContact)
+            .sub(bestBody.position)
+            .applyQuaternion(this._quat.copy(bestBody.quaternion).invert());
+          tip.sapPulse = 1.0;
+
+          const springParent = tip.parentIdx > 0 ? tip.parentIdx : i;
+          if (this.tendrilSprings.length < 595) {
+            this.tendrilSprings.push({
+              active: true,
+              fromNodeIdx: springParent,
+              toBodyId: bestBody.id,
+              staticAnchorPos: new THREE.Vector3(),
+              localBodyOffset: tip.attachedLocalPos.clone(),
+            });
+          }
+
+          if (this.onObjectGrabbedByVine) {
+            this.onObjectGrabbedByVine(bestBody, spec);
+          }
         }
       }
     }
@@ -1788,6 +2168,23 @@ export class VineSimulationEngine {
     //    it stays 100.0000% STILL at its curved biological `restPos` (ZERO random frame movement!).
     for (let i = 0; i < this.nodes.length; i++) {
       const n = this.nodes[i];
+
+      // Rigidly sync any un-severed vine node rooted on a moving vehicle/body
+      if (n.rootBodyId !== null && !n.severed && i !== this.userGrabbedNodeIdx) {
+        const hostBody = this.findMovingBody(n.rootBodyId);
+        if (hostBody) {
+          n.pos.copy(n.restLocalOnBody).applyQuaternion(hostBody.quaternion).add(hostBody.position);
+          n.prevPos.copy(n.pos);
+          n.restPos.copy(n.pos);
+          n.vel.copy(hostBody.velocity);
+          n.forward.copy(n.localForwardOnBody).applyQuaternion(hostBody.quaternion).normalize();
+          n.surfaceNormal
+            .copy(n.localNormalOnBody)
+            .applyQuaternion(hostBody.quaternion)
+            .normalize();
+          continue;
+        }
+      }
 
       if (n.isRoot) {
         this.getWorldRestPos(n, n.pos);
@@ -1934,7 +2331,9 @@ export class VineSimulationEngine {
       // OR when a moving body collides with a stationary vine!)
       for (let i = 0; i < this.nodes.length; i++) {
         const n = this.nodes[i];
-        if (n.isRoot || n.hunterState === 'LATCHED') continue;
+        if (n.isRoot || n.hunterState === 'LATCHED' || (n.rootBodyId !== null && !n.severed)) {
+          continue;
+        }
 
         const isActive =
           n.severed ||
@@ -1960,11 +2359,15 @@ export class VineSimulationEngine {
           }
         }
 
-        // Moving rigid-body pushout (when an orb/crate physically bumps into a vine)
+        // Moving rigid-body pushout (when an orb/crate physically bumps into a vine).
+        // NOTE: the Frontier Car is an OBB, not a sphere — applying a single bounding-sphere
+        // pushout would shove wind-seeking tips ~0.5m off the chassis and prevent hardpoint
+        // contact. Car surface clearance is handled exactly by the car-local SDF instead.
         if (!n.hasSurfaceHoldfast) {
           for (let b = 0; b < this.arena.movingBodies.length; b++) {
             const body = this.arena.movingBodies[b];
             if (n.attachedBodyId === body.id || n.rootBodyId === body.id) continue;
+            if (body.behavior === 'VEHICLE_CAR') continue;
             this._vB.subVectors(n.pos, body.position);
             const dist = this._vB.length();
             const minR = body.radius + n.radius + 0.02;
@@ -1982,22 +2385,33 @@ export class VineSimulationEngine {
       }
     }
 
-    // Smooth per-frame velocity/step limiter on non-latched nodes so no topological or column-wrap pop can EVER occur
-    for (let i = 0; i < this.nodes.length; i++) {
-      const n = this.nodes[i];
-      if (n.isRoot || n.severed || n.hunterState === 'LATCHED' || i === this.userGrabbedNodeIdx) {
-        continue;
-      }
-      this._vA.subVectors(n.pos, n.prevPos);
-      const stepDist = this._vA.length();
-      if (stepDist > 0.042) {
-        n.pos.copy(n.prevPos).addScaledVector(this._vA, 0.042 / stepDist);
-      }
-    }
-
     for (let p = 0; p < 2; p++) {
       this.rebuildSpatialHash();
       this.resolveInterVineCapsuleCollisions(false);
+    }
+
+    // Smooth per-frame velocity/step limiter on non-latched nodes so no topological, steric or
+    // column-wrap pop can EVER occur. Runs AFTER the final capsule passes so that even a large
+    // depenetration impulse is delivered as a smooth multi-frame eased glide (never a 1-frame snap).
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < this.nodes.length; i++) {
+        const n = this.nodes[i];
+        if (
+          n.isRoot ||
+          n.severed ||
+          n.rootBodyId !== null ||
+          n.hunterState === 'LATCHED' ||
+          i === this.userGrabbedNodeIdx
+        ) {
+          continue;
+        }
+        this._vA.subVectors(n.pos, n.prevPos);
+        const stepDist = this._vA.length();
+        if (stepDist > 0.03) {
+          n.pos.copy(n.prevPos).addScaledVector(this._vA, 0.03 / stepDist);
+          if (n.vel.lengthSq() > 0.36) n.vel.multiplyScalar(0.6);
+        }
+      }
     }
 
     // D. Update Tangents, Strain Visualization & Stress-Induced Breaking
@@ -2096,8 +2510,10 @@ export class VineSimulationEngine {
 
                       const overlap = minSep - d;
 
+                      const sameHost = a1.rootBodyId === b1.rootBodyId;
                       const nodeWeight = (nd: VineNode, idx: number, otherAge: number): number => {
                         if (nd.isRoot || nd.hunterState === 'LATCHED') return 0;
+                        if (!sameHost && nd.rootBodyId !== null) return 0;
                         if (
                           !alsoUpdateRestPose &&
                           nd.hasSurfaceHoldfast &&
@@ -2115,15 +2531,23 @@ export class VineSimulationEngine {
                       let wB1 = nodeWeight(b1, j, a1.age);
 
                       if (wA0 + wA1 + wB0 + wB1 < 1e-5) {
-                        const aYields =
-                          a1.age < b1.age - 1e-4 ||
-                          (Math.abs(a1.age - b1.age) <= 1e-4 && a1.plantId > b1.plantId);
-                        if (aYields && (!a0.isRoot || !a1.isRoot)) {
-                          wA0 = a0.isRoot ? 0 : 1.0;
-                          wA1 = a1.isRoot ? 0 : 1.0;
-                        } else if (!b0.isRoot || !b1.isRoot) {
+                        if (!sameHost && a1.rootBodyId !== null && (!b0.isRoot || !b1.isRoot)) {
                           wB0 = b0.isRoot ? 0 : 1.0;
                           wB1 = b1.isRoot ? 0 : 1.0;
+                        } else if (!sameHost && b1.rootBodyId !== null && (!a0.isRoot || !a1.isRoot)) {
+                          wA0 = a0.isRoot ? 0 : 1.0;
+                          wA1 = a1.isRoot ? 0 : 1.0;
+                        } else {
+                          const aYields =
+                            a1.age < b1.age - 1e-4 ||
+                            (Math.abs(a1.age - b1.age) <= 1e-4 && a1.plantId > b1.plantId);
+                          if (aYields && (!a0.isRoot || !a1.isRoot)) {
+                            wA0 = a0.isRoot ? 0 : 1.0;
+                            wA1 = a1.isRoot ? 0 : 1.0;
+                          } else if (!b0.isRoot || !b1.isRoot) {
+                            wB0 = b0.isRoot ? 0 : 1.0;
+                            wB1 = b1.isRoot ? 0 : 1.0;
+                          }
                         }
                       }
 
@@ -2150,6 +2574,7 @@ export class VineSimulationEngine {
 
                       const adaptNodeRest = (nd: VineNode, w: number) => {
                         if (w <= 0 || nd.isRoot || nd.severed) return;
+                        if (!sameHost && !alsoUpdateRestPose) return;
                         if (
                           nd.hunterState === 'PURSUING' ||
                           nd.hunterState === 'LATCHED' ||

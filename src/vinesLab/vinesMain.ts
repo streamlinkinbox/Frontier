@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { GlitterAttractorSystem } from './glitterAttractorSystem';
+import { VEHICLE_DESIGNS, VehicleDesignId } from '../vehicle/vehicleConfigs';
+import { GlitterAttractorSystem, RigidAttachmentTransform } from './glitterAttractorSystem';
 import { MovingTargetBody, VineArenaEnvironment } from './vineArenaEnvironment';
 import { createVineBotanyAssetPack, VineBotanyAssetPack } from './vineBotanyAssets';
 import { VineSimulationEngine } from './vineSimulationEngine';
@@ -9,6 +10,7 @@ import {
   VineSpeciesId,
   VinesToolMode,
 } from './vineSpeciesSpecs';
+import { CAR_BODY_ID } from './vineVehicleController';
 
 class StandaloneVinesApplication {
   private readonly canvas: HTMLCanvasElement;
@@ -27,15 +29,16 @@ class StandaloneVinesApplication {
   private readonly glitter: GlitterAttractorSystem;
   private readonly vines: VineSimulationEngine;
 
-  // Camera Orbit / Pan / Zoom State
-  private camYaw = 0.28;
-  private camPitch = 0.34;
-  private camDist = 9.4;
-  private targetYaw = 0.28;
-  private targetPitch = 0.34;
-  private targetDist = 9.4;
-  private readonly camTarget = new THREE.Vector3(0.2, 1.65, 0.2);
-  private readonly desiredCamTarget = new THREE.Vector3(0.2, 1.65, 0.2);
+  // Camera Orbit / Pan / Follow-Car State
+  private camYaw = 0.26;
+  private camPitch = 0.36;
+  private camDist = 11.2;
+  private targetYaw = 0.26;
+  private targetPitch = 0.36;
+  private targetDist = 11.2;
+  private followCarCam = false;
+  private readonly camTarget = new THREE.Vector3(0.2, 1.55, 1.6);
+  private readonly desiredCamTarget = new THREE.Vector3(0.2, 1.55, 1.6);
 
   // Interactive Tool & Input State
   private activeTool: VinesToolMode = 'PAINT_ATTRACTOR';
@@ -44,6 +47,7 @@ class StandaloneVinesApplication {
   private autoSeedStroke = true;
   private patrolMotionOn = true;
   private twilightMode = false;
+  private wasCarDisabledLastFrame = false;
 
   private isLmbDown = false;
   private isOrbiting = false;
@@ -71,6 +75,16 @@ class StandaloneVinesApplication {
   private readonly stNodesEl = document.getElementById('st-nodes')!;
   private readonly stGlitterEl = document.getElementById('st-glitter')!;
   private readonly stGrabsEl = document.getElementById('st-grabs')!;
+  private readonly stBrokenEl = document.getElementById('st-broken')!;
+  private readonly stSpeedEl = document.getElementById('st-speed')!;
+  private readonly valWindshieldEl = document.getElementById('val-windshield')!;
+  private readonly barWindshieldEl = document.getElementById('bar-windshield')!;
+  private readonly valOvergrowthEl = document.getElementById('val-overgrowth')!;
+  private readonly barOvergrowthEl = document.getElementById('bar-overgrowth')!;
+  private readonly carDisabledBannerEl = document.getElementById('car-disabled-banner')!;
+  private readonly carChassisLblEl = document.getElementById('car-chassis-lbl')!;
+  private readonly btnCarModeEl = document.getElementById('btn-car-mode') as HTMLButtonElement;
+  private readonly btnCamFollowEl = document.getElementById('btn-cam-follow') as HTMLButtonElement;
   private readonly descEl = document.getElementById('species-desc')!;
   private readonly toastEl = document.getElementById('event-toast')!;
 
@@ -90,13 +104,13 @@ class StandaloneVinesApplication {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x16221c);
-    this.scene.fog = new THREE.FogExp2(0x16221c, 0.024);
+    this.scene.fog = new THREE.FogExp2(0x16221c, 0.019);
 
     this.camera = new THREE.PerspectiveCamera(
       48,
       window.innerWidth / Math.max(1, window.innerHeight),
       0.08,
-      140
+      160
     );
 
     // Botanical Sun + Sky Bounce + Rim Lighting
@@ -107,8 +121,8 @@ class StandaloneVinesApplication {
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 1.0;
-    this.sunLight.shadow.camera.far = 36;
-    const d = 11.5;
+    this.sunLight.shadow.camera.far = 42;
+    const d = 15.0;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -120,18 +134,17 @@ class StandaloneVinesApplication {
     this.rimLight.position.set(-7, 5, -8);
     this.scene.add(this.rimLight);
 
-    this.bioGlowLight = new THREE.PointLight(0x36f5d8, 0.45, 16);
-    this.bioGlowLight.position.set(0, 2.4, 0.5);
+    this.bioGlowLight = new THREE.PointLight(0x36f5d8, 0.45, 18);
+    this.bioGlowLight.position.set(0, 2.4, 1.5);
     this.scene.add(this.bioGlowLight);
 
-    // Subtle visual sun indicator high in the sky dome so Phototropism angle is visible!
     this.sunDiscMesh = new THREE.Mesh(
       new THREE.SphereGeometry(0.42, 16, 16),
       new THREE.MeshBasicMaterial({ color: 0xffe89e })
     );
     this.scene.add(this.sunDiscMesh);
 
-    // Instantiate Botanical Assets, Courtyard Arena, Glitter Painter & Vine Simulation Engine
+    // Instantiate Botanical Assets, Courtyard + Frontier Vehicle Arena, Glitter Painter & Vines Engine
     this.assets = createVineBotanyAssetPack();
     this.arena = new VineArenaEnvironment(this.assets);
     this.scene.add(this.arena.root);
@@ -141,12 +154,22 @@ class StandaloneVinesApplication {
 
     this.vines = new VineSimulationEngine(this.assets, this.arena, this.glitter);
     this.vines.params.growthSpeed = 1.15;
-    this.vines.params.intelligence = 1.2;
+    this.vines.params.intelligence = 1.25;
     this.scene.add(this.vines.root);
 
     this.vines.onObjectGrabbedByVine = (body, spec) => {
       this.showToast(
-        `${spec.shortName.toUpperCase()} LATCHED & COILED AROUND ${body.label.toUpperCase()}!`
+        `${spec.shortName.toUpperCase()} LATCHED & COILED ONTO ${body.label.toUpperCase()}!`
+      );
+    };
+    this.vines.onVineBrokenByCar = () => {
+      this.showToast(
+        `⚡ ${this.arena.car.preset.name.toUpperCase()} TORQUE SNAPPED & BROKE LATCHED VINE!`
+      );
+    };
+    this.vines.onCarColonizedByVine = (spec) => {
+      this.showToast(
+        `🌿 ${spec.shortName.toUpperCase()} SPROUTED ONTO CAR HULL — CREEPING TOWARD WINDSHIELD!`
       );
     };
     this.vines.onVineSnapped = () => {
@@ -157,7 +180,7 @@ class StandaloneVinesApplication {
     this.buildUiBindings();
     this.bindPointerAndKeyboard();
 
-    // Load Rich Default Living Sanctuary + Active Hunter Vines Preset!
+    // Load Rich Default Living Sanctuary + Frontier Vehicle Target!
     this.loadSanctuaryPreset();
 
     window.addEventListener('resize', () => this.onResize());
@@ -165,7 +188,7 @@ class StandaloneVinesApplication {
   }
 
   // ===========================================================================
-  // CURATED SHOWCASE & GAMEPLAY PRESETS
+  // CURATED SHOWCASE & VEHICLE INTERACTION PRESETS
   // ===========================================================================
 
   private loadSanctuaryPreset(): void {
@@ -173,6 +196,7 @@ class StandaloneVinesApplication {
     this.glitter.clearAll();
     this.arena.resetMovingBodies();
     this.arena.setPatrolMotionEnabled(this.patrolMotionOn);
+    this.syncCarModeButton();
 
     // 1. English Ivy climbing Left Archway Column & Stone Wall
     this.vines.plantSeed(
@@ -210,8 +234,7 @@ class StandaloneVinesApplication {
       26
     );
 
-    // 3. Pre-painted Shimmering Bio-Auxin Glitter Spiral on the Hollow Stone Ring Monument
-    //    with a Bioluminescent Lux-Liana actively chasing & absorbing the glitter!
+    // 3. Shimmering Bio-Auxin Glitter Spiral on the Hollow Stone Ring Monument
     for (let i = 0; i < 26; i++) {
       const ang = -Math.PI * 0.65 + (i / 25) * Math.PI * 1.85;
       const gx = -3.6 + Math.cos(ang) * 1.05;
@@ -225,7 +248,6 @@ class StandaloneVinesApplication {
         12
       );
     }
-    // Paint vertical glitter trail up pedestal to feed into the ring!
     for (let y = 0.55; y <= 1.85; y += 0.24) {
       this.glitter.sprayDab(
         new THREE.Vector3(-3.6, y, 0.9),
@@ -244,22 +266,30 @@ class StandaloneVinesApplication {
       6
     );
 
-    // 4. Intelligent Prehensile Predatory Snare & Passiflora Vines (Poised Upright & Column-Mounted!)
+    // 4. Intelligent Prehensile Predatory Snare & Passiflora Vines along the Car's Courtyard Loop!
     this.vines.plantSeed(
-      new THREE.Vector3(-0.35, 0.02, 0.05),
+      new THREE.Vector3(-0.35, 0.02, 2.65),
       new THREE.Vector3(0, 1, 0),
       'PREDATORY_SNARE',
       new THREE.Vector3(0.08, 0.96, 0.25),
       null,
-      15
+      16
     );
     this.vines.plantSeed(
-      new THREE.Vector3(1.62, 0.45, -3.55),
-      new THREE.Vector3(-1, 0, 0.4).normalize(),
+      new THREE.Vector3(-3.4, 0.02, 5.1),
+      new THREE.Vector3(0, 1, 0),
       'PREDATORY_SNARE',
-      new THREE.Vector3(-0.25, 0.92, 0.32).normalize(),
+      new THREE.Vector3(0.18, 0.96, -0.15).normalize(),
       null,
       16
+    );
+    this.vines.plantSeed(
+      new THREE.Vector3(3.6, 0.02, 5.3),
+      new THREE.Vector3(0, 1, 0),
+      'PASSIFLORA_TENDRIL',
+      new THREE.Vector3(-0.18, 0.96, -0.12).normalize(),
+      null,
+      17
     );
     this.vines.plantSeed(
       new THREE.Vector3(1.8, 0.34, 2.24),
@@ -269,17 +299,52 @@ class StandaloneVinesApplication {
       null,
       20
     );
-    this.vines.plantSeed(
-      new THREE.Vector3(4.25, 0.02, -0.45),
-      new THREE.Vector3(0, 1, 0),
-      'PREDATORY_SNARE',
-      new THREE.Vector3(-0.16, 0.96, 0.22).normalize(),
-      null,
-      15
-    );
 
     this.showToast(
-      'LIVING RUIN LOADED · PAINT GLITTER ON ANY SURFACE OR PRESS [F] TO TOSS MOVING TARGETS!'
+      'LIVING RUIN + FRONTIER CAR READY · DRIVE WITH WASD + SHIFT BOOST TO SNAP GRABBING VINES!'
+    );
+  }
+
+  private loadCarAmbushPreset(): void {
+    this.vines.clearAllVines();
+    this.glitter.clearAll();
+    this.arena.resetMovingBodies();
+    this.patrolMotionOn = true;
+    this.arena.setPatrolMotionEnabled(true);
+    (document.getElementById('btn-patrol') as HTMLButtonElement).textContent = '⏸ Patrol: ON';
+
+    // Park car along the ambush corridor & set Auto-Drive ON (press WASD anytime to take the wheel!)
+    this.arena.car.resetCarPose(new THREE.Vector3(-6.2, 0.56, 5.6), -Math.PI * 0.5);
+    this.arena.car.autoDriveEnabled = true;
+    this.syncCarModeButton();
+
+    // Line both sides of the corridor with 8 intelligent vehicle-grabbing Predatory Snare & Passiflora vines!
+    const ambushSpots: Array<[number, number, VineSpeciesId]> = [
+      [-3.8, 3.6, 'PREDATORY_SNARE'],
+      [-3.2, 7.5, 'PASSIFLORA_TENDRIL'],
+      [-0.6, 3.5, 'PREDATORY_SNARE'],
+      [0.2, 7.6, 'LUX_MYCELIAL'],
+      [2.6, 3.6, 'PREDATORY_SNARE'],
+      [3.2, 7.4, 'PASSIFLORA_TENDRIL'],
+      [5.5, 4.2, 'PREDATORY_SNARE'],
+      [-5.6, 2.2, 'WISTERIA_LIANA'],
+    ];
+    for (const [ax, az, sp] of ambushSpots) {
+      this.vines.plantSeed(
+        new THREE.Vector3(ax, 0.02, az),
+        new THREE.Vector3(0, 1, 0),
+        sp,
+        new THREE.Vector3(0, 0.96, az > 5.5 ? -0.22 : 0.22).normalize(),
+        null,
+        16
+      );
+    }
+
+    // Also seed a starter creeper right on the hood edge so windshield colonization begins immediately!
+    this.seedCarWindshieldAndHood(2);
+
+    this.showToast(
+      'CAR AMBUSH GAUNTLET · HOLD [W + SHIFT] BOOST TO RIP THROUGH VINES BEFORE OVERGROWTH HITS 100%!'
     );
   }
 
@@ -287,9 +352,13 @@ class StandaloneVinesApplication {
     this.vines.clearAllVines();
     this.glitter.clearAll();
     this.arena.resetMovingBodies();
+    // Park car cleanly in front of the archway so user can paint glitter directly across its windshield & hood!
+    this.arena.car.resetCarPose(new THREE.Vector3(0.0, 0.56, 4.8), Math.PI * 0.32);
+    this.arena.car.autoDriveEnabled = false;
+    this.syncCarModeButton();
     this.setToolMode('PAINT_ATTRACTOR');
     this.showToast(
-      'CLEAN SCULPTURE CANVAS · DRAG LMB ACROSS WALLS, ARCHES OR RINGS TO PAINT GLITTER VINES!'
+      'PAINT CANVAS · PAINT SHIMMERING GLITTER DIRECTLY ON WALLS OR ACROSS THE CAR WINDSHIELD!'
     );
   }
 
@@ -299,48 +368,24 @@ class StandaloneVinesApplication {
     this.arena.resetMovingBodies();
     this.patrolMotionOn = true;
     this.arena.setPatrolMotionEnabled(true);
+    this.arena.car.autoDriveEnabled = true;
+    this.syncCarModeButton();
     (document.getElementById('btn-patrol') as HTMLButtonElement).textContent = '⏸ Patrol: ON';
 
-    // 5 Sculpted S-Curved Predatory Snare Hunters + 3 Column-Mounted Tendril/Lux Climbers!
-    for (let i = 0; i < 5; i++) {
-      const ang = (i / 5) * Math.PI * 2;
-      const px = Math.cos(ang) * 2.45;
-      const pz = 0.65 + Math.sin(ang) * 1.85;
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2;
+      const px = Math.cos(ang) * 2.85;
+      const pz = 2.2 + Math.sin(ang) * 2.35;
       this.vines.plantSeed(
         new THREE.Vector3(px, 0.02, pz),
         new THREE.Vector3(0, 1, 0),
-        'PREDATORY_SNARE',
-        new THREE.Vector3(-Math.cos(ang) * 0.22, 0.96, -Math.sin(ang) * 0.22).normalize(),
+        i % 2 === 0 ? 'PREDATORY_SNARE' : 'PASSIFLORA_TENDRIL',
+        new THREE.Vector3(-Math.cos(ang) * 0.2, 0.96, -Math.sin(ang) * 0.2).normalize(),
         null,
-        13
+        15
       );
     }
-    this.vines.plantSeed(
-      new THREE.Vector3(1.8, 0.34, 2.24),
-      new THREE.Vector3(0, 0, -1),
-      'PASSIFLORA_TENDRIL',
-      new THREE.Vector3(0.15, 0.96, -0.15).normalize(),
-      null,
-      18
-    );
-    this.vines.plantSeed(
-      new THREE.Vector3(1.94, 0.34, -1.6),
-      new THREE.Vector3(1, 0, 0),
-      'PASSIFLORA_TENDRIL',
-      new THREE.Vector3(0.15, 0.96, 0.15).normalize(),
-      null,
-      18
-    );
-    this.vines.plantSeed(
-      new THREE.Vector3(-1.62, 0.45, -3.55),
-      new THREE.Vector3(1, 0, 0.4).normalize(),
-      'LUX_MYCELIAL',
-      new THREE.Vector3(0.18, 0.96, 0.18).normalize(),
-      null,
-      18
-    );
 
-    // Launch two bonus kinetic spheres into the gauntlet!
     this.arena.spawnThrownTargetOrb(
       new THREE.Vector3(-3.8, 1.7, 1.2),
       new THREE.Vector3(4.6, 1.4, -0.4)
@@ -351,16 +396,76 @@ class StandaloneVinesApplication {
     );
 
     this.showToast(
-      'PREDATOR GAUNTLET ACTIVE · 8 INTELLIGENT VINES INTERCEPTING & COILING MOVING OBJECTS!'
+      'HUNTER ARENA · VINES INTERCEPTING PATROL SPHERES, PENDULUM & MOVING FRONTIER VEHICLE!'
     );
+  }
+
+  /**
+   * Plants climbing vines + sparkling Bio-Auxin Glitter across the car's windshield & hood/roof
+   * so vines rapidly crawl across the glass and hull toward 100% vehicle disablement!
+   */
+  private seedCarWindshieldAndHood(seedCount = 4): void {
+    const carBody = this.arena.movingBodies.find((b) => b.id === CAR_BODY_ID);
+    if (!carBody) return;
+
+    const attach: RigidAttachmentTransform = {
+      id: CAR_BODY_ID,
+      position: carBody.position,
+      quaternion: carBody.quaternion,
+    };
+
+    // Spray Bio-Auxin Glitter across the curved windshield, hood, roof & side doors!
+    const localGlitterTargets: Array<[number, number, number]> = [
+      [0.0, 0.92, -0.62],
+      [-0.45, 0.95, -0.58],
+      [0.45, 0.95, -0.58],
+      [0.0, 1.12, -0.35],
+      [0.0, 0.64, -1.35],
+      [0.0, 1.28, 0.25],
+      [-0.95, 0.58, 0.0],
+      [0.95, 0.58, 0.0],
+      [0.0, 0.72, 1.38],
+    ];
+    const tmpWorld = new THREE.Vector3();
+    const tmpLocalNrm = new THREE.Vector3();
+    const tmpWorldNrm = new THREE.Vector3();
+
+    for (const [lx, ly, lz] of localGlitterTargets) {
+      const lp = new THREE.Vector3(lx, ly, lz);
+      this.arena.car.queryLocalCarSurface(lp, tmpLocalNrm);
+      this.arena.car.localToWorld(lp, tmpWorld);
+      tmpWorldNrm.copy(tmpLocalNrm).applyQuaternion(carBody.quaternion).normalize();
+      this.glitter.sprayDab(tmpWorld, tmpWorldNrm, 0.42, 'ATTRACTOR', 18, attach);
+    }
+
+    const seedLocalSpots: Array<[number, number, number, VineSpeciesId]> = [
+      [-0.42, 0.66, -1.12, 'ENGLISH_IVY'],
+      [0.42, 0.66, -1.12, 'PASSIFLORA_TENDRIL'],
+      [-0.78, 0.58, 0.35, 'LUX_MYCELIAL'],
+      [0.78, 0.58, 0.35, 'WISTERIA_LIANA'],
+    ];
+    for (let i = 0; i < Math.min(seedCount, seedLocalSpots.length); i++) {
+      const [sx, sy, sz, spId] = seedLocalSpots[i];
+      const lp = new THREE.Vector3(sx, sy, sz);
+      this.arena.car.queryLocalCarSurface(lp, tmpLocalNrm);
+      this.arena.car.localToWorld(lp, tmpWorld);
+      tmpWorldNrm.copy(tmpLocalNrm).applyQuaternion(carBody.quaternion).normalize();
+      this.vines.plantSeed(tmpWorld, tmpWorldNrm, spId, undefined, carBody, 3);
+    }
   }
 
   // ===========================================================================
   // UI & INTERACTION BINDINGS
   // ===========================================================================
 
+  private syncCarModeButton(): void {
+    const auto = this.arena.car.autoDriveEnabled;
+    this.btnCarModeEl.textContent = auto ? '🚗 Auto-Drive: ON' : '🎮 Manual WASD';
+    this.btnCarModeEl.classList.toggle('active', auto);
+  }
+
   private buildUiBindings(): void {
-    // Populate 5 Botanical Species Cards
+    // 1. Populate 5 Botanical Species Cards
     const speciesBar = document.getElementById('species-bar')!;
     speciesBar.innerHTML = VINE_SPECIES_CATALOG.map(
       (sp) => `
@@ -382,22 +487,83 @@ class StandaloneVinesApplication {
       });
     });
 
-    // Tool Mode Buttons
+    // 2. Populate 4 Frontier Vehicle Designs (`NOMAD`, `TITAN`, `MANTIS`, `IRONCLAD`)
+    const vehBar = document.getElementById('veh-design-bar')!;
+    vehBar.innerHTML = VEHICLE_DESIGNS.map(
+      (d) => `
+      <button class="mini-btn ${d.id === this.arena.car.preset.id ? 'active' : ''}" data-veh="${d.id}" title="${d.subtitle}">
+        ${d.id}
+      </button>
+    `
+    ).join('');
+
+    vehBar.querySelectorAll<HTMLButtonElement>('button[data-veh]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.veh as VehicleDesignId;
+        const preset = this.arena.car.setVehicleDesign(id);
+        vehBar
+          .querySelectorAll('button[data-veh]')
+          .forEach((b) => b.classList.toggle('active', b === btn));
+        this.carChassisLblEl.textContent = preset.name.toUpperCase();
+        this.showToast(
+          `SWITCHED CHASSIS TO ${preset.name.toUpperCase()} (${preset.massKg} KG · ${preset.subtitle.toUpperCase()})`
+        );
+      });
+    });
+
+    // 3. Vehicle Controls (`Auto-Drive`, `Follow Cam`, `Seed Windshield`, `Clean & Repair Car`)
+    this.btnCarModeEl.addEventListener('click', () => {
+      this.arena.car.autoDriveEnabled = !this.arena.car.autoDriveEnabled;
+      this.syncCarModeButton();
+      this.showToast(
+        this.arena.car.autoDriveEnabled
+          ? 'AUTONOMOUS PATROL DRIVING ENABLED'
+          : 'MANUAL DRIVING ACTIVE · USE WASD / ARROWS + [SHIFT] BOOST!'
+      );
+    });
+
+    this.btnCamFollowEl.addEventListener('click', () => {
+      this.followCarCam = !this.followCarCam;
+      this.btnCamFollowEl.textContent = this.followCarCam
+        ? '🎥 Cam: Follow Car'
+        : '🎥 Cam: Free Orbit';
+      this.btnCamFollowEl.classList.toggle('active', this.followCarCam);
+    });
+
+    document.getElementById('btn-seed-car')!.addEventListener('click', () => {
+      this.seedCarWindshieldAndHood(4);
+      this.showToast(
+        'SEEDED CREEPING VINES & GLITTER ON WINDSHIELD · WATCH COVERAGE CLIMB TOWARD 100%!'
+      );
+    });
+
+    document.getElementById('btn-clean-car')!.addEventListener('click', () => {
+      this.vines.clearVinesOnBody(CAR_BODY_ID);
+      this.wasCarDisabledLastFrame = false;
+      this.showToast('✨ STRIPPED ALL VINES OFF CAR & WINDSHIELD · ENGINE & STEERING RESTORED!');
+    });
+
+    // 4. Tool Mode Buttons
     document.querySelectorAll<HTMLButtonElement>('.tool-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.setToolMode(btn.dataset.tool as VinesToolMode);
       });
     });
 
-    // Presets
+    // 5. Scene Presets
+    const presetIds = ['pre-sanctuary', 'pre-car-ambush', 'pre-canvas', 'pre-gauntlet'];
     const setPresetActive = (id: string) => {
-      ['pre-sanctuary', 'pre-canvas', 'pre-gauntlet'].forEach((pid) => {
+      presetIds.forEach((pid) => {
         document.getElementById(pid)!.classList.toggle('active', pid === id);
       });
     };
     document.getElementById('pre-sanctuary')!.addEventListener('click', () => {
       setPresetActive('pre-sanctuary');
       this.loadSanctuaryPreset();
+    });
+    document.getElementById('pre-car-ambush')!.addEventListener('click', () => {
+      setPresetActive('pre-car-ambush');
+      this.loadCarAmbushPreset();
     });
     document.getElementById('pre-canvas')!.addEventListener('click', () => {
       setPresetActive('pre-canvas');
@@ -408,7 +574,7 @@ class StandaloneVinesApplication {
       this.loadHunterGauntletPreset();
     });
 
-    // Twilight / Bioluminescent Night Toggle
+    // 6. Twilight Toggle
     const nightBtn = document.getElementById('btn-night') as HTMLButtonElement;
     nightBtn.addEventListener('click', () => {
       this.twilightMode = !this.twilightMode;
@@ -431,8 +597,13 @@ class StandaloneVinesApplication {
       }
     });
 
-    // Sliders
-    const bindSlider = (id: string, valId: string, fmt: (v: number) => string, cb: (v: number) => void) => {
+    // 7. Sliders
+    const bindSlider = (
+      id: string,
+      valId: string,
+      fmt: (v: number) => string,
+      cb: (v: number) => void
+    ) => {
       const inp = document.getElementById(id) as HTMLInputElement;
       const lbl = document.getElementById(valId)!;
       inp.addEventListener('input', () => {
@@ -442,25 +613,55 @@ class StandaloneVinesApplication {
       });
     };
 
-    bindSlider('rng-brush', 'val-brush', (v) => `${v.toFixed(2)} m`, (v) => {
-      this.brushRadius = v;
-    });
-    bindSlider('rng-growth', 'val-growth', (v) => `${v.toFixed(2)}x`, (v) => {
-      this.vines.params.growthSpeed = v;
-    });
-    bindSlider('rng-intel', 'val-intel', (v) => `${v.toFixed(2)}x`, (v) => {
-      this.vines.params.intelligence = v;
-    });
-    bindSlider('rng-sun', 'val-sun', (v) => `${Math.round(v)}°`, (v) => {
-      this.vines.params.sunAzimuthDeg = v;
-      this.syncSunLightPosition();
-    });
-    bindSlider('rng-break', 'val-break', (v) => `${v.toFixed(2)}x`, (v) => {
-      this.vines.params.breakThresholdScale = v;
-    });
-    bindSlider('rng-wind', 'val-wind', (v) => v.toFixed(2), (v) => {
-      this.vines.params.windStrength = v;
-    });
+    bindSlider(
+      'rng-brush',
+      'val-brush',
+      (v) => `${v.toFixed(2)} m`,
+      (v) => {
+        this.brushRadius = v;
+      }
+    );
+    bindSlider(
+      'rng-growth',
+      'val-growth',
+      (v) => `${v.toFixed(2)}x`,
+      (v) => {
+        this.vines.params.growthSpeed = v;
+      }
+    );
+    bindSlider(
+      'rng-intel',
+      'val-intel',
+      (v) => `${v.toFixed(2)}x`,
+      (v) => {
+        this.vines.params.intelligence = v;
+      }
+    );
+    bindSlider(
+      'rng-sun',
+      'val-sun',
+      (v) => `${Math.round(v)}°`,
+      (v) => {
+        this.vines.params.sunAzimuthDeg = v;
+        this.syncSunLightPosition();
+      }
+    );
+    bindSlider(
+      'rng-break',
+      'val-break',
+      (v) => `${v.toFixed(2)}x`,
+      (v) => {
+        this.vines.params.breakThresholdScale = v;
+      }
+    );
+    bindSlider(
+      'rng-wind',
+      'val-wind',
+      (v) => v.toFixed(2),
+      (v) => {
+        this.vines.params.windStrength = v;
+      }
+    );
 
     const chkAuto = document.getElementById('chk-autoseed') as HTMLInputElement;
     chkAuto.addEventListener('change', () => {
@@ -481,7 +682,8 @@ class StandaloneVinesApplication {
 
     document.getElementById('btn-clear-vines')!.addEventListener('click', () => {
       this.vines.clearAllVines();
-      this.showToast('CLEARED ALL VINES · READY TO SEED OR PAINT NEW GROWTH');
+      this.wasCarDisabledLastFrame = false;
+      this.showToast('CLEARED ALL VINES · CAR & SANCTUARY CLEAN');
     });
   }
 
@@ -537,6 +739,9 @@ class StandaloneVinesApplication {
       }
 
       if (this.isPanning) {
+        this.followCarCam = false;
+        this.btnCamFollowEl.textContent = '🎥 Cam: Free Orbit';
+        this.btnCamFollowEl.classList.remove('active');
         const panScale = this.camDist * 0.0014;
         const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
         this.desiredCamTarget.addScaledVector(right, -dx * panScale);
@@ -567,19 +772,36 @@ class StandaloneVinesApplication {
       (e) => {
         e.preventDefault();
         const factor = e.deltaY > 0 ? 1.1 : 0.9;
-        this.targetDist = THREE.MathUtils.clamp(this.targetDist * factor, 0.65, 22.0);
+        this.targetDist = THREE.MathUtils.clamp(this.targetDist * factor, 0.65, 26.0);
       },
       { passive: false }
     );
 
     window.addEventListener('keydown', (e) => {
       this.keys.add(e.code);
+      if (e.code === 'Space') e.preventDefault();
+
       if (e.code === 'Digit1') this.setToolMode('PAINT_ATTRACTOR');
       else if (e.code === 'Digit2') this.setToolMode('PAINT_REPULSOR');
       else if (e.code === 'Digit3') this.setToolMode('PLANT_SEED');
       else if (e.code === 'Digit4') this.setToolMode('GRAB_INTERACT');
       else if (e.code === 'Digit5') this.setToolMode('PRUNE_SLASH');
       else if (e.code === 'KeyF') this.tossSphereAlongCursorRay();
+      else if (
+        e.code === 'KeyW' ||
+        e.code === 'KeyA' ||
+        e.code === 'KeyS' ||
+        e.code === 'KeyD' ||
+        e.code === 'ArrowUp' ||
+        e.code === 'ArrowDown' ||
+        e.code === 'ArrowLeft' ||
+        e.code === 'ArrowRight'
+      ) {
+        if (this.arena.car.autoDriveEnabled) {
+          this.arena.car.autoDriveEnabled = false;
+          this.syncCarModeButton();
+        }
+      }
     });
 
     window.addEventListener('keyup', (e) => {
@@ -606,14 +828,7 @@ class StandaloneVinesApplication {
       ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize()
       : new THREE.Vector3(0, 1, 0);
 
-    // Check if hit belongs to one of the MovingTargetBodies!
-    let movingBody: MovingTargetBody | null = null;
-    for (const b of this.arena.movingBodies) {
-      if (hit.object === b.mesh || b.mesh.children.includes(hit.object)) {
-        movingBody = b;
-        break;
-      }
-    }
+    const movingBody = this.arena.findMovingBodyForObject(hit.object);
 
     return {
       point: hit.point.clone(),
@@ -652,9 +867,8 @@ class StandaloneVinesApplication {
 
     if (this.activeTool === 'GRAB_INTERACT') {
       this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-      // 1. First check if clicking a Moving Rigid Body (Sphere / Pendulum / Crate)
       const surf = this.raycastPaintableSurface();
-      if (surf && surf.movingBody) {
+      if (surf && surf.movingBody && surf.movingBody.id !== CAR_BODY_ID) {
         this.draggedBody = surf.movingBody;
         this.draggedBody.isUserDragged = true;
         this.prevDragPos.copy(this.draggedBody.position);
@@ -667,7 +881,6 @@ class StandaloneVinesApplication {
         return;
       }
 
-      // 2. Otherwise check if grabbing a Vine Stem Node directly!
       const nodeIdx = this.vines.findClosestNodeToRay(this.raycaster.ray, 0.34);
       if (nodeIdx >= 0) {
         this.vines.userGrabbedNodeIdx = nodeIdx;
@@ -681,14 +894,12 @@ class StandaloneVinesApplication {
       return;
     }
 
-    // Paint Glitter / Repulsor / Prune Blade also execute immediately on mousedown!
     this.handleToolHoverAndDrag();
   }
 
   private handleToolHoverAndDrag(): void {
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
 
-    // Handle active 3D Dragging of Object or Vine
     if (this.isLmbDown && this.activeTool === 'GRAB_INTERACT') {
       if (this.raycaster.ray.intersectPlane(this.dragPlane, this.dragPlaneHit)) {
         this.dragPlaneHit.y = Math.max(0.28, this.dragPlaneHit.y);
@@ -705,11 +916,10 @@ class StandaloneVinesApplication {
       return;
     }
 
-    // Handle Prune / Slash Blade
     if (this.activeTool === 'PRUNE_SLASH') {
       this.glitter.updateCursor(false);
       if (this.isLmbDown) {
-        const nodeIdx = this.vines.findClosestNodeToRay(this.raycaster.ray, 0.26);
+        const nodeIdx = this.vines.findClosestNodeToRay(this.raycaster.ray, 0.28);
         if (nodeIdx >= 0) {
           this.vines.severSubtreeAt(nodeIdx, false);
           this.showToast('PRUNED VINE BRANCH · DETACHED CUTTING FALLING!');
@@ -718,7 +928,6 @@ class StandaloneVinesApplication {
       return;
     }
 
-    // Surface Cursor & Painting for Glitter Attractors, Repulsors & Seed Placement
     const surf = this.raycastPaintableSurface();
     if (
       !surf ||
@@ -746,15 +955,22 @@ class StandaloneVinesApplication {
       if (surf.point.distanceTo(this.lastPaintWorldPt) >= this.brushRadius * 0.24) {
         this.lastPaintWorldPt.copy(surf.point);
         const kind = this.activeTool === 'PAINT_ATTRACTOR' ? 'ATTRACTOR' : 'REPULSOR';
-        this.glitter.sprayDab(surf.point, surf.normal, this.brushRadius, kind, 18);
+        const attachment: RigidAttachmentTransform | undefined = surf.movingBody
+          ? {
+              id: surf.movingBody.id,
+              position: surf.movingBody.position,
+              quaternion: surf.movingBody.quaternion,
+            }
+          : undefined;
 
-        // Smart Auto-Sprout: if painting Bio-Auxin Glitter on an isolated structure with no nearby vine,
-        // sprout a new root seed right at the start of your painted glitter trail!
+        this.glitter.sprayDab(surf.point, surf.normal, this.brushRadius, kind, 18, attachment);
+
+        const hostId = surf.movingBody ? surf.movingBody.id : null;
         if (
           kind === 'ATTRACTOR' &&
           this.autoSeedStroke &&
           !this.strokeSeededThisDrag &&
-          !this.vines.hasLivingVineNear(surf.point, 2.35)
+          !this.vines.hasLivingVineNear(surf.point, hostId ? 1.35 : 2.35, hostId)
         ) {
           this.strokeSeededThisDrag = true;
           this.vines.plantSeed(
@@ -767,7 +983,9 @@ class StandaloneVinesApplication {
           );
           const sp = getVineSpeciesSpec(this.activeSpecies);
           this.showToast(
-            `AUTO-SPROUTED ${sp.shortName.toUpperCase()} TO COLONIZE YOUR GLITTER STROKE!`
+            surf.movingBody
+              ? `SPROUTED ${sp.shortName.toUpperCase()} ON ${surf.movingBody.label.toUpperCase()}!`
+              : `AUTO-SPROUTED ${sp.shortName.toUpperCase()} TO COLONIZE YOUR GLITTER STROKE!`
           );
         }
       }
@@ -803,7 +1021,7 @@ class StandaloneVinesApplication {
   private showToast(msg: string): void {
     this.toastEl.textContent = msg;
     this.toastEl.classList.add('visible');
-    this.toastTimer = 3.1;
+    this.toastTimer = 3.2;
   }
 
   private onResize(): void {
@@ -823,19 +1041,38 @@ class StandaloneVinesApplication {
     this.lastTimeMs = nowMs;
     this.elapsed += dt;
 
-    // Keyboard WASD / QE Smooth Pan
-    const kbSpeed = 4.8 * dt;
+    // 1. Update Manual Car Driving Input (`WASD` / `Arrows` + `Shift` Boost + `Space` Brake)
+    const fwd = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) -
+      (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
+    const str = (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0) -
+      (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0);
+    this.arena.playerCarInput.forward = fwd;
+    this.arena.playerCarInput.steer = str;
+    this.arena.playerCarInput.boost =
+      this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    this.arena.playerCarInput.brake = this.keys.has('Space');
+
+    // 2. Camera Pan (`IJKL` + `QE`) or Follow-Car Tracking
+    const kbSpeed = 5.4 * dt;
     const forwardXZ = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw));
     const rightXZ = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
-    if (this.keys.has('KeyW')) this.desiredCamTarget.addScaledVector(forwardXZ, kbSpeed);
-    if (this.keys.has('KeyS')) this.desiredCamTarget.addScaledVector(forwardXZ, -kbSpeed);
-    if (this.keys.has('KeyD')) this.desiredCamTarget.addScaledVector(rightXZ, kbSpeed);
-    if (this.keys.has('KeyA')) this.desiredCamTarget.addScaledVector(rightXZ, -kbSpeed);
+    if (this.keys.has('KeyI')) this.desiredCamTarget.addScaledVector(forwardXZ, kbSpeed);
+    if (this.keys.has('KeyK')) this.desiredCamTarget.addScaledVector(forwardXZ, -kbSpeed);
+    if (this.keys.has('KeyL')) this.desiredCamTarget.addScaledVector(rightXZ, kbSpeed);
+    if (this.keys.has('KeyJ')) this.desiredCamTarget.addScaledVector(rightXZ, -kbSpeed);
     if (this.keys.has('KeyE')) {
       this.desiredCamTarget.y = Math.min(6.0, this.desiredCamTarget.y + kbSpeed);
     }
     if (this.keys.has('KeyQ')) {
       this.desiredCamTarget.y = Math.max(0.15, this.desiredCamTarget.y - kbSpeed);
+    }
+
+    if (this.followCarCam) {
+      this.desiredCamTarget.set(
+        this.arena.car.position.x,
+        this.arena.car.position.y + 0.75,
+        this.arena.car.position.z
+      );
     }
 
     // Smooth Camera Interpolation
@@ -853,18 +1090,44 @@ class StandaloneVinesApplication {
     );
     this.camera.lookAt(this.camTarget);
 
-    // Step Moving Objects, Glitter Shader & Living Vines Simulation!
+    // 3. Step Vehicle & Moving Objects, Sync Car-Mounted Glitter, and Step Living Vines!
     this.arena.stepPhysics(dt, this.elapsed);
-    this.glitter.update(dt, this.elapsed);
+    this.glitter.update(dt, this.elapsed, this.arena.movingBodies);
     this.vines.update(dt, this.elapsed);
 
-    // Update Telemetry Readouts
+    // 4. Alert on 100% Car Vine Overgrowth Disablement!
+    if (this.arena.car.isDisabledByVines && !this.wasCarDisabledLastFrame) {
+      this.wasCarDisabledLastFrame = true;
+      this.showToast(
+        '⚠️ 100% VINE OVERGROWTH — VEHICLE COMPLETELY COVERED & DISABLED! CLICK [CLEAN & REPAIR CAR]'
+      );
+    } else if (!this.arena.car.isDisabledByVines) {
+      this.wasCarDisabledLastFrame = false;
+    }
+
+    // 5. Update Telemetry Readouts & Overgrowth Bars
     const vStats = this.vines.getStats();
     const gStats = this.glitter.getActiveCounts();
     this.stPlantsEl.textContent = String(vStats.plants);
     this.stNodesEl.textContent = String(vStats.nodes);
     this.stGlitterEl.textContent = String(gStats.attractors);
     this.stGrabsEl.textContent = String(vStats.activeGrabs);
+    this.stBrokenEl.textContent = String(this.arena.car.vinesBrokenByCar);
+    this.stSpeedEl.textContent = this.arena.car.isDisabledByVines
+      ? 'DISABLED'
+      : `${Math.round(this.arena.car.speedKmh)} km/h`;
+
+    const wsPct = Math.round(this.arena.car.windshieldCoverage * 100);
+    const totalPct = Math.round(this.arena.car.totalOvergrowth * 100);
+    this.valWindshieldEl.textContent = `${wsPct}%`;
+    this.barWindshieldEl.style.width = `${wsPct}%`;
+    this.barWindshieldEl.classList.toggle('critical', wsPct >= 75);
+
+    this.valOvergrowthEl.textContent = `${totalPct}%`;
+    this.barOvergrowthEl.style.width = `${totalPct}%`;
+    this.barOvergrowthEl.classList.toggle('critical', totalPct >= 80);
+
+    this.carDisabledBannerEl.classList.toggle('visible', this.arena.car.isDisabledByVines);
 
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;

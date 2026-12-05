@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import { VineBotanyAssetPack } from './vineBotanyAssets';
+import {
+  CAR_BODY_ID,
+  CarDriveInput,
+  VineVehicleController,
+} from './vineVehicleController';
 
 export type StaticSdfKind = 'BOX' | 'CYLINDER_Y' | 'CYLINDER_X' | 'CYLINDER_Z' | 'TORUS_Z';
 
@@ -12,7 +17,11 @@ export interface StaticSupportCollider {
   isCylindricalTwineSupport: boolean;
 }
 
-export type MovingBodyBehavior = 'PATROL_ORB' | 'PENDULUM_BOB' | 'FREE_RIGID';
+export type MovingBodyBehavior =
+  | 'PATROL_ORB'
+  | 'PENDULUM_BOB'
+  | 'FREE_RIGID'
+  | 'VEHICLE_CAR';
 
 export interface MovingTargetBody {
   id: string;
@@ -26,7 +35,7 @@ export interface MovingTargetBody {
   velocity: THREE.Vector3;
   angularVelocity: THREE.Vector3;
   quaternion: THREE.Quaternion;
-  mesh: THREE.Mesh;
+  mesh: THREE.Object3D;
   /** Optional pendulum suspension pivot & length */
   pivot?: THREE.Vector3;
   ropeLength?: number;
@@ -54,9 +63,16 @@ export interface SdfContactSample {
 
 export class VineArenaEnvironment {
   public readonly root = new THREE.Group();
-  public readonly paintableMeshes: THREE.Mesh[] = [];
+  public readonly paintableMeshes: THREE.Object3D[] = [];
   public readonly staticColliders: StaticSupportCollider[] = [];
   public readonly movingBodies: MovingTargetBody[] = [];
+  public readonly car: VineVehicleController;
+  public playerCarInput: CarDriveInput = {
+    forward: 0,
+    steer: 0,
+    boost: false,
+    brake: false,
+  };
 
   private readonly stoneMat: THREE.MeshStandardMaterial;
   private readonly darkStoneMat: THREE.MeshStandardMaterial;
@@ -129,8 +145,29 @@ export class VineArenaEnvironment {
       metalness: 0.08,
     });
 
+    this.car = new VineVehicleController();
+    this.root.add(this.car.root);
+    for (const cm of this.car.paintableCarMeshes) {
+      this.paintableMeshes.push(cm);
+    }
+
     this.buildCourtyardArchitecture();
     this.spawnDefaultMovingBodies();
+  }
+
+  public findMovingBodyForObject(hitObj: THREE.Object3D): MovingTargetBody | null {
+    // Check if hitObj is inside the Frontier Vehicle hierarchy (windshield, hood, roof, wheels, etc.)
+    let cur: THREE.Object3D | null = hitObj;
+    while (cur) {
+      if (cur === this.car.root || cur === this.car.buggyVisual.chassisGroup) {
+        return this.movingBodies.find((b) => b.id === CAR_BODY_ID) ?? null;
+      }
+      for (let i = 0; i < this.movingBodies.length; i++) {
+        if (this.movingBodies[i].mesh === cur) return this.movingBodies[i];
+      }
+      cur = cur.parent;
+    }
+    return null;
   }
 
   public setPatrolMotionEnabled(enabled: boolean): void {
@@ -200,10 +237,10 @@ export class VineArenaEnvironment {
     // 1. Sunlit Limestone Flagstone Floor
     const floorMat = this.darkStoneMat.clone();
     const floorTex = floorMat.map!.clone();
-    floorTex.repeat.set(9, 9);
+    floorTex.repeat.set(12, 11);
     floorTex.needsUpdate = true;
     floorMat.map = floorTex;
-    this.addBoxSupport('floor_slab', 0, -0.25, 0, 26, 0.5, 22, floorMat, false);
+    this.addBoxSupport('floor_slab', 0, -0.25, 2.0, 34, 0.5, 28, floorMat, false);
 
     // 2. Rear Monumental Limestone Wall & Classical Archway (z = -4.3)
     this.addBoxSupport('wall_left_wing', -4.2, 2.2, -4.3, 4.0, 4.4, 0.68, this.stoneMat);
@@ -323,14 +360,38 @@ export class VineArenaEnvironment {
 
   public resetMovingBodies(): void {
     for (const b of this.movingBodies) {
+      if (b.id === CAR_BODY_ID) continue;
       this.root.remove(b.mesh);
       if (b.ropeLine) this.root.remove(b.ropeLine);
+      const pIdx = this.paintableMeshes.indexOf(b.mesh);
+      if (pIdx >= 0) this.paintableMeshes.splice(pIdx, 1);
     }
     this.movingBodies.length = 0;
     this.spawnDefaultMovingBodies();
   }
 
+  private registerCarTargetBody(): void {
+    this.movingBodies.push({
+      id: CAR_BODY_ID,
+      label: this.car.preset.name,
+      behavior: 'VEHICLE_CAR',
+      shape: 'BOX',
+      radius: 1.55,
+      halfExtents: new THREE.Vector3(0.95, 0.65, 2.05),
+      mass: this.car.preset.massKg,
+      position: this.car.position,
+      velocity: this.car.velocity,
+      angularVelocity: new THREE.Vector3(),
+      quaternion: this.car.quaternion,
+      mesh: this.car.buggyVisual.chassisGroup,
+      grabbedByVineCount: 0,
+      isUserDragged: false,
+    });
+  }
+
   private spawnDefaultMovingBodies(): void {
+    this.registerCarTargetBody();
+
     // 1. Patrol Kinetic Orb #1 — Glides near Center Courtyard & Predatory Snare Vines!
     const orb1Mesh = this.createGyroOrbMesh(0.38);
     this.root.add(orb1Mesh);
@@ -699,6 +760,18 @@ export class VineArenaEnvironment {
 
     for (let i = 0; i < this.movingBodies.length; i++) {
       const b = this.movingBodies[i];
+
+      if (b.behavior === 'VEHICLE_CAR') {
+        this.car.activeVineTethers = b.grabbedByVineCount;
+        b.grabbedByVineCount = 0;
+        b.mass = this.car.preset.massKg;
+        b.label = this.car.preset.name;
+        this.car.stepPhysics(subDt, _elapsed, this.playerCarInput, this.staticColliders);
+        continue;
+      }
+
+      b.grabbedByVineCount = 0;
+
       if (b.isUserDragged) {
         b.mesh.position.copy(b.position);
         this.syncPendulumRope(b);
@@ -787,7 +860,7 @@ export class VineArenaEnvironment {
       this.syncPendulumRope(b);
     }
 
-    // Sphere-Sphere / Body-Body Elastic Separation
+    // Sphere-Sphere / Body-Body Elastic Separation (Car acts as heavy bumper pushing light orbs/crates!)
     for (let i = 0; i < this.movingBodies.length; i++) {
       for (let j = i + 1; j < this.movingBodies.length; j++) {
         const a = this.movingBodies[i];
@@ -798,13 +871,16 @@ export class VineArenaEnvironment {
         if (d > 1e-4 && d < minSep) {
           const overlap = minSep - d;
           this._tmpClosest.copy(this._tmpV).divideScalar(d);
-          a.position.addScaledVector(this._tmpClosest, -overlap * 0.5);
-          b.position.addScaledVector(this._tmpClosest, overlap * 0.5);
+          const wA = a.behavior === 'VEHICLE_CAR' ? 0.04 : 0.5;
+          const wB = b.behavior === 'VEHICLE_CAR' ? 0.04 : 0.5;
+          const wSum = wA + wB;
+          a.position.addScaledVector(this._tmpClosest, -overlap * (wA / wSum));
+          b.position.addScaledVector(this._tmpClosest, overlap * (wB / wSum));
           const relVn = b.velocity.clone().sub(a.velocity).dot(this._tmpClosest);
           if (relVn < 0) {
             const imp = -relVn * 0.72;
-            a.velocity.addScaledVector(this._tmpClosest, -imp * 0.5);
-            b.velocity.addScaledVector(this._tmpClosest, imp * 0.5);
+            a.velocity.addScaledVector(this._tmpClosest, -imp * (wA / wSum));
+            b.velocity.addScaledVector(this._tmpClosest, imp * (wB / wSum));
           }
         }
       }

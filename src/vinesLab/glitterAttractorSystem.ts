@@ -2,6 +2,12 @@ import * as THREE from 'three';
 
 export type GlitterKind = 'ATTRACTOR' | 'REPULSOR';
 
+export interface RigidAttachmentTransform {
+  id: string;
+  position: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+}
+
 export interface GlitterParticle {
   active: boolean;
   absorbing: boolean;
@@ -9,6 +15,9 @@ export interface GlitterParticle {
   kind: GlitterKind;
   pos: THREE.Vector3;
   normal: THREE.Vector3;
+  attachedBodyId: string | null;
+  localPos: THREE.Vector3;
+  localNormal: THREE.Vector3;
   phase: number;
   size: number;
 }
@@ -46,6 +55,7 @@ export class GlitterAttractorSystem {
   private readonly _tmpT2 = new THREE.Vector3();
   private readonly _tmpUp = new THREE.Vector3(0, 1, 0);
   private readonly _tmpAlt = new THREE.Vector3(1, 0, 0);
+  private readonly _invQuat = new THREE.Quaternion();
 
   constructor() {
     for (let i = 0; i < MAX_GLITTER_PARTICLES; i++) {
@@ -56,6 +66,9 @@ export class GlitterAttractorSystem {
         kind: 'ATTRACTOR',
         pos: new THREE.Vector3(0, -999, 0),
         normal: new THREE.Vector3(0, 1, 0),
+        attachedBodyId: null,
+        localPos: new THREE.Vector3(),
+        localNormal: new THREE.Vector3(0, 1, 0),
         phase: Math.random() * Math.PI * 2,
         size: 0,
       });
@@ -88,10 +101,9 @@ export class GlitterAttractorSystem {
             sin(uTime * 2.4 + aPhase * 3.1),
             cos(uTime * 2.9 + aPhase * 2.3),
             sin(uTime * 2.1 + aPhase * 4.7)
-          ) * 0.008;
+          ) * 0.006;
 
           vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
-          // View-dependent discrete micro-flake glitter twinkle!
           float viewAngle = dot(normalize(-mvPos.xyz), normalize(vec3(sin(aPhase * 7.1), cos(aPhase * 5.3), sin(aPhase * 3.7))));
           float glint = pow(max(0.0, sin(uTime * 5.6 + aPhase * 11.0 + viewAngle * 8.0)), 6.0);
           vSparkle = glint;
@@ -110,7 +122,6 @@ export class GlitterAttractorSystem {
           float r = length(uv);
           if (r > 0.5) discard;
 
-          // Star-diamond glitter core + soft bio-aura
           float star = max(
             exp(-abs(uv.x) * 18.0) * exp(-abs(uv.y) * 5.5),
             exp(-abs(uv.y) * 18.0) * exp(-abs(uv.x) * 5.5)
@@ -131,7 +142,6 @@ export class GlitterAttractorSystem {
     this.pointsMesh.frustumCulled = false;
     this.group.add(this.pointsMesh);
 
-    // 3D Surface Brush Ring Cursor
     this.brushCursor = new THREE.Group();
     this.brushCursor.visible = false;
     const ringGeo = new THREE.RingGeometry(0.92, 1.0, 48);
@@ -177,19 +187,24 @@ export class GlitterAttractorSystem {
   }
 
   /**
-   * Sprays a circular patch of shimmering Bio-Auxin Attractor or Inhibitor Repulsor Glitter
-   * onto a 3D surface along its tangent plane!
+   * Sprays shimmering Bio-Auxin Attractor or Inhibitor Repulsor Glitter onto a 3D surface!
+   * When painted onto a moving object (e.g. Car Windshield / Hood / Roof), particles ride with that body!
    */
   public sprayDab(
     center: THREE.Vector3,
     normal: THREE.Vector3,
     brushRadius: number,
     kind: GlitterKind,
-    count = 18
+    count = 18,
+    attachedBody: RigidAttachmentTransform | null = null
   ): void {
     const ref = Math.abs(normal.y) < 0.9 ? this._tmpUp : this._tmpAlt;
     this._tmpT1.crossVectors(normal, ref).normalize();
     this._tmpT2.crossVectors(normal, this._tmpT1).normalize();
+
+    if (attachedBody) {
+      this._invQuat.copy(attachedBody.quaternion).invert();
+    }
 
     for (let k = 0; k < count; k++) {
       const idx = this.writeCursor;
@@ -208,6 +223,15 @@ export class GlitterAttractorSystem {
         .addScaledVector(this._tmpT1, Math.cos(ang) * rad)
         .addScaledVector(this._tmpT2, Math.sin(ang) * rad)
         .addScaledVector(normal, 0.015 + Math.random() * 0.022);
+
+      if (attachedBody) {
+        p.attachedBodyId = attachedBody.id;
+        p.localPos.copy(p.pos).sub(attachedBody.position).applyQuaternion(this._invQuat);
+        p.localNormal.copy(normal).applyQuaternion(this._invQuat);
+      } else {
+        p.attachedBodyId = null;
+      }
+
       p.phase = Math.random() * Math.PI * 2;
       p.size = 0.65 + Math.random() * 0.75;
 
@@ -217,13 +241,11 @@ export class GlitterAttractorSystem {
     this.markAttributesDirty();
   }
 
-  /**
-   * Evaluates the Space-Colonization Attractor & Repulsor Vector Field at an Apical Shoot Tip
-   */
   public queryFieldAt(
     tipPos: THREE.Vector3,
     tipForward: THREE.Vector3,
-    senseRadius = 2.65
+    senseRadius = 2.65,
+    onlyBodyId: string | null = null
   ): AttractorFieldQuery {
     const attractDir = new THREE.Vector3();
     const repulseDir = new THREE.Vector3();
@@ -235,6 +257,7 @@ export class GlitterAttractorSystem {
     for (let i = 0; i < MAX_GLITTER_PARTICLES; i++) {
       const p = this.particles[i];
       if (!p.active || p.absorbing) continue;
+      if (onlyBodyId !== null && p.attachedBodyId !== onlyBodyId) continue;
 
       const dx = p.pos.x - tipPos.x;
       const dy = p.pos.y - tipPos.y;
@@ -249,9 +272,8 @@ export class GlitterAttractorSystem {
       const uz = dz * invD;
 
       if (p.kind === 'ATTRACTOR') {
-        // Conical perception bias (Runions et al. 2007): favor forward hemisphere (> -0.35)
         const cosAng = ux * tipForward.x + uy * tipForward.y + uz * tipForward.z;
-        if (cosAng > -0.38) {
+        if (cosAng > -0.45) {
           const w = (1.0 - d / senseRadius) * (0.65 + Math.max(0, cosAng) * 0.75);
           attractDir.x += ux * w;
           attractDir.y += uy * w;
@@ -260,7 +282,6 @@ export class GlitterAttractorSystem {
           nearbyAttractors++;
         }
       } else if (d < senseRadius * 0.58) {
-        // Repulsor shield pushes growing shoots away strongly at short range!
         const rw = Math.pow(1.0 - d / (senseRadius * 0.58), 2.0) * 2.2;
         repulseDir.x += ux * rw;
         repulseDir.y += uy * rw;
@@ -281,9 +302,6 @@ export class GlitterAttractorSystem {
     };
   }
 
-  /**
-   * Space-Colonization Kill-Distance Step: absorbs glitter attractors reached by a growing shoot!
-   */
   public consumeAttractorsNear(pos: THREE.Vector3, killRadius = 0.24): number {
     const rSq = killRadius * killRadius;
     let consumed = 0;
@@ -302,11 +320,28 @@ export class GlitterAttractorSystem {
     return consumed;
   }
 
+  public clearBodyParticles(bodyId: string): void {
+    let dirty = false;
+    for (let i = 0; i < MAX_GLITTER_PARTICLES; i++) {
+      const p = this.particles[i];
+      if (p.active && p.attachedBodyId === bodyId) {
+        p.active = false;
+        p.absorbing = false;
+        p.attachedBodyId = null;
+        this.positions[i * 3 + 1] = -999;
+        this.sizes[i] = 0;
+        dirty = true;
+      }
+    }
+    if (dirty) this.markAttributesDirty();
+  }
+
   public clearAll(): void {
     for (let i = 0; i < MAX_GLITTER_PARTICLES; i++) {
       const p = this.particles[i];
       p.active = false;
       p.absorbing = false;
+      p.attachedBodyId = null;
       this.positions[i * 3 + 1] = -999;
       this.sizes[i] = 0;
     }
@@ -326,29 +361,50 @@ export class GlitterAttractorSystem {
     return { attractors, repulsors };
   }
 
-  public update(dt: number, elapsed: number): void {
+  public update(
+    dt: number,
+    elapsed: number,
+    movingBodies: readonly RigidAttachmentTransform[] = []
+  ): void {
     this.material.uniforms.uTime.value = elapsed;
     let dirty = false;
 
     for (let i = 0; i < MAX_GLITTER_PARTICLES; i++) {
       const p = this.particles[i];
-      if (!p.active || !p.absorbing) continue;
+      if (!p.active) continue;
 
-      p.absorbTimer -= dt;
-      if (p.absorbTimer <= 0) {
-        p.active = false;
-        p.absorbing = false;
-        this.positions[i * 3 + 1] = -999;
-        this.sizes[i] = 0;
-      } else {
-        // Float gently along normal & flare bright gold as plant absorbs auxin!
-        p.pos.addScaledVector(p.normal, dt * 0.28);
-        this.positions[i * 3] = p.pos.x;
-        this.positions[i * 3 + 1] = p.pos.y;
-        this.positions[i * 3 + 2] = p.pos.z;
-        this.sizes[i] = p.size * (p.absorbTimer / 0.35) * 1.65;
+      if (p.attachedBodyId && !p.absorbing) {
+        for (let b = 0; b < movingBodies.length; b++) {
+          const body = movingBodies[b];
+          if (body.id === p.attachedBodyId) {
+            p.pos.copy(p.localPos).applyQuaternion(body.quaternion).add(body.position);
+            p.normal.copy(p.localNormal).applyQuaternion(body.quaternion);
+            this.positions[i * 3] = p.pos.x;
+            this.positions[i * 3 + 1] = p.pos.y;
+            this.positions[i * 3 + 2] = p.pos.z;
+            dirty = true;
+            break;
+          }
+        }
       }
-      dirty = true;
+
+      if (p.absorbing) {
+        p.absorbTimer -= dt;
+        if (p.absorbTimer <= 0) {
+          p.active = false;
+          p.absorbing = false;
+          p.attachedBodyId = null;
+          this.positions[i * 3 + 1] = -999;
+          this.sizes[i] = 0;
+        } else {
+          p.pos.addScaledVector(p.normal, dt * 0.28);
+          this.positions[i * 3] = p.pos.x;
+          this.positions[i * 3 + 1] = p.pos.y;
+          this.positions[i * 3 + 2] = p.pos.z;
+          this.sizes[i] = p.size * (p.absorbTimer / 0.35) * 1.65;
+        }
+        dirty = true;
+      }
     }
 
     if (dirty) this.markAttributesDirty();
@@ -363,13 +419,11 @@ export class GlitterAttractorSystem {
     this.sizes[idx] = p.size;
 
     if (p.kind === 'ATTRACTOR') {
-      // Shimmering Golden-Emerald-Chartreuse Glitter Dust!
       const mix = (Math.sin(p.phase * 5.0) + 1) * 0.5;
       this.colors[idx * 3] = THREE.MathUtils.lerp(0.35, 1.0, mix);
       this.colors[idx * 3 + 1] = THREE.MathUtils.lerp(0.98, 0.86, mix);
       this.colors[idx * 3 + 2] = THREE.MathUtils.lerp(0.42, 0.22, mix);
     } else {
-      // Crimson-Violet Inhibitor Shield Glitter!
       const mix = (Math.cos(p.phase * 4.0) + 1) * 0.5;
       this.colors[idx * 3] = 1.0;
       this.colors[idx * 3 + 1] = THREE.MathUtils.lerp(0.16, 0.34, mix);

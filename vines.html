@@ -3,16 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Living Vines Engine — Surface Glitter Colonization &amp; Intelligent Grasping</title>
+    <title>Living Vines Engine — Surface Glitter, Vehicle Grasping &amp; Overgrowth</title>
     <style>
       :root {
-        --bg-glass: rgba(12, 18, 16, 0.82);
-        --bg-card: rgba(20, 30, 26, 0.88);
-        --border-subtle: rgba(130, 215, 155, 0.22);
+        --bg-glass: rgba(12, 18, 16, 0.84);
+        --bg-card: rgba(20, 30, 26, 0.9);
+        --border-subtle: rgba(130, 215, 155, 0.24);
         --accent-lime: #8ef56a;
         --accent-gold: #ffd95e;
         --accent-rose: #ff5d73;
         --accent-cyan: #48f5dc;
+        --accent-orange: #ff9c42;
         --text-main: #eef7f0;
         --text-muted: #9cb5a4;
       }
@@ -50,7 +51,7 @@
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        padding: 14px 16px;
+        padding: 12px 15px;
       }
 
       .top-row {
@@ -70,20 +71,20 @@
       }
 
       .brand-panel {
-        padding: 12px 16px;
-        max-width: 470px;
+        padding: 11px 15px;
+        max-width: 505px;
       }
 
       .eyebrow {
         display: flex;
         align-items: center;
         gap: 8px;
-        font-size: 10.5px;
+        font-size: 10px;
         font-weight: 700;
         letter-spacing: 0.1em;
         text-transform: uppercase;
         color: var(--accent-lime);
-        margin-bottom: 4px;
+        margin-bottom: 3px;
       }
 
       .eyebrow-pill {
@@ -95,53 +96,131 @@
 
       .brand-title {
         margin: 0;
-        font-size: 17px;
+        font-size: 16.5px;
         font-weight: 800;
         letter-spacing: -0.01em;
       }
 
       .brand-sub {
-        margin: 4px 0 10px;
-        font-size: 11.5px;
-        line-height: 1.42;
+        margin: 3px 0 8px;
+        font-size: 11px;
+        line-height: 1.4;
         color: var(--text-muted);
       }
 
       .telemetry-strip {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 6px;
-        padding-top: 8px;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 5px;
+        padding-top: 7px;
         border-top: 1px solid rgba(255, 255, 255, 0.08);
       }
 
       .stat-box {
         background: rgba(255, 255, 255, 0.035);
         border-radius: 7px;
-        padding: 5px 8px;
+        padding: 4px 8px;
       }
 
       .stat-lbl {
         display: block;
-        font-size: 9.5px;
+        font-size: 9px;
         letter-spacing: 0.06em;
         color: var(--text-muted);
         text-transform: uppercase;
       }
 
       .stat-val {
-        font-size: 13px;
+        font-size: 12.5px;
         font-weight: 700;
         color: var(--accent-gold);
       }
 
+      .overgrowth-bars {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 7px;
+        margin-top: 7px;
+        padding-top: 7px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      .meter-card {
+        background: rgba(255, 255, 255, 0.03);
+        border-radius: 7px;
+        padding: 5px 8px;
+      }
+
+      .meter-top {
+        display: flex;
+        justify-content: space-between;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+        margin-bottom: 4px;
+      }
+
+      .meter-top strong {
+        color: var(--text-main);
+      }
+
+      .meter-track {
+        height: 6px;
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 99px;
+        overflow: hidden;
+      }
+
+      .meter-fill {
+        height: 100%;
+        width: 0%;
+        border-radius: 99px;
+        transition: width 0.18s ease, background 0.18s ease;
+        background: linear-gradient(90deg, #6ef27d, #ffd95e);
+      }
+
+      .meter-fill.critical {
+        background: linear-gradient(90deg, #ff7b54, #ff2e55);
+      }
+
+      .disabled-banner {
+        display: none;
+        margin-top: 7px;
+        padding: 6px 10px;
+        border-radius: 8px;
+        background: rgba(255, 46, 85, 0.22);
+        border: 1px solid rgba(255, 93, 115, 0.78);
+        color: #ffd9df;
+        font-size: 10.5px;
+        font-weight: 800;
+        letter-spacing: 0.05em;
+        text-align: center;
+        animation: pulseAlert 1.25s infinite ease-in-out;
+      }
+
+      .disabled-banner.visible {
+        display: block;
+      }
+
+      @keyframes pulseAlert {
+        0%,
+        100% {
+          box-shadow: 0 0 8px rgba(255, 46, 85, 0.3);
+        }
+        50% {
+          box-shadow: 0 0 18px rgba(255, 46, 85, 0.75);
+        }
+      }
+
       .right-dock {
-        padding: 12px 14px;
-        width: 320px;
+        padding: 11px 13px;
+        width: 332px;
         display: flex;
         flex-direction: column;
-        gap: 9px;
-        max-height: calc(100vh - 175px);
+        gap: 8px;
+        max-height: calc(100vh - 165px);
         overflow-y: auto;
       }
 
@@ -158,7 +237,13 @@
 
       .preset-row {
         display: grid;
-        grid-template-columns: 1fr 1fr 1fr;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 4px;
+      }
+
+      .car-grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
         gap: 5px;
       }
 
@@ -167,8 +252,8 @@
         color: var(--text-main);
         border: 1px solid rgba(255, 255, 255, 0.14);
         border-radius: 7px;
-        padding: 6px 7px;
-        font-size: 10.5px;
+        padding: 5px 6px;
+        font-size: 10px;
         font-weight: 600;
         cursor: pointer;
         transition: all 0.14s ease;
@@ -185,6 +270,11 @@
         color: #fff;
       }
 
+      .mini-btn.warn:hover {
+        border-color: var(--accent-orange);
+        background: rgba(255, 156, 66, 0.2);
+      }
+
       .mini-btn.danger:hover {
         border-color: var(--accent-rose);
         background: rgba(255, 93, 115, 0.18);
@@ -193,13 +283,13 @@
       .slider-group {
         display: flex;
         flex-direction: column;
-        gap: 3px;
+        gap: 2px;
       }
 
       .slider-lbl {
         display: flex;
         justify-content: space-between;
-        font-size: 11px;
+        font-size: 10.5px;
         color: var(--text-muted);
       }
 
@@ -219,7 +309,7 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        font-size: 11px;
+        font-size: 10.5px;
         color: var(--text-muted);
         gap: 8px;
       }
@@ -228,16 +318,16 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 8px;
+        gap: 7px;
       }
 
       .event-toast {
-        background: rgba(16, 28, 22, 0.9);
+        background: rgba(16, 28, 22, 0.92);
         border: 1px solid rgba(142, 245, 106, 0.45);
         color: #d9ffe2;
         padding: 6px 14px;
         border-radius: 99px;
-        font-size: 11.5px;
+        font-size: 11px;
         font-weight: 600;
         letter-spacing: 0.03em;
         opacity: 0;
@@ -254,15 +344,15 @@
         display: flex;
         flex-wrap: wrap;
         justify-content: center;
-        gap: 10px;
+        gap: 9px;
         width: 100%;
       }
 
       .tool-bar,
       .species-bar {
-        padding: 7px 9px;
+        padding: 6px 8px;
         display: flex;
-        gap: 6px;
+        gap: 5px;
         align-items: center;
       }
 
@@ -271,13 +361,13 @@
         border: 1px solid rgba(255, 255, 255, 0.12);
         color: var(--text-main);
         border-radius: 8px;
-        padding: 7px 10px;
-        font-size: 11px;
+        padding: 6px 9px;
+        font-size: 10.5px;
         font-weight: 700;
         cursor: pointer;
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 5px;
         transition: all 0.14s ease;
       }
 
@@ -285,7 +375,7 @@
         background: rgba(255, 255, 255, 0.12);
         padding: 1px 5px;
         border-radius: 4px;
-        font-size: 10px;
+        font-size: 9.5px;
         font-family: inherit;
       }
 
@@ -304,7 +394,7 @@
         border: 1px solid rgba(255, 255, 255, 0.12);
         color: var(--text-main);
         border-radius: 8px;
-        padding: 5px 9px;
+        padding: 4px 8px;
         cursor: pointer;
         text-align: left;
         transition: all 0.14s ease;
@@ -312,13 +402,13 @@
 
       .species-chip .sp-name {
         display: block;
-        font-size: 11px;
+        font-size: 10.5px;
         font-weight: 700;
       }
 
       .species-chip .sp-sub {
         display: block;
-        font-size: 9.5px;
+        font-size: 9px;
         color: var(--text-muted);
       }
 
@@ -328,9 +418,10 @@
       }
 
       .hint-line {
-        font-size: 10.5px;
-        color: rgba(225, 242, 230, 0.72);
+        font-size: 10px;
+        color: rgba(225, 242, 230, 0.78);
         text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+        text-align: center;
       }
     </style>
   </head>
@@ -341,12 +432,12 @@
       <div class="top-row">
         <div class="glass-panel brand-panel">
           <div class="eyebrow">
-            <span class="eyebrow-pill">GAME-READY BOTANICAL SYSTEM</span>
-            <span>HÄDRICH ET AL. 2017 · GORIELY TENDRIL PERVERSION</span>
+            <span class="eyebrow-pill">FRONTIER VEHICLE × LIVING VINES</span>
+            <span>GLITTER COLONIZATION · GRAB, PULL-TO-SNAP &amp; OVERGROWTH</span>
           </div>
-          <h1 class="brand-title">Living &amp; Intelligent Vines Sandbox</h1>
+          <h1 class="brand-title">Living Vines &amp; Frontier Vehicle Sandbox</h1>
           <p class="brand-sub" id="species-desc">
-            Paint shimmering Bio-Auxin Glitter onto any 3D surface to guide real-time climbing vines, or watch intelligent prehensile vines predict, reach out, coil around, and tether moving objects.
+            Paint shimmering Bio-Auxin Glitter onto walls, arches, or the car's windshield! Vines grab the car, snap when the car pulls hard, and disable the vehicle if overgrowth reaches 100%.
           </p>
 
           <div class="telemetry-strip">
@@ -363,9 +454,42 @@
               <span class="stat-val" id="st-glitter">0</span>
             </div>
             <div class="stat-box">
-              <span class="stat-lbl">Object Grabs</span>
+              <span class="stat-lbl">Active Grabs</span>
               <span class="stat-val" id="st-grabs" style="color: var(--accent-cyan)">0</span>
             </div>
+            <div class="stat-box">
+              <span class="stat-lbl">Vines Broken</span>
+              <span class="stat-val" id="st-broken" style="color: var(--accent-orange)">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-lbl">Vehicle Speed</span>
+              <span class="stat-val" id="st-speed" style="color: var(--accent-lime)">0 km/h</span>
+            </div>
+          </div>
+
+          <div class="overgrowth-bars">
+            <div class="meter-card">
+              <div class="meter-top">
+                <span>Windshield Vines</span>
+                <strong id="val-windshield">0%</strong>
+              </div>
+              <div class="meter-track">
+                <div class="meter-fill" id="bar-windshield"></div>
+              </div>
+            </div>
+            <div class="meter-card">
+              <div class="meter-top">
+                <span>Car Overgrowth (100% = Disabled)</span>
+                <strong id="val-overgrowth">0%</strong>
+              </div>
+              <div class="meter-track">
+                <div class="meter-fill" id="bar-overgrowth"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="disabled-banner" id="car-disabled-banner">
+            ⚠️ VEHICLE IMMOBILIZED — 100% VINE OVERGROWTH! PRUNE VINES OR CLICK [CLEAN &amp; REPAIR CAR]
           </div>
         </div>
 
@@ -376,8 +500,26 @@
           </div>
           <div class="preset-row">
             <button class="mini-btn active" id="pre-sanctuary">Living Ruin</button>
+            <button class="mini-btn" id="pre-car-ambush">Car Ambush</button>
             <button class="mini-btn" id="pre-canvas">Paint Canvas</button>
             <button class="mini-btn" id="pre-gauntlet">Hunter Arena</button>
+          </div>
+
+          <div class="sec-head" style="margin-top: 2px">
+            <span>FRONTIER VEHICLE TARGET</span>
+            <span id="car-chassis-lbl" style="color: var(--accent-gold); font-size: 9.5px">NOMAD 4x4</span>
+          </div>
+
+          <div class="preset-row" id="veh-design-bar"></div>
+
+          <div class="car-grid-2">
+            <button class="mini-btn active" id="btn-car-mode">🚗 Auto-Drive: ON</button>
+            <button class="mini-btn" id="btn-cam-follow">🎥 Cam: Free Orbit</button>
+          </div>
+
+          <div class="car-grid-2">
+            <button class="mini-btn warn" id="btn-seed-car">🌿 Seed Windshield</button>
+            <button class="mini-btn" id="btn-clean-car">✨ Clean &amp; Repair Car</button>
           </div>
 
           <div class="sec-head" style="margin-top: 2px">
@@ -441,7 +583,7 @@
             <input type="range" id="rng-wind" min="0" max="1.6" step="0.05" value="0" />
           </div>
 
-          <div class="preset-row" style="margin-top: 3px">
+          <div class="preset-row" style="grid-template-columns: 1fr 1fr 1fr; margin-top: 2px">
             <button class="mini-btn" id="btn-patrol">⏸ Patrol: ON</button>
             <button class="mini-btn" id="btn-clear-glitter">Clear Glitter</button>
             <button class="mini-btn danger" id="btn-clear-vines">Clear Vines</button>
@@ -478,11 +620,12 @@
         </div>
 
         <div class="hint-line">
-          <strong>LMB</strong>: Use Active Tool on 3D Surfaces / Objects &nbsp;·&nbsp;
-          <strong>RMB Drag</strong>: 360° Orbit Camera &nbsp;·&nbsp;
-          <strong>MMB / WASD / QE</strong>: Pan View &nbsp;·&nbsp;
-          <strong>Scroll</strong>: Macro Zoom &nbsp;·&nbsp;
-          <strong>[F]</strong>: Launch Moving Target Sphere
+          <strong>LMB</strong>: Paint / Plant / Prune on Walls &amp; Car Windshield &nbsp;·&nbsp;
+          <strong>WASD / Arrows</strong>: Drive Car &nbsp;·&nbsp;
+          <strong>Shift</strong>: Boost (Break Latched Vines!) &nbsp;·&nbsp;
+          <strong>Space</strong>: Brake &nbsp;·&nbsp;
+          <strong>RMB Drag</strong>: Orbit Cam &nbsp;·&nbsp;
+          <strong>MMB / IJKL</strong>: Pan Cam
         </div>
       </div>
     </div>
