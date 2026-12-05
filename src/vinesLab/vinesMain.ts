@@ -244,36 +244,36 @@ class StandaloneVinesApplication {
       6
     );
 
-    // 4. Intelligent Prehensile Predatory Snare & Passiflora Vines Ready to Intercept Moving Orbs & Pendulum!
+    // 4. Intelligent Prehensile Predatory Snare & Passiflora Vines (Poised Upright & Column-Mounted!)
     this.vines.plantSeed(
-      new THREE.Vector3(-0.15, 0.02, 0.1),
+      new THREE.Vector3(-0.35, 0.02, 0.05),
       new THREE.Vector3(0, 1, 0),
       'PREDATORY_SNARE',
-      new THREE.Vector3(0.1, 0.92, 0.35),
+      new THREE.Vector3(0.08, 0.96, 0.25),
       null,
       15
     );
     this.vines.plantSeed(
-      new THREE.Vector3(1.15, 0.02, -0.55),
-      new THREE.Vector3(0, 1, 0),
+      new THREE.Vector3(1.62, 0.45, -3.55),
+      new THREE.Vector3(-1, 0, 0.4).normalize(),
       'PREDATORY_SNARE',
-      new THREE.Vector3(-0.22, 0.95, -0.22),
+      new THREE.Vector3(-0.25, 0.92, 0.32).normalize(),
       null,
       16
     );
     this.vines.plantSeed(
-      new THREE.Vector3(2.45, 0.02, 0.65),
-      new THREE.Vector3(0, 1, 0),
+      new THREE.Vector3(1.8, 0.34, 2.24),
+      new THREE.Vector3(0, 0, -1),
       'PASSIFLORA_TENDRIL',
-      new THREE.Vector3(0.35, 0.92, 0.05),
+      new THREE.Vector3(0.18, 0.96, -0.18).normalize(),
       null,
-      17
+      20
     );
     this.vines.plantSeed(
-      new THREE.Vector3(3.9, 0.02, -0.35),
+      new THREE.Vector3(4.25, 0.02, -0.45),
       new THREE.Vector3(0, 1, 0),
       'PREDATORY_SNARE',
-      new THREE.Vector3(-0.2, 0.94, 0.25),
+      new THREE.Vector3(-0.16, 0.96, 0.22).normalize(),
       null,
       15
     );
