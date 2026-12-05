@@ -127,6 +127,10 @@ export interface VineSimStats {
   nodes: number;
   organs: number;
   activeGrabs: number;
+  /** Tendrils currently coiled/wrapping around a vehicle (mechanics #1: WRAP) */
+  activeWraps: number;
+  /** Tendrils currently bonded by adhesive pad or grappling hook (mechanics #2: STICK) */
+  activeSticks: number;
   tendrilCount: number;
 }
 
@@ -986,17 +990,25 @@ export class VineSimulationEngine {
 
   public getStats(): VineSimStats {
     let grabs = 0;
+    let wraps = 0;
+    let sticks = 0;
     const activePlants = new Set<number>();
     for (let i = 0; i < this.nodes.length; i++) {
       const n = this.nodes[i];
       if (!n.severed) activePlants.add(n.plantId);
-      if (n.hunterState === 'LATCHED') grabs++;
+      if (n.hunterState === 'LATCHED') {
+        grabs++;
+        if (n.grabMode === 'ENTANGLE') wraps++;
+        else sticks++;
+      }
     }
     return {
       plants: activePlants.size,
       nodes: this.nodes.length,
       organs: this.organs.length,
       activeGrabs: grabs,
+      activeWraps: wraps,
+      activeSticks: sticks,
       tendrilCount: this.tendrilSprings.length,
     };
   }

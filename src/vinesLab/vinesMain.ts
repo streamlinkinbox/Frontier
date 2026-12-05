@@ -74,7 +74,8 @@ class StandaloneVinesApplication {
   private readonly stPlantsEl = document.getElementById('st-plants')!;
   private readonly stNodesEl = document.getElementById('st-nodes')!;
   private readonly stGlitterEl = document.getElementById('st-glitter')!;
-  private readonly stGrabsEl = document.getElementById('st-grabs')!;
+  private readonly stWrapsEl = document.getElementById('st-wraps')!;
+  private readonly stSticksEl = document.getElementById('st-sticks')!;
   private readonly stBrokenEl = document.getElementById('st-broken')!;
   private readonly stSpeedEl = document.getElementById('st-speed')!;
   private readonly valWindshieldEl = document.getElementById('val-windshield')!;
@@ -1115,7 +1116,8 @@ class StandaloneVinesApplication {
     this.stPlantsEl.textContent = String(vStats.plants);
     this.stNodesEl.textContent = String(vStats.nodes);
     this.stGlitterEl.textContent = String(gStats.attractors);
-    this.stGrabsEl.textContent = String(vStats.activeGrabs);
+    this.stWrapsEl.textContent = String(vStats.activeWraps);
+    this.stSticksEl.textContent = String(vStats.activeSticks);
     this.stBrokenEl.textContent = String(this.arena.car.vinesBrokenByCar);
     this.stSpeedEl.textContent = this.arena.car.isDisabledByVines
       ? 'DISABLED'
