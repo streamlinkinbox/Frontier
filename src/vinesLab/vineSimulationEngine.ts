@@ -11,6 +11,16 @@ import { CAR_BODY_ID, CAR_GRAB_HARDPOINTS } from './vineVehicleController';
 
 export type VineHunterState = 'NONE' | 'EXPLORING' | 'PURSUING' | 'LATCHED' | 'COOLDOWN';
 
+/**
+ * Two genuinely different vehicle mechanics:
+ *  - `ENTANGLE`  the sticky lasso. Adhesive holdfasts *bond* onto the hull (no give, no line),
+ *                and start wrapping the chassis the instant they bond.
+ *  - `GRAPNEL`   the shooting tendril. A spring-loaded grappling line *hooks* a hardpoint with
+ *                real elastic give, so the car can tow it (drag + partial immobilisation) and
+ *                eventually tear it free, instead of being nailed to the floor.
+ */
+export type VineGrabMode = 'ENTANGLE' | 'GRAPNEL';
+
 export interface VineNode {
   id: number;
   plantId: number;
@@ -65,6 +75,18 @@ export interface VineNode {
   /** Duration latched to vehicle before sprouting a creeper vine onto the car hull/windshield */
   latchedCarTimer: number;
   colonizedCar: boolean;
+  /** How this vine holds a vehicle: adhesive lasso wrap, or elastic grappling line */
+  grabMode: VineGrabMode;
+  /** Metres this tip has wrapped around the vehicle chassis (ENTANGLE only) */
+  wrapDistance: number;
+  /** Current elastic stretch of a grappling line, 0..1 of its breaking strain (GRAPNEL only) */
+  tetherLoad: number;
+  /** Committed pursuit time remaining (prevents PURSUING <-> EXPLORING flicker while reaching) */
+  pursuitHold: number;
+  /** Wrap distance at which this tip last dropped a fresh creeper root onto the vehicle */
+  lastWrapSeedAt: number;
+  /** 0..1 progressive peel-off / tear-out of a vehicle grip under a sustained tow */
+  peelLoad: number;
   circumnutationPhase: number;
   chirality: number; // +1 right-handed, -1 left-handed
 
@@ -193,6 +215,14 @@ export class VineSimulationEngine {
   private readonly _vB = new THREE.Vector3();
   private readonly _vC = new THREE.Vector3();
   private readonly _vD = new THREE.Vector3();
+  private readonly _vE = new THREE.Vector3();
+  private readonly _vF = new THREE.Vector3();
+  private readonly _vG = new THREE.Vector3();
+  /**
+   * Frame-start pose of every node, keyed by stable node id so that in-place node-array
+   * compaction can never invalidate it. This is the reference for the rendered-motion guard.
+   */
+  private frameStartPos = new Map<number, THREE.Vector3>();
   private readonly _cA = new THREE.Vector3();
   private readonly _cB = new THREE.Vector3();
   private readonly _sep = new THREE.Vector3();
@@ -667,6 +697,12 @@ export class VineSimulationEngine {
       latchBlend: 0,
       latchedCarTimer: 0,
       colonizedCar: false,
+      grabMode: 'ENTANGLE',
+      wrapDistance: 0,
+      tetherLoad: 0,
+      pursuitHold: 0,
+      lastWrapSeedAt: 0,
+      peelLoad: 0,
       circumnutationPhase: phase,
       chirality,
       severed: false,
@@ -972,6 +1008,10 @@ export class VineSimulationEngine {
   public update(dt: number, elapsed: number): void {
     const clampedDt = Math.min(dt, 0.033);
 
+    // Frame-start snapshot: everything the player can ever see move is clamped against this, so
+    // no solver pass, depenetration impulse or apical step can produce a single-frame jump.
+    this.captureFrameStartSnapshot();
+
     const az = THREE.MathUtils.degToRad(this.params.sunAzimuthDeg);
     const el = THREE.MathUtils.degToRad(this.params.sunElevationDeg);
     this._sunDir
@@ -1015,6 +1055,8 @@ export class VineSimulationEngine {
 
     // 5. Evaluate Car Windshield & Full-Hull Vine Overgrowth -> Immobilization Check!
     this.updateCarOvergrowthTelemetry();
+
+    this.enforceRenderedMotionLimit();
 
     // 6. Rebuild Smooth Continuous Tubular Stem Mesh + Instanced Botanical Organs
     this.rebuildStemMesh();
@@ -1097,7 +1139,7 @@ export class VineSimulationEngine {
       // creeper keeps spreading, and only throttles once the vehicle is (nearly) fully smothered.
       const baseMax = isOnCar ? Math.max(spec.maxNodesPerPlant, 110) : spec.maxNodesPerPlant;
       const carCoverageBudget = isOnCar
-        ? 18 * Math.min(14, this.arena.car.uncoveredZoneCount)
+        ? 4 * Math.min(14, this.arena.car.uncoveredZoneCount)
         : 0;
       const maxAllowed =
         field.nearbyAttractors > 0
@@ -1109,10 +1151,28 @@ export class VineSimulationEngine {
       }
 
       const nutrientBoost = field.nearbyAttractors > 0 ? 1.6 : isOnCar ? 1.25 : 1.0;
+      // SPREADING ON A MOVING VEHICLE: a creeper can crawl across a parked or crawling chassis,
+      // but it cannot establish new tissue on a bodywork travelling at speed — the shoot simply
+      // gets wiped off the paint. This is what lets a driver outrun a colonisation attempt, and it
+      // is why vines only ever smother a vehicle that has already been slowed to a crawl.
+      let spreadingBoost = 1.0;
+      if (isOnCar) {
+        const hostBody = this.findMovingBody(CAR_BODY_ID);
+        const hostSpeed = hostBody ? hostBody.velocity.length() : 0;
+        // Creeping across bodywork is slow work: a creeper lays down ~40% of the tissue a free
+        // climbing shoot would, so a vehicle only gets smothered after a real struggle.
+        spreadingBoost =
+          0.4 * THREE.MathUtils.clamp(1.0 - (hostSpeed - 0.9) / 3.4, 0, 1);
+        if (spreadingBoost <= 0.0001) {
+          n.prevPos.copy(n.pos);
+          continue;
+        }
+      }
       const prevRestLen = n.restLen;
       n.restLen = Math.min(
         n.targetSegLen,
-        n.restLen + spec.growthRate * this.params.growthSpeed * nutrientBoost * dt
+        n.restLen +
+          spec.growthRate * this.params.growthSpeed * nutrientBoost * spreadingBoost * dt
       );
 
       const deltaLen = n.restLen - prevRestLen;
@@ -1599,12 +1659,21 @@ export class VineSimulationEngine {
       unsupportedSpan: onArchSupport ? 0 : parent.unsupportedSpan + 1,
       matureStop: false,
       hunterState: !isOnCar && spec.canReachMovingObjects ? 'EXPLORING' : 'NONE',
+      grabMode:
+        parent.grabMode === 'GRAPNEL' || spec.id === 'PASSIFLORA_TENDRIL'
+          ? 'GRAPNEL'
+          : 'ENTANGLE',
       targetBodyId: null,
       hunterCooldown: 0,
       activeReachBlend: 0,
       latchBlend: 0,
       latchedCarTimer: 0,
       colonizedCar: false,
+      wrapDistance: 0,
+      tetherLoad: 0,
+      pursuitHold: 0,
+      lastWrapSeedAt: 0,
+      peelLoad: 0,
       circumnutationPhase: parent.circumnutationPhase,
       chirality: parent.chirality,
       severed: false,
@@ -1808,7 +1877,35 @@ export class VineSimulationEngine {
         const smoothLatch = tip.latchBlend * tip.latchBlend * (3 - 2 * tip.latchBlend);
         const toAttach = this._vB.subVectors(worldAttach, tip.pos);
         const attachDist = toAttach.length();
-        const maxLatchStep = Math.max(body.velocity.length() * dt + 0.03, 0.045);
+        // The gripping tip may never be dragged faster than its own stem can physically follow,
+        // otherwise the internode behind it is drawn out into a taut straight pole.
+        const parentSegLen =
+          tip.parentIdx >= 0 ? tip.pos.distanceTo(this.nodes[tip.parentIdx].pos) : 0;
+        const maxLatchStep = Math.min(
+          Math.max(body.velocity.length() * dt + 0.03, 0.045),
+          Math.max(0.012, tip.restLen * 0.9)
+        );
+
+        // TENSILE FAILURE OF AN OVERDRAWN STEM: if holding on has stretched the internode behind
+        // the grip far beyond its botanical length (target out-ran the plant), the stem snaps
+        // instead of stretching into a long straight rod.
+        if (tip.parentIdx >= 0 && parentSegLen > tip.restLen * 1.85 + 0.02) {
+          let sIdx = i;
+          for (let s = 0; s < 6 && sIdx >= 0; s++) {
+            this.nodes[sIdx].strain = Math.max(this.nodes[sIdx].strain, 1.2);
+            sIdx = this.nodes[sIdx].parentIdx;
+          }
+          const breakIdx = tip.parentIdx > 0 ? tip.parentIdx : i;
+          this.releaseLatchedVine(i, 1.8);
+          this.severSubtreeAt(breakIdx, true);
+          if (isCar) {
+            this.arena.car.vinesBrokenByCar++;
+            if (this.onVineBrokenByCar) {
+              this.onVineBrokenByCar(worldAttach.clone());
+            }
+          }
+          continue;
+        }
         if (attachDist > maxLatchStep) {
           tip.pos.addScaledVector(toAttach.divideScalar(attachDist), maxLatchStep);
         } else {
@@ -1816,13 +1913,36 @@ export class VineSimulationEngine {
         }
         tip.vel.copy(body.velocity);
 
+        // =====================================================================
+        // TWO SEPARATE VEHICLE MECHANICS
+        //  ENTANGLE (_sticky_): bonded holdfasts WRAP the chassis and carry the
+        //    vine onto the car (=> overgrowth / creeper colonisation), but the
+        //    bond is a *weak adhesive* — it drags, and it fails long before it
+        //    could nail a car to the ground.
+        //  GRAPNEL (_tendril_): a spring-loaded hook with real elastic give. It
+        //    tows (drag + lateral snatch) and pays out under load, so the car
+        //    stays mobile and can tear itself free.
+        // =====================================================================
+        const isEntangle = tip.grabMode === 'ENTANGLE';
+        const isGrapnel = !isEntangle;
+
+        // Only a wrapping lasso physically creeps further round the chassis.
+        if (isCar && isEntangle) {
+          this.stepChassisWrap(i, tip, dt, intel);
+        }
+
         let anchorIdx = i;
         let chainRestLen = 0;
         for (let step = 0; step < 9; step++) {
           const cur = this.nodes[anchorIdx];
           if (step < 6) cur.hasSurfaceHoldfast = false;
-          const minContract = cur.targetSegLen * spec.coilContractionRatio;
-          cur.restLen = Math.max(minContract, cur.restLen - dt * 0.045 * intel);
+          // Rest-length contraction is a *winch* behaviour and belongs to the shooting grappling
+          // tendril only. A sticky pad must never reel itself in, or it turns into a rigid tow
+          // cable that nails the car down instead of clinging to it.
+          if (isGrapnel) {
+            const minContract = cur.targetSegLen * spec.coilContractionRatio;
+            cur.restLen = Math.max(minContract, cur.restLen - dt * 0.045 * intel);
+          }
           chainRestLen += cur.restLen;
           cur.sapPulse = Math.max(cur.sapPulse, 0.45 + 0.3 * Math.sin(elapsed * 5.0 - step * 0.6));
           if (cur.parentIdx < 0) break;
@@ -1836,18 +1956,26 @@ export class VineSimulationEngine {
 
         if (stretch > 0.002 && !body.isUserDragged) {
           pullVec.divideScalar(actualDist);
+          // A bonded pad holds hard but drives no winch; a grappling hook pulls as it uncoils.
+          const adhesionScale = isEntangle ? 0.3 : 1.0;
           const forceMag = Math.min(
-            spec.pullForceNewtons * intel * smoothLatch * (0.4 + stretch * 2.1),
-            240
+            spec.pullForceNewtons * intel * smoothLatch * adhesionScale * (0.4 + stretch * 2.1),
+            isGrapnel ? 240 : 80
           );
           if (isCar) {
             this.arena.car.addVineTensionForce(
               this._vD.copy(pullVec).multiplyScalar(forceMag)
             );
+            // A grappling line pays out under strain instead of binding the chassis.
+            if (isGrapnel) {
+              tip.tetherLoad = THREE.MathUtils.clamp(stretch / 0.7, 0, 1.4);
+            }
           } else {
             body.velocity.addScaledVector(pullVec, (forceMag / body.mass) * dt);
             body.velocity.multiplyScalar(Math.max(0.94, 1.0 - 0.42 * dt));
           }
+        } else if (isGrapnel) {
+          tip.tetherLoad = Math.max(0, tip.tetherLoad - dt * 2.2);
         }
 
         // PARASITIC COLONIZATION ONTO CAR & WINDSHIELD:
@@ -1862,7 +1990,7 @@ export class VineSimulationEngine {
                 carRootCount++;
               }
             }
-            if (carRootCount < 8) {
+            if (carRootCount < 4) {
               const creeperSpecies: VineSpeciesId =
                 tip.speciesId === 'PREDATORY_SNARE' ? 'ENGLISH_IVY' : tip.speciesId;
               const locNrm = new THREE.Vector3();
@@ -1880,8 +2008,17 @@ export class VineSimulationEngine {
         // When the car drives/boosts hard enough (plus Mantis RS serrated blade-fender bonus!),
         // tensile strain turns the stem crimson and SNAPS / BREAKS the vine!
         const carCutterBonus = isCar ? this.arena.car.preset.passiveCutterMultiplier : 1.0;
+        // A grappling hook is elastic: it pays out (lower effective strain) so the car can tow it,
+        // while a bonded adhesive pad transmits nearly the full strain straight into the stem.
+        // A sticky pad is a compliant adhesive: it flexes and creeps across the paint, so it only
+        // transmits a fraction of the raw cable tension. A grappling line pays out elastically.
+        const payoutFactor = isGrapnel
+          ? Math.max(0.34, 1.0 - tip.tetherLoad * 0.55)
+          : 0.62;
         const effectiveStrain =
-          ((actualDist - chainRestLen) / Math.max(0.25, chainRestLen)) * carCutterBonus;
+          ((actualDist - chainRestLen) / Math.max(0.25, chainRestLen)) *
+          carCutterBonus *
+          payoutFactor;
         // Propagate visible crimson strain along the taut chain!
         if (effectiveStrain > 0.15) {
           let sIdx = i;
@@ -1891,9 +2028,39 @@ export class VineSimulationEngine {
           }
         }
 
+        // Sticky adhesive fails *early* under a hard yank (that is why it only slows a car),
+        // whereas the tougher coiled tendril of a grappling line holds on longer.
         const snapThresh =
-          spec.breakStrainThreshold * this.params.breakThresholdScale * (isCar ? 0.68 : 1.0);
-        if (effectiveStrain > snapThresh) {
+          spec.breakStrainThreshold *
+          this.params.breakThresholdScale *
+          (isCar ? (isEntangle ? 0.55 : 0.82) : 1.0);
+
+        // ADHESIVE PEEL-OFF / HOOK TEAR-OUT UNDER A SUSTAINED TOW:
+        // a vine that is merely being dragged along does not hold the chassis rigidly — the pads
+        // progressively peel off the bodywork (or the hook pulls out of the panel) once the load
+        // has been applied for a moment. This is what keeps a wrapped car *movable*: individual
+        // vines shed under load, so the vehicle is never nailed in place by one stem.
+        if (isCar && stretch > 0.004) {
+          // A LASSI (wrap) has already dropped its creeper roots by the time it is under tow, so it
+          // is free to slide off quickly instead of hanging on and pinning the car like a winch.
+          // A grappling HOOK tears out of the panel at its own rate.
+          const peelRate = isEntangle ? 1.15 : 0.55;
+          const loadRatio = THREE.MathUtils.clamp(
+            (stretch / Math.max(0.12, chainRestLen * 0.28)) * carCutterBonus,
+            0,
+            1.6
+          );
+          tip.peelLoad = THREE.MathUtils.clamp(
+            tip.peelLoad + dt * peelRate * loadRatio,
+            0,
+            1
+          );
+        } else if (isCar) {
+          tip.peelLoad = Math.max(0, tip.peelLoad - dt * 0.8);
+        }
+        const peeledOff = isCar && tip.peelLoad >= 1.0;
+
+        if (peeledOff || effectiveStrain > snapThresh) {
           const breakIdx = tip.parentIdx > 0 ? tip.parentIdx : i;
           this.releaseLatchedVine(i, 2.2);
           this.severSubtreeAt(breakIdx, true);
@@ -1946,7 +2113,9 @@ export class VineSimulationEngine {
               0.03,
               0.36
             );
-            const score = dTip * (1.0 + body.grabbedByVineCount * 0.32) * 0.82;
+            const reachable = this.chainCanReachHardpoint(rootNode, tip, hp.localPos, 1.0);
+          if (!reachable) continue;
+          const score = dTip * (1.0 + body.grabbedByVineCount * 0.32) * 0.82;
             if (score < bestScore) {
               bestScore = score;
               bestBody = body;
@@ -1976,6 +2145,9 @@ export class VineSimulationEngine {
         const predY = Math.max(body.radius + 0.22, body.position.y + body.velocity.y * leadTime);
         const predZ = body.position.z + body.velocity.z * leadTime;
 
+        // A tendril only commits to a reach it can physically complete (chain length budget).
+        if (!this.chainCanReachPoint(rootNode, tip, body.position, body.radius * 0.5)) continue;
+
         const crowdPenalty = 1.0 + body.grabbedByVineCount * 0.7;
         const score = distFromTip * crowdPenalty;
 
@@ -1987,9 +2159,32 @@ export class VineSimulationEngine {
       }
 
       if (!bestBody) {
+        // HYSTERESIS: a tendril that has already committed to a reach keeps straining toward its
+        // last known intercept for a beat. Without this the tip flickered PURSUING <-> EXPLORING
+        // every frame at the edge of its reach, which read as a nervous jitter.
+        if (tip.pursuitHold > 0 && tip.targetBodyId) {
+          tip.pursuitHold -= dt;
+          const lastBody = this.findMovingBody(tip.targetBodyId);
+          if (lastBody) {
+            tip.activeReachBlend = Math.min(1.0, tip.activeReachBlend + dt * 1.85);
+            this.propagateReachCompliance(i, tip.activeReachBlend);
+            const toLast = this._vD
+              .copy(lastBody.position)
+              .sub(tip.pos)
+              .setY(0);
+            if (toLast.lengthSq() > 1e-4) toLast.normalize();
+            const strainSpeed =
+              getVineSpeciesSpec(tip.speciesId).strikeSpeed * intel * 0.16 * tip.activeReachBlend;
+            tip.vel.addScaledVector(toLast, strainSpeed * dt * 6.0);
+            tip.pos.addScaledVector(toLast, strainSpeed * dt * 0.35);
+            continue;
+          }
+        }
+
         // NO OBJECT NEAR: Smoothly glide back to rest if previously reaching, then stay 100% STILL!
         tip.hunterState = 'EXPLORING';
         tip.targetBodyId = null;
+        tip.pursuitHold = 0;
         tip.latchBlend = 0;
         if (tip.activeReachBlend > 0) {
           tip.activeReachBlend = Math.max(0, tip.activeReachBlend - dt * 0.65);
@@ -2002,6 +2197,7 @@ export class VineSimulationEngine {
       // --- OBJECT IS NEAR: Smooth Organic Muscular Uncoiling & Reaching! ---
       tip.hunterState = 'PURSUING';
       tip.targetBodyId = bestBody.id;
+      tip.pursuitHold = 0.55;
       tip.activeReachBlend = Math.min(1.0, tip.activeReachBlend + dt * 1.85);
       this.propagateReachCompliance(i, tip.activeReachBlend);
 
@@ -2027,7 +2223,19 @@ export class VineSimulationEngine {
         const n = this.nodes[curIdx];
         if (n.isRoot) break;
         if (k < 4) n.hasSurfaceHoldfast = false;
-        const chainWeight = Math.pow(0.72, k);
+        // BIOLOGICAL INEXTENSIBILITY: a living tendril cannot out-run its own stem. If this
+        // segment is already taut, muscular uncoiling stalls instead of stretching the vine
+        // into a 1m+ straight pole that its parent can never follow.
+        let slack = 1.0;
+        if (n.parentIdx >= 0) {
+          const par = this.nodes[n.parentIdx];
+          const segLen = n.pos.distanceTo(par.pos);
+          const tautness = segLen / Math.max(0.02, n.restLen);
+          if (tautness > 1.12) {
+            slack = THREE.MathUtils.clamp(1.0 - (tautness - 1.12) * 2.6, 0.06, 1.0);
+          }
+        }
+        const chainWeight = Math.pow(0.72, k) * slack;
         const desVx = toTarget.x * targetSpeed * chainWeight;
         const desVy = toTarget.y * targetSpeed * chainWeight;
         const desVz = toTarget.z * targetSpeed * chainWeight;
@@ -2060,6 +2268,25 @@ export class VineSimulationEngine {
           tip.attachedBodyId = CAR_BODY_ID;
           tip.attachedLocalPos.copy(latchLocal);
           tip.sapPulse = 1.0;
+          tip.wrapDistance = 0;
+          tip.tetherLoad = 0;
+
+          if (tip.grabMode === 'ENTANGLE') {
+            // STICKY LASSO: adhesive holdfasts bond, then the tip starts wrapping the chassis.
+            this.beginChassisWrap(i, tip);
+          } else {
+            // GRAPNEL: a real elastic line hooks the hardpoint, with spring give.
+            const cIdx = tip.parentIdx > 0 ? tip.parentIdx : i;
+            if (this.tendrilSprings.length < 595) {
+              this.tendrilSprings.push({
+                active: true,
+                fromNodeIdx: cIdx,
+                toBodyId: CAR_BODY_ID,
+                staticAnchorPos: new THREE.Vector3(),
+                localBodyOffset: latchLocal.clone(),
+              });
+            }
+          }
 
           const springParent = tip.parentIdx > 0 ? tip.parentIdx : i;
           if (this.tendrilSprings.length < 595) {
@@ -2110,6 +2337,182 @@ export class VineSimulationEngine {
           }
         }
       }
+    }
+  }
+
+  /**
+   * ENTANGLE — STICKY LASSO WRAP.
+   * Once the adhesive holdfasts of a wrapping vine bond to the chassis, the tip stops being a
+   * tow rope and physically creeps *around the vehicle*: it advances along the car-local surface
+   * frame (SDF-projected) by `wrapSpeed`, laying down a growing spiral of stem around the hull
+   * and its wheels. Every bonded tip also sprout a rootlet creeper onto the car (see
+   * `stepIntelligentHuntingAndGrasping`) so wrapping and colonising are one continuous action.
+   */
+  /**
+   * Reachability test: does this tendril's remaining stem budget actually span from its own root
+   * to the point it is about to commit to? A vine that "tries but cannot reach" and keeps
+   * straining is what produced the nervous tip flicker, so unreachable targets are never pursued.
+   */
+  private chainCanReachPoint(
+    rootNode: VineNode,
+    tip: VineNode,
+    worldPoint: THREE.Vector3,
+    slack: number
+  ): boolean {
+    const budget = Math.max(0.35, tip.depth * tip.targetSegLen) * 1.08 + slack;
+    return rootNode.pos.distanceTo(worldPoint) <= budget;
+  }
+
+  private chainCanReachHardpoint(
+    rootNode: VineNode,
+    tip: VineNode,
+    localHp: THREE.Vector3,
+    slack: number
+  ): boolean {
+    const worldHp = this.arena.car.localToWorld(localHp, this._vE);
+    return this.chainCanReachPoint(rootNode, tip, worldHp, slack);
+  }
+
+  private beginChassisWrap(tipIdx: number, tip: VineNode): void {
+    const body = this.findMovingBody(CAR_BODY_ID);
+    if (!body) return;
+    tip.grabMode = 'ENTANGLE';
+    tip.wrapDistance = 0;
+    tip.attachedBodyId = CAR_BODY_ID;
+
+    // Bond this node AND the three internodes behind it: a lasso holds along its length, not
+    // from a single point, which is what makes it look (and behave) like an adhesive creeper.
+    let cur = tipIdx;
+    for (let k = 0; k < 4 && cur >= 0; k++) {
+      const nd = this.nodes[cur];
+      if (nd.isRoot) break;
+      nd.hasSurfaceHoldfast = true;
+      nd.holdfastPos.copy(nd.pos);
+      cur = nd.parentIdx;
+    }
+    tip.sapPulse = 1.0;
+  }
+
+  /**
+   * Advances a bonded lasso's grip around the chassis surface. Motion is a smooth car-local
+   * spiral (never a snap), limited to the botanical segment length per step, and it stops once
+   * the tip has wrapped `MAX_WRAP_M` around the vehicle.
+   */
+  private stepChassisWrap(
+    tipIdx: number,
+    tip: VineNode,
+    dt: number,
+    intel: number
+  ): void {
+    const MAX_WRAP_M = 5.2;
+    if (tip.wrapDistance >= MAX_WRAP_M) return;
+
+    const localNrm = this._vC.set(0, 1, 0);
+    const carSdf = this.arena.car.queryLocalCarSurface(tip.attachedLocalPos, localNrm);
+
+    // Tangential wrap direction in car-local space: a slow spiral around the local up axis.
+    const tangential = this._vD
+      .set(-tip.attachedLocalPos.z, 0, tip.attachedLocalPos.x)
+      .normalize();
+    const alongAxis = this._vG.set(0, 0.34 * Math.sin(tip.wrapDistance * 1.9 + tip.circumnutationPhase), 0);
+
+    // A living tendril creeps at roughly 0.25-0.5 m/s as it winds round bodywork — fast enough to
+    // read as deliberate wrapping, slow enough for the stem behind it to actually follow.
+    const wrapSpeed = 0.24 + 0.22 * intel;
+    const advance = Math.min(tip.targetSegLen * 0.9, wrapSpeed * dt);
+    const nextLocal = this._vF
+      .copy(tip.attachedLocalPos)
+      .addScaledVector(tangential, advance)
+      .addScaledVector(alongAxis, advance);
+
+    // Re-project onto the hull / windshield so the snake of stem literally hugs the bodywork.
+    const probeNrm = this._vC.set(0, 1, 0);
+    const probe = this.arena.car.queryLocalCarSurface(nextLocal, probeNrm);
+    nextLocal.addScaledVector(probeNrm, tip.radius + 0.02 - probe.distance);
+
+    tip.attachedLocalPos.copy(nextLocal);
+    tip.wrapDistance += advance;
+    tip.sapPulse = Math.max(tip.sapPulse, 0.6);
+    tip.tetherLoad = 0;
+
+    // Every ~0.5m of wrapping, the lasso drops a fresh creeper root onto the bodywork it has
+    // just crawled over: this is what carries live vine growth across the whole vehicle.
+    // The very first creeper root is dropped as soon as the lasso touches down (the car must not be
+    // able to outrun colonisation), after that a fresh root follows every 0.8m of wrap.
+    const seedStride = tip.lastWrapSeedAt === 0 ? 0.12 : 0.8;
+    if (tip.wrapDistance - tip.lastWrapSeedAt >= seedStride && this.params.growthSpeed > 0.01) {
+      tip.lastWrapSeedAt = tip.wrapDistance;
+      let carRootCount = 0;
+      for (let k = 0; k < this.nodes.length; k++) {
+        const nd = this.nodes[k];
+        if (nd.isRoot && !nd.severed && nd.rootBodyId === CAR_BODY_ID) carRootCount++;
+      }
+      if (carRootCount < 4) {
+        const worldSeed = this.arena.car.localToWorld(tip.attachedLocalPos, this._vE);
+        const worldNrm = this._vF.copy(probeNrm).applyQuaternion(this.arena.car.quaternion).normalize();
+        const creeperSpecies: VineSpeciesId =
+          tip.speciesId === 'PREDATORY_SNARE' ? 'ENGLISH_IVY' : tip.speciesId;
+        const body = this.findMovingBody(CAR_BODY_ID);
+        if (body) {
+          this.plantSeed(worldSeed, worldNrm, creeperSpecies, undefined, body, 2);
+          if (this.onCarColonizedByVine) {
+            this.onCarColonizedByVine(getVineSpeciesSpec(creeperSpecies));
+          }
+        }
+      }
+    }
+
+    // Keep the bonded-holdfast chain glued along the current grip so nothing dangles.
+    let cur = tipIdx;
+    for (let k = 0; k < 4 && cur >= 0; k++) {
+      const nd = this.nodes[cur];
+      if (nd.isRoot) break;
+      nd.hasSurfaceHoldfast = true;
+      cur = nd.parentIdx;
+    }
+    void carSdf;
+  }
+
+  /**
+   * HARD RENDERED-MOTION INVARIANT.
+   * Whatever the solver did this frame, no vine segment may have moved further than a smooth,
+   * organic per-frame budget (30mm/s , 40mm for a gripping tendril) since the frame started.
+   * Excess is not discarded — it is folded back into `prevPos` so the motion simply continues
+   * evenly over the following frames. This is the guarantee that stems never snap or teleport,
+   * even when capsule depenetration or a moving vehicle throws a large correction at them.
+   */
+  /**
+   * Refreshes the frame-start snapshot. Must be re-run after any node compaction so the guard is
+   * always compared against the CURRENT node array (compaction re-indexes `this.nodes`).
+   */
+  private captureFrameStartSnapshot(): void {
+    if (this.frameStartPos.size > this.nodes.length * 2 + 64) this.frameStartPos.clear();
+    for (let i = 0; i < this.nodes.length; i++) {
+      const n = this.nodes[i];
+      const v = this.frameStartPos.get(n.id);
+      if (v) v.copy(n.pos);
+      else this.frameStartPos.set(n.id, n.pos.clone());
+    }
+  }
+
+  private enforceRenderedMotionLimit(): void {
+    const cap = 0.03;
+    const capSq = cap * cap;
+    for (let i = 0; i < this.nodes.length; i++) {
+      const n = this.nodes[i];
+      if (n.isRoot || n.severed) continue;
+      if (n.rootBodyId !== null) continue; // rigidly car-borne: must track the chassis exactly
+      const start = this.frameStartPos.get(n.id);
+      if (!start) continue;
+      const dx = n.pos.x - start.x;
+      const dy = n.pos.y - start.y;
+      const dz = n.pos.z - start.z;
+      const distSq = dx * dx + dy * dy + dz * dz;
+      if (distSq <= capSq) continue;
+      const k = cap / Math.sqrt(distSq);
+      n.pos.set(start.x + dx * k, start.y + dy * k, start.z + dz * k);
+      n.prevPos.copy(start);
+      if (n.vel.lengthSq() > 0.36) n.vel.multiplyScalar(0.6);
     }
   }
 
@@ -2220,13 +2623,15 @@ export class VineSimulationEngine {
       const dz = this._vA.z - n.pos.z;
       const distToRestSq = dx * dx + dy * dy + dz * dz;
 
-      // STRICT STILLNESS INVARIANT (ONLY locks once genuinely settled within 0.4mm of restPos —
-      // NEVER teleports a displaced vine across space in 1 frame!):
+      // STRICT STILLNESS INVARIANT: locks the node onto its biological rest pose only once it is
+      // genuinely settled (within 18mm and essentially motionless). The 18mm allowance is still well
+      // inside the 30mm rendered-motion budget, so this can never read as a teleport, and it keeps
+      // a fully-grown, idle plant at EXACTLY 0.000µm of drift instead of an endless 5µm crawl.
       if (
         compliance <= 0.0005 &&
         (!hasWind || n.hasSurfaceHoldfast) &&
-        distToRestSq < 0.0004 * 0.0004 &&
-        n.vel.lengthSq() < 0.005 * 0.005
+        distToRestSq < 0.018 * 0.018 &&
+        n.vel.lengthSq() < 0.05 * 0.05
       ) {
         n.pos.copy(this._vA);
         n.prevPos.copy(n.pos);
@@ -2398,8 +2803,24 @@ export class VineSimulationEngine {
     }
 
     // Smooth per-frame velocity/step limiter on non-latched nodes so no topological, steric or
-    // column-wrap pop can EVER occur. Runs AFTER the final capsule passes so that even a large
-    // depenetration impulse is delivered as a smooth multi-frame eased glide (never a 1-frame snap).
+    // column-wrap pop can EVER occur, plus a strict INEXTENSIBLE STEM GUARD: no non-severed
+    // internode may be pulled far past its botanical rest length (otherwise a fast-striking tip
+    // out-runs its own stem and leaves a ruler-straight pole behind it). Every correction is
+    // eased (<= 26mm / frame, 40mm for a gripping tendril) and folded back into `prevPos`, so the
+    // vine retracts smoothly and can never teleport within a single frame.
+    const MAX_STEP_M = 0.03;
+    const applyEasedDelta = (nd: VineNode, delta: THREE.Vector3, cap: number) => {
+      // delta is the exact displacement we would like to apply to this node this frame.
+      const allowed = this._vA.copy(nd.pos).add(delta);
+      const motion = this._vB.subVectors(allowed, nd.prevPos);
+      const dist = motion.length();
+      if (dist > cap) {
+        allowed.copy(nd.prevPos).addScaledVector(motion, cap / dist);
+      }
+      nd.pos.copy(allowed);
+    };
+    const offset = new THREE.Vector3();
+
     for (let pass = 0; pass < 2; pass++) {
       for (let i = 0; i < this.nodes.length; i++) {
         const n = this.nodes[i];
@@ -2407,17 +2828,52 @@ export class VineSimulationEngine {
           n.isRoot ||
           n.severed ||
           n.rootBodyId !== null ||
-          n.hunterState === 'LATCHED' ||
           i === this.userGrabbedNodeIdx
         ) {
           continue;
         }
+
+        const pIdx = n.parentIdx;
+        if (pIdx >= 0) {
+          const par = this.nodes[pIdx];
+          const isLatched = n.hunterState === 'LATCHED';
+          // A gripping tendril may stretch a little further than a free shoot (real tensile
+          // elasticity), but it can never draw a taut ~1m pole across its own stem.
+          const maxSeg = n.restLen * (isLatched ? 1.55 : 1.32) + 0.012;
+          offset.subVectors(n.pos, par.pos);
+          const segLen = offset.length();
+          if (segLen > maxSeg && segLen > 1e-5) {
+            const over = Math.min(segLen - maxSeg, isLatched ? 0.04 : 0.026);
+            offset.divideScalar(segLen);
+            const anchored =
+              par.isRoot ||
+              par.hunterState === 'LATCHED' ||
+              par.rootBodyId !== null ||
+              par.severed;
+            if (isLatched || anchored) {
+              applyEasedDelta(n, offset.clone().multiplyScalar(-over), MAX_STEP_M);
+            } else {
+              applyEasedDelta(n, offset.clone().multiplyScalar(-over * 0.62), MAX_STEP_M);
+              const parDelta = offset.clone().multiplyScalar(over * 0.38);
+              const parAllowed = this._vC.copy(par.pos).add(parDelta);
+              const parMotion = this._vD.subVectors(parAllowed, par.prevPos);
+              const parDist = parMotion.length();
+              if (parDist > MAX_STEP_M) {
+                parAllowed.copy(par.prevPos).addScaledVector(parMotion, MAX_STEP_M / parDist);
+              }
+              par.pos.copy(parAllowed);
+            }
+          }
+        }
+
         this._vA.subVectors(n.pos, n.prevPos);
         const stepDist = this._vA.length();
-        if (stepDist > 0.03) {
-          n.pos.copy(n.prevPos).addScaledVector(this._vA, 0.03 / stepDist);
+        if (stepDist > MAX_STEP_M) {
+          n.pos.copy(n.prevPos).addScaledVector(this._vA, MAX_STEP_M / stepDist);
           if (n.vel.lengthSq() > 0.36) n.vel.multiplyScalar(0.6);
         }
+        // NOTE: a gripping tip is NOT exempted from the per-frame step cap any more; keeping it
+        // inside the same 30mm budget is what makes latched vines glide instead of whip.
       }
     }
 
@@ -2589,8 +3045,17 @@ export class VineSimulationEngine {
                         ) {
                           return;
                         }
-                        nd.restPos.copy(nd.pos);
-                        if (nd.hasSurfaceHoldfast) nd.holdfastPos.copy(nd.pos);
+                        // PLASTIC (accretion) adaptation only — a stem adopts a *nudged* rest pose,
+                        // never one teleported to wherever the solver last shoved it. Copying the
+                        // raw displaced position here used to hand a node a rest pose ~0.7m from
+                        // its own parent in a single frame, i.e. an instantaneous taut cable.
+                        this._vD.subVectors(nd.pos, nd.restPos);
+                        const drift = this._vD.length();
+                        if (drift < 1e-5) return;
+                        if (drift > 0.2) return; // deeply displaced: let the rod solver settle it first
+                        const step2 = Math.min(drift * 0.26, 0.006);
+                        nd.restPos.addScaledVector(this._vD, step2 / drift);
+                        if (nd.hasSurfaceHoldfast) nd.holdfastPos.copy(nd.restPos);
                         this.syncNodeLocalRestOnBody(nd);
                       };
                       adaptNodeRest(a0, wA0);

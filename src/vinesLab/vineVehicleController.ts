@@ -626,8 +626,10 @@ export class VineVehicleController {
       }
     }
 
-    // Progressive engine power loss as vines choke air intake & entangle axles (0% at 100% overgrowth!)
-    const chokeFactor = Math.max(0, 1.0 - Math.pow(this.totalOvergrowth, 1.35) * 0.92);
+    // Progressive engine power loss as vines choke the air intake & snag the axles. Deliberately
+    // BACK-LOADED: a partly colonised car still drives nearly normally (the body panels it is
+    // wearing are just weight), and the engine only really dies as coverage approaches total.
+    const chokeFactor = Math.max(0.1, 1.0 - Math.pow(this.totalOvergrowth, 2.6) * 0.88);
     const enginePeakForceN =
       (this.preset.peakTorqueNm * this.preset.finalDrive * 2.35) *
       (isBoosting ? 1.58 : 1.0) *
@@ -670,7 +672,9 @@ export class VineVehicleController {
 
     // Rolling drag + Vine Wheel-Entanglement Drag + Disabled Lock!
     const baseDrag = isBraking ? 4.8 : Math.abs(throttle) < 0.05 ? 1.85 : 0.42;
-    const vineWheelDrag = this.totalOvergrowth * 3.4 + (this.isDisabledByVines ? 14.0 : 0);
+    // Worn vines are extra weight and windage, not a brake: gentle drag until the car is fully
+    // smothered. The *actual* stopping power has to come from vine tension + coverage choke.
+    const vineWheelDrag = this.totalOvergrowth * 0.9 + (this.isDisabledByVines ? 14.0 : 0);
     this.velocity.multiplyScalar(Math.exp(-(baseDrag + vineWheelDrag) * subDt));
     this.velocity.y = 0;
 

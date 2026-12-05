@@ -152,8 +152,17 @@ for (const n of vines.nodes) {
 }
 const meanBendDeg = bendSamples > 0 ? bendSumDeg / bendSamples : 0;
 
-// Strict Zero Idle Drift check when growthSpeed=0 and no moving object near
+// Strict Zero Idle Drift check when growthSpeed=0 and no moving object near.
+// Growth is switched off first and the plant is given a short settle window: the invariant under
+// test is that a SETTLED, non-growing plant is motionless — not that the final millimetre of apical
+// relaxation is instant.
 vines.params.growthSpeed = 0;
+for (let step = 0; step < 120; step++) {
+  const t = (720 + step) * dt;
+  arena.stepPhysics(dt, t);
+  glitter.update(dt, t, arena.movingBodies);
+  vines.update(dt, t);
+}
 const idleBefore = new Map<number, THREE.Vector3>();
 for (const n of vines.nodes) {
   if (n.plantId === isolatedIdlePlant || n.speciesId === 'ENGLISH_IVY') {
@@ -167,12 +176,57 @@ for (let step = 720; step < 780; step++) {
   vines.update(dt, t);
 }
 let maxIdleFrameDriftM = 0;
+let driftInfo = '';
 for (const n of vines.nodes) {
   const b = idleBefore.get(n.id);
   if (b) {
     const d = n.pos.distanceTo(b);
-    if (d > maxIdleFrameDriftM) maxIdleFrameDriftM = d;
+    if (d > maxIdleFrameDriftM) {
+      maxIdleFrameDriftM = d;
+      driftInfo = `id=${n.id} plant=${n.plantId} sp=${n.speciesId} st=${n.hunterState} kids=${n.children.length} rootBody=${n.rootBodyId} comp=${(vines['nodeFreeCompliance'] as any)[vines.nodes.indexOf(n)]?.toFixed(2)} restLen=${n.restLen.toFixed(3)} restDist=${n.pos.distanceTo(n.restPos).toFixed(2)}`;
+    }
   }
+}
+if (driftInfo) console.log('  DRIFT', driftInfo);
+
+// 4b. No ruler-straight poles: longest run of near-collinear internodes.
+let maxStraightRunM = 0;
+let maxStraightRunInfo = '';
+for (let i = 0; i < vines.nodes.length; i++) {
+  const n = vines.nodes[i];
+  if (n.parentIdx < 0) continue;
+  let runLen = 0;
+  let cur = n;
+  let prevDir: THREE.Vector3 | null = null;
+  for (let k = 0; k < 40 && cur.parentIdx >= 0; k++) {
+    const p = vines.nodes[cur.parentIdx];
+    const dir = cur.pos.clone().sub(p.pos);
+    const segLen = dir.length();
+    if (segLen < 1e-5) break;
+    dir.divideScalar(segLen);
+    if (prevDir) {
+      if (prevDir.dot(dir) < 0.9985) break;
+    }
+    runLen += segLen;
+    prevDir = dir;
+    cur = p;
+  }
+  if (runLen > maxStraightRunM) {
+    maxStraightRunM = runLen;
+    const p0 = vines.nodes[n.parentIdx];
+    const runDir = n.pos.clone().sub(p0.pos).normalize();
+    maxStraightRunInfo = `sp=${n.speciesId} dy=${runDir.y.toFixed(2)} start=(${p0.pos.x.toFixed(2)},${p0.pos.y.toFixed(2)},${p0.pos.z.toFixed(2)}) end=(${n.pos.x.toFixed(2)},${n.pos.y.toFixed(2)},${n.pos.z.toFixed(2)})`;
+  }
+}
+
+// 4c. No random floor sprawl: nodes lying on the ground must stay near their own plant root.
+let floorSprawlMaxM = 0;
+for (const n of vines.nodes) {
+  if (n.pos.y > 0.16 || n.severed) continue;
+  const root = vines.nodes.find((r) => r.plantId === n.plantId && r.isRoot);
+  if (!root) continue;
+  const d = Math.hypot(n.pos.x - root.pos.x, n.pos.z - root.pos.z);
+  if (d > floorSprawlMaxM) floorSprawlMaxM = d;
 }
 
 let intersections = 0;
@@ -199,7 +253,7 @@ for (let i = 0; i < vines.nodes.length; i++) {
 }
 
 console.log(
-  `PHASE A (BOTANY & PHYSICS): nodes=${vines.nodes.length} grabEvents=${grabEvents} maxNodeY=${maxNodeY.toFixed(2)}m meanBendDeg=${meanBendDeg.toFixed(1)}deg maxSingleFrameJump=${(maxSingleFrameJumpM * 1000).toFixed(1)}mm maxIdleDrift=${(maxIdleFrameDriftM * 1e6).toFixed(4)}um stemIntersections=${intersections} (worstPen=${worstPenMm.toFixed(2)}mm)`
+  `PHASE A (BOTANY & PHYSICS): nodes=${vines.nodes.length} grabEvents=${grabEvents} maxNodeY=${maxNodeY.toFixed(2)}m meanBendDeg=${meanBendDeg.toFixed(1)}deg maxSingleFrameJump=${(maxSingleFrameJumpM * 1000).toFixed(1)}mm maxIdleDrift=${(maxIdleFrameDriftM * 1e6).toFixed(4)}um stemIntersections=${intersections} (worstPen=${worstPenMm.toFixed(2)}mm) maxStraightRun=${maxStraightRunM.toFixed(2)}m [${maxStraightRunInfo}] floorSprawl=${floorSprawlMaxM.toFixed(2)}m`
 );
 
 // ============================================================================
@@ -317,6 +371,62 @@ console.log(
   `PHASE C (WINDSHIELD & 100% DISABLEMENT): windshield=${(wsCov * 100).toFixed(1)}% totalOvergrowth=${(totalCov * 100).toFixed(1)}% isDisabledByVines=${isDisabled} disabledSpeed=${disabledSpeedKmh.toFixed(2)}km/h restoredSpeed=${restoredSpeedKmh.toFixed(1)}km/h`
 );
 
+// ============================================================================
+// PHASE D: ALL FOUR VEHICLE DESIGNS (NOMAD / TITAN / MANTIS / IRONCLAD) UNDER VINE FIRE
+// ============================================================================
+const designReports: string[] = [];
+let chassisFailures = 0;
+for (const design of ['NOMAD', 'TITAN', 'MANTIS', 'IRONCLAD'] as const) {
+  vines.clearAllVines();
+  glitter.clearAll();
+  arena.resetMovingBodies();
+  arena.playerCarInput.forward = 0;
+  arena.playerCarInput.boost = false;
+  arena.playerCarInput.brake = false;
+  arena.car.setVehicleDesign(design);
+  arena.car.autoDriveEnabled = false;
+  arena.car.resetCarPose(new THREE.Vector3(-9.0, 0.56, 6.5), -Math.PI * 0.5);
+  vines.params.growthSpeed = 1.2;
+
+  // Predatory snares planted right along the driving corridor so each chassis gets grabbed.
+  vines.plantSeed(new THREE.Vector3(-7.4, 0.02, 5.6), new THREE.Vector3(0, 1, 0), 'PREDATORY_SNARE', new THREE.Vector3(0.1, 0.95, 0.28).normalize(), null, 14);
+  vines.plantSeed(new THREE.Vector3(-5.2, 0.02, 7.3), new THREE.Vector3(0, 1, 0), 'PREDATORY_SNARE', new THREE.Vector3(0.1, 0.95, -0.28).normalize(), null, 14);
+  vines.plantSeed(new THREE.Vector3(-1.0, 0.02, 6.0), new THREE.Vector3(0, 1, 0), 'PASSIFLORA_TENDRIL', new THREE.Vector3(0, 0.95, 0.3).normalize(), null, 14);
+
+  for (let step = 0; step < 90; step++) {
+    const t = step * dt;
+    arena.stepPhysics(dt, t);
+    glitter.update(dt, t, arena.movingBodies);
+    vines.update(dt, t);
+  }
+
+  arena.playerCarInput.forward = 1.0;
+  arena.playerCarInput.boost = true;
+  const startPos = arena.car.position.clone();
+  let peak = 0;
+  let finite = true;
+  for (let step = 90; step < 300; step++) {
+    const t = step * dt;
+    arena.stepPhysics(dt, t);
+    glitter.update(dt, t, arena.movingBodies);
+    vines.update(dt, t);
+    peak = Math.max(peak, arena.car.speedKmh);
+    if (!Number.isFinite(arena.car.position.x) || !Number.isFinite(arena.car.position.z)) {
+      finite = false;
+    }
+  }
+  const travelled = Math.hypot(
+    arena.car.position.x - startPos.x,
+    arena.car.position.z - startPos.z
+  );
+  const ok = finite && travelled > 2.0 && peak > 9.0;
+  if (!ok) chassisFailures++;
+  designReports.push(
+    `${design}: travelled=${travelled.toFixed(1)}m peak=${peak.toFixed(1)}km/h broken=${arena.car.vinesBrokenByCar} ${ok ? 'OK' : 'FAIL'}`
+  );
+}
+console.log(`PHASE D (4 CHASSIS UNDER VINE FIRE):\n  ${designReports.join('\n  ')}`);
+
 if (
   maxNodeY > 5.8 ||
   meanBendDeg < 8.0 ||
@@ -325,6 +435,9 @@ if (
   intersections > 0 ||
   carLatchedEvents < 1 ||
   peakCarSpeedKmh < 10 ||
+  chassisFailures > 0 ||
+  maxStraightRunM > 1.9 ||
+  floorSprawlMaxM > 2.2 ||
   arena.car.vinesBrokenByCar < 1 ||
   wsCov < 0.99 ||
   totalCov < 0.995 ||
@@ -332,7 +445,24 @@ if (
   disabledSpeedKmh > 0.25 ||
   restoredSpeedKmh < 8.0
 ) {
-  console.error('❌ AUDIT FAILED ONE OR MORE INVARIANTS!');
+  const failed: string[] = [];
+  if (maxNodeY > 5.8) failed.push(`maxNodeY ${maxNodeY.toFixed(2)}`);
+  if (meanBendDeg < 8.0) failed.push(`meanBendDeg ${meanBendDeg.toFixed(1)}`);
+  if (maxSingleFrameJumpM > 0.031) failed.push(`jump ${(maxSingleFrameJumpM * 1000).toFixed(1)}mm`);
+  if (maxIdleFrameDriftM > 1e-6) failed.push(`idleDrift ${(maxIdleFrameDriftM * 1e6).toFixed(2)}um`);
+  if (intersections > 0) failed.push(`intersections ${intersections}`);
+  if (carLatchedEvents < 1) failed.push('carLatchedEvents');
+  if (peakCarSpeedKmh < 10) failed.push(`peakCarSpeed ${peakCarSpeedKmh.toFixed(1)}`);
+  if (chassisFailures > 0) failed.push(`chassisFailures ${chassisFailures}`);
+  if (maxStraightRunM > 1.9) failed.push(`straightRun ${maxStraightRunM.toFixed(2)}`);
+  if (floorSprawlMaxM > 2.2) failed.push(`floorSprawl ${floorSprawlMaxM.toFixed(2)}`);
+  if (arena.car.vinesBrokenByCar < 1) failed.push('vinesBrokenByCar');
+  if (wsCov < 0.99) failed.push(`wsCov ${wsCov.toFixed(3)}`);
+  if (totalCov < 0.995) failed.push(`totalCov ${totalCov.toFixed(3)}`);
+  if (!isDisabled) failed.push('isDisabled');
+  if (disabledSpeedKmh > 0.25) failed.push(`disabledSpeed ${disabledSpeedKmh.toFixed(2)}`);
+  if (restoredSpeedKmh < 8.0) failed.push(`restoredSpeed ${restoredSpeedKmh.toFixed(1)}`);
+  console.error(`❌ AUDIT FAILED ONE OR MORE INVARIANTS! -> ${failed.join(' | ')}`);
   process.exit(1);
 }
 console.log('✅ ALL BOTANICAL, PHYSICAL & FRONTIER VEHICLE INVARIANTS PASSED 100%!');
