@@ -24,18 +24,25 @@ import {
   FactorySystemId,
   IndustrialFactorySystemsLibrary,
 } from '../world/industrialFactorySystems';
+import {
+  BuiltMegaFoundryProp,
+  MEGA_FOUNDRY_PROP_CATALOG,
+  MegaFoundryPropId,
+  MegaFoundryPropsLibrary,
+} from '../world/megaFoundryProps';
 
 type BackdropTheme = 'CHARCOAL' | 'SEAMLESS_GREY' | 'VAULT_NIGHT';
-export type ShowcaseTab = 'CRANES' | 'ROBOTS' | 'FACTORY' | 'LIGHTING';
+export type ShowcaseTab = 'FOUNDRY' | 'CRANES' | 'ROBOTS' | 'FACTORY' | 'LIGHTING';
 
 export class LightingPropShowcase {
   public isOpen = true;
-  public activeTab: ShowcaseTab = 'CRANES';
+  public activeTab: ShowcaseTab = 'FOUNDRY';
 
   private readonly lightingLibrary: ArchitecturalLightingLibrary;
   private readonly cranesLibrary: IndustrialCranesLibrary;
   private readonly robotsLibrary: IndustrialRobotsLibrary;
   private readonly factoryLibrary: IndustrialFactorySystemsLibrary;
+  private readonly foundryLibrary: MegaFoundryPropsLibrary;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly envMap: THREE.Texture;
@@ -54,10 +61,12 @@ export class LightingPropShowcase {
   private activeCrane: BuiltCraneProp | null = null;
   private activeRobot: BuiltRobotProp | null = null;
   private activeFactory: BuiltFactorySystem | null = null;
+  private activeFoundry: BuiltMegaFoundryProp | null = null;
   private lightingIndex = 0;
   private craneIndex = 0;
   private robotIndex = 0;
   private factoryIndex = 0;
+  private foundryIndex = 0;
 
   // Orbit camera state
   private camYaw = -0.62;
@@ -96,6 +105,7 @@ export class LightingPropShowcase {
   private stripEl!: HTMLElement;
   private worldBtnEl!: HTMLButtonElement;
   private actuateBtnEl!: HTMLButtonElement;
+  private tabFoundryBtn!: HTMLButtonElement;
   private tabCranesBtn!: HTMLButtonElement;
   private tabRobotsBtn!: HTMLButtonElement;
   private tabFactoryBtn!: HTMLButtonElement;
@@ -112,12 +122,14 @@ export class LightingPropShowcase {
     sharedLightingLib: ArchitecturalLightingLibrary,
     sharedCranesLib?: IndustrialCranesLibrary,
     sharedRobotsLib?: IndustrialRobotsLibrary,
-    sharedFactoryLib?: IndustrialFactorySystemsLibrary
+    sharedFactoryLib?: IndustrialFactorySystemsLibrary,
+    sharedFoundryLib?: MegaFoundryPropsLibrary
   ) {
     this.lightingLibrary = sharedLightingLib;
     this.cranesLibrary = sharedCranesLib || new IndustrialCranesLibrary();
     this.robotsLibrary = sharedRobotsLib || new IndustrialRobotsLibrary();
     this.factoryLibrary = sharedFactoryLib || new IndustrialFactorySystemsLibrary();
+    this.foundryLibrary = sharedFoundryLib || new MegaFoundryPropsLibrary();
 
     this.scene = new THREE.Scene();
     this.envMap = createStudioSoftboxEnvMap(renderer);
@@ -196,7 +208,7 @@ export class LightingPropShowcase {
 
     this.injectStyles();
     this.buildDom(container);
-    this.switchTab('CRANES');
+    this.switchTab('FOUNDRY');
     this.applyBackdropTheme('CHARCOAL');
   }
 
@@ -227,6 +239,7 @@ export class LightingPropShowcase {
 
   public switchTab(tab: ShowcaseTab): void {
     this.activeTab = tab;
+    this.tabFoundryBtn.classList.toggle('active', tab === 'FOUNDRY');
     this.tabCranesBtn.classList.toggle('active', tab === 'CRANES');
     this.tabRobotsBtn.classList.toggle('active', tab === 'ROBOTS');
     this.tabFactoryBtn.classList.toggle('active', tab === 'FACTORY');
@@ -234,7 +247,18 @@ export class LightingPropShowcase {
 
     this.rebuildCatalogStrip();
 
-    if (tab === 'CRANES') {
+    if (tab === 'FOUNDRY') {
+      this.actuateBtnEl.style.display = '';
+      this.sliderLabelEl.textContent = 'MOLTEN POUR TILT / CASTER ROLL-SPEED';
+      this.sliderInputEl.min = '0';
+      this.sliderInputEl.max = '1';
+      this.sliderInputEl.step = '0.01';
+      this.sliderInputEl.value = String(this.craneDeploy);
+      this.worldBtnEl.textContent = '[=] SEE FOUNDRY & MACHINERY IN WORLD';
+      this.hintEl.innerHTML =
+        'LMB DRAG: 360° ORBIT &nbsp;·&nbsp; RMB DRAG: PAN &nbsp;·&nbsp; SCROLL: ZOOM (0.16m–15.5m) &nbsp;·&nbsp; [◀ / ▶] CYCLE ALL 8 MEGA-FOUNDRY &amp; CASTER PROPS';
+      this.selectFoundryByIndex(this.foundryIndex);
+    } else if (tab === 'CRANES') {
       this.actuateBtnEl.style.display = '';
       this.sliderLabelEl.textContent = 'HYDRAULIC / GRAPPLE DEPLOYMENT';
       this.sliderInputEl.min = '0';
@@ -282,7 +306,9 @@ export class LightingPropShowcase {
   }
 
   public stepItem(delta: number): void {
-    if (this.activeTab === 'CRANES') {
+    if (this.activeTab === 'FOUNDRY') {
+      this.selectFoundryByIndex(this.foundryIndex + delta);
+    } else if (this.activeTab === 'CRANES') {
       this.selectCraneByIndex(this.craneIndex + delta);
     } else if (this.activeTab === 'ROBOTS') {
       this.selectRobotByIndex(this.robotIndex + delta);
@@ -317,6 +343,12 @@ export class LightingPropShowcase {
     if (idx >= 0) this.selectFactoryByIndex(idx);
   }
 
+  public selectFoundryById(id: MegaFoundryPropId): void {
+    this.switchTab('FOUNDRY');
+    const idx = MEGA_FOUNDRY_PROP_CATALOG.findIndex((f) => f.id === id);
+    if (idx >= 0) this.selectFoundryByIndex(idx);
+  }
+
   private clearActive3DObject(): void {
     if (this.activeLighting) {
       this.scene.remove(this.activeLighting.root);
@@ -334,6 +366,42 @@ export class LightingPropShowcase {
       this.scene.remove(this.activeFactory.root);
       this.activeFactory = null;
     }
+    if (this.activeFoundry) {
+      this.scene.remove(this.activeFoundry.root);
+      this.activeFoundry = null;
+    }
+  }
+
+  public selectFoundryByIndex(index: number): void {
+    const count = MEGA_FOUNDRY_PROP_CATALOG.length;
+    this.foundryIndex = ((index % count) + count) % count;
+    const spec = MEGA_FOUNDRY_PROP_CATALOG[this.foundryIndex];
+
+    this.clearActive3DObject();
+    this.ceilingPlateMesh.visible = false;
+    this.floorMesh.position.y = spec.floorY - 0.04;
+
+    this.activeFoundry = this.foundryLibrary.createProp(spec.id);
+    this.scene.add(this.activeFoundry.root);
+
+    this.targetYaw = spec.defaultCamYaw;
+    this.targetPitch = spec.defaultCamPitch;
+    this.targetDist = spec.defaultCamDist;
+    this.targetPan.set(0, spec.targetOffsetY, 0);
+
+    this.fixtureSpot.color.setHex(0xffc978);
+    this.fixtureSpot.intensity = 2.75;
+    this.fixturePoint.color.setHex(0xff8a24);
+    this.fixturePoint.intensity = 1.15;
+
+    this.indexBadgeEl.textContent = `FOUNDRY ${String(spec.index).padStart(2, '0')} / 08`;
+    this.titleEl.textContent = spec.name;
+    this.catEl.textContent = spec.category.toUpperCase();
+    this.descEl.textContent = spec.summary;
+    this.kelvinBadgeEl.textContent = spec.code;
+    this.sliderValEl.textContent = `${Math.round(this.craneDeploy * 100)}%`;
+
+    this.highlightActiveChip(this.foundryIndex);
   }
 
   public selectFactoryByIndex(index: number): void {
@@ -542,7 +610,15 @@ export class LightingPropShowcase {
       this.targetYaw += dt * (this.activeTab === 'LIGHTING' ? 0.26 : 0.2);
     }
 
-    if (this.activeTab === 'CRANES' && this.activeCrane) {
+    if (this.activeTab === 'FOUNDRY' && this.activeFoundry) {
+      let liveDeploy = this.craneDeploy;
+      if (this.autoActuateCrane) {
+        liveDeploy = 0.5 + 0.48 * Math.sin(this.elapsed * 0.88);
+        this.sliderInputEl.value = liveDeploy.toFixed(2);
+        this.sliderValEl.textContent = `${Math.round(liveDeploy * 100)}%`;
+      }
+      this.activeFoundry.updateKinematics(liveDeploy, this.elapsed);
+    } else if (this.activeTab === 'CRANES' && this.activeCrane) {
       let liveDeploy = this.craneDeploy;
       if (this.autoActuateCrane) {
         liveDeploy = 0.5 + 0.48 * Math.sin(this.elapsed * 0.95);
@@ -598,7 +674,16 @@ export class LightingPropShowcase {
   }
 
   private rebuildCatalogStrip(): void {
-    if (this.activeTab === 'CRANES') {
+    if (this.activeTab === 'FOUNDRY') {
+      this.stripEl.innerHTML = MEGA_FOUNDRY_PROP_CATALOG.map(
+        (f, idx) => `
+        <button class="lps-chip ${idx === this.foundryIndex ? 'active' : ''}" data-idx="${idx}">
+          <span class="lps-chip-num">#0${f.index}</span>
+          <span class="lps-chip-name">${f.name}</span>
+          <span class="lps-chip-k">${f.code}</span>
+        </button>`
+      ).join('');
+    } else if (this.activeTab === 'CRANES') {
       this.stripEl.innerHTML = CRANE_PROP_CATALOG.map(
         (c, idx) => `
         <button class="lps-chip ${idx === this.craneIndex ? 'active' : ''}" data-idx="${idx}">
@@ -640,7 +725,8 @@ export class LightingPropShowcase {
     this.chipButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
         const idx = Number(btn.dataset.idx || '0');
-        if (this.activeTab === 'CRANES') this.selectCraneByIndex(idx);
+        if (this.activeTab === 'FOUNDRY') this.selectFoundryByIndex(idx);
+        else if (this.activeTab === 'CRANES') this.selectCraneByIndex(idx);
         else if (this.activeTab === 'ROBOTS') this.selectRobotByIndex(idx);
         else if (this.activeTab === 'FACTORY') this.selectFactoryByIndex(idx);
         else this.selectLightingByIndex(idx);
@@ -659,24 +745,25 @@ export class LightingPropShowcase {
       <div class="lps-top-bar">
         <div class="lps-brand-card">
           <div class="lps-tab-row">
-            <button class="lps-tab active" id="lps-tab-cranes">CRANES &amp; GANTRIES (5)</button>
-            <button class="lps-tab" id="lps-tab-robots">SCULPTED ROBOTS (5)</button>
+            <button class="lps-tab active" id="lps-tab-foundry">MEGA FOUNDRY (8)</button>
+            <button class="lps-tab" id="lps-tab-cranes">CRANES (5)</button>
+            <button class="lps-tab" id="lps-tab-robots">ROBOTS (5)</button>
             <button class="lps-tab" id="lps-tab-factory">STAIRS &amp; PIPING (6)</button>
-            <button class="lps-tab" id="lps-tab-lights">LIGHTING PROPS (17)</button>
+            <button class="lps-tab" id="lps-tab-lights">LIGHTS (17)</button>
           </div>
           <div class="lps-eyebrow">
-            <span class="lps-badge" id="lps-index-badge">CRANE 01 / 05</span>
-            <span class="lps-cat" id="lps-cat">HEAVY GANTRY</span>
-            <span class="lps-kelvin" id="lps-kelvin">MAG-01</span>
+            <span class="lps-badge" id="lps-index-badge">FOUNDRY 01 / 08</span>
+            <span class="lps-cat" id="lps-cat">MEGA FOUNDRY</span>
+            <span class="lps-kelvin" id="lps-kelvin">FDY-LDL</span>
           </div>
-          <h2 class="lps-title" id="lps-title">Overhead Dual-Rail Container Spreader Clamp Crane</h2>
+          <h2 class="lps-title" id="lps-title">Overhead Monorail J-Hook Tilting Molten Steel Ladle</h2>
           <p class="lps-desc" id="lps-desc"></p>
         </div>
 
         <div class="lps-controls-card">
           <div class="lps-ctrl-row">
-            <button class="lps-btn lps-btn-primary" id="lps-btn-world">[=] SEE CRANES, ROBOTS &amp; FACTORY ON MEGASHIPS</button>
-            <button class="lps-btn lps-btn-close" id="lps-btn-close">[K / I / O / L / ESC] RETURN TO DRIVING</button>
+            <button class="lps-btn lps-btn-primary" id="lps-btn-world">[=] SEE FOUNDRY &amp; MACHINERY IN WORLD</button>
+            <button class="lps-btn lps-btn-close" id="lps-btn-close">[U / K / I / O / L / ESC] RETURN TO DRIVING</button>
           </div>
 
           <div class="lps-ctrl-row">
@@ -729,11 +816,13 @@ export class LightingPropShowcase {
     this.stripEl = el.querySelector('#lps-strip')!;
     this.worldBtnEl = el.querySelector('#lps-btn-world')!;
     this.actuateBtnEl = el.querySelector('#lps-btn-actuate')!;
+    this.tabFoundryBtn = el.querySelector('#lps-tab-foundry')!;
     this.tabCranesBtn = el.querySelector('#lps-tab-cranes')!;
     this.tabRobotsBtn = el.querySelector('#lps-tab-robots')!;
     this.tabFactoryBtn = el.querySelector('#lps-tab-factory')!;
     this.tabLightsBtn = el.querySelector('#lps-tab-lights')!;
 
+    this.tabFoundryBtn.addEventListener('click', () => this.switchTab('FOUNDRY'));
     this.tabCranesBtn.addEventListener('click', () => this.switchTab('CRANES'));
     this.tabRobotsBtn.addEventListener('click', () => this.switchTab('ROBOTS'));
     this.tabFactoryBtn.addEventListener('click', () => this.switchTab('FACTORY'));
@@ -747,11 +836,7 @@ export class LightingPropShowcase {
     });
     this.worldBtnEl.addEventListener('click', () => {
       this.setOpen(false);
-      if (
-        this.activeTab === 'CRANES' ||
-        this.activeTab === 'ROBOTS' ||
-        this.activeTab === 'FACTORY'
-      ) {
+      if (this.activeTab !== 'LIGHTING') {
         if (this.onJumpToCranesWorld) this.onJumpToCranesWorld();
       } else {
         if (this.onJumpToMarketWorld) this.onJumpToMarketWorld();
@@ -778,6 +863,7 @@ export class LightingPropShowcase {
     });
 
     const getActiveSpec = () => {
+      if (this.activeTab === 'FOUNDRY') return this.activeFoundry?.spec;
       if (this.activeTab === 'CRANES') return this.activeCrane?.spec;
       if (this.activeTab === 'ROBOTS') return this.activeRobot?.spec;
       if (this.activeTab === 'FACTORY') return this.activeFactory?.spec;
@@ -828,7 +914,9 @@ export class LightingPropShowcase {
         this.actuateBtnEl.classList.remove('active');
         this.craneDeploy = val;
         this.sliderValEl.textContent = `${Math.round(val * 100)}%`;
-        if (this.activeTab === 'CRANES' && this.activeCrane) {
+        if (this.activeTab === 'FOUNDRY' && this.activeFoundry) {
+          this.activeFoundry.updateKinematics(val, this.elapsed);
+        } else if (this.activeTab === 'CRANES' && this.activeCrane) {
           this.activeCrane.updateKinematics(val, this.elapsed);
         } else if (this.activeTab === 'ROBOTS' && this.activeRobot) {
           this.activeRobot.updateKinematics(val, this.elapsed);
@@ -886,7 +974,7 @@ export class LightingPropShowcase {
         e.preventDefault();
         e.stopPropagation();
         const factor = Math.exp(e.deltaY * 0.0011);
-        const maxZoom = this.activeTab === 'LIGHTING' ? 4.2 : 13.5;
+        const maxZoom = this.activeTab === 'LIGHTING' ? 4.2 : 15.5;
         this.targetDist = THREE.MathUtils.clamp(this.targetDist * factor, 0.16, maxZoom);
       },
       { passive: false }

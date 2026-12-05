@@ -222,6 +222,9 @@ class FrontierSimulationApp {
       onChangeFlySpeed: (spd) => {
         this.unrealCam.baseSpeedMps = spd;
       },
+      onOpenFoundryShowcase: () => {
+        this.lightingShowcase.setOpen(true, 'FOUNDRY');
+      },
       onOpenCranesShowcase: () => {
         this.lightingShowcase.setOpen(true, 'CRANES');
       },
@@ -242,7 +245,8 @@ class FrontierSimulationApp {
       new ArchitecturalLightingLibrary(),
       new IndustrialCranesLibrary(),
       new IndustrialRobotsLibrary(),
-      this.world.cargoMegashipBuilder.factoryLibrary
+      this.world.cargoMegashipBuilder.factoryLibrary,
+      this.world.cargoMegashipBuilder.foundryLibrary
     );
     this.hud.setVisible(!this.lightingShowcase.isOpen);
     this.lightingShowcase.onToggleStateChange = (open) => {
@@ -251,7 +255,7 @@ class FrontierSimulationApp {
     this.lightingShowcase.onJumpToCranesWorld = () => {
       this.loadBiomeLevel('CARGO_MEGASHIPS');
       this.hud.showCallout(
-        'CRANES, SCULPTED ROBOTS & PROCEDURAL FACTORY STAIRS/PIPING DEPLOYED ON MEGASHIPS!'
+        'MEGA-FOUNDRY, CONTINUOUS CASTER, CRANES, ROBOTS & PIPING DEPLOYED ON MEGASHIPS!'
       );
     };
     this.lightingShowcase.onJumpToMarketWorld = () => {
@@ -969,6 +973,10 @@ class FrontierSimulationApp {
     window.addEventListener('keydown', (e) => {
       const code = e.code;
 
+      if (code === 'KeyU') {
+        this.lightingShowcase.toggle('FOUNDRY');
+        return;
+      }
       if (code === 'KeyK') {
         this.lightingShowcase.toggle('CRANES');
         return;

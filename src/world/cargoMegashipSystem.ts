@@ -16,6 +16,11 @@ import {
   FactorySystemId,
   IndustrialFactorySystemsLibrary,
 } from './industrialFactorySystems';
+import {
+  BuiltMegaFoundryProp,
+  MegaFoundryPropId,
+  MegaFoundryPropsLibrary,
+} from './megaFoundryProps';
 import { WorldObstacle } from './trailCorridor';
 
 export interface LocalContainerBox {
@@ -175,6 +180,7 @@ export interface CargoMegashipInstance {
   heroCranes: Array<{ crane: BuiltCraneProp; phase: number }>;
   heroRobots: Array<{ robot: BuiltRobotProp; phase: number }>;
   heroFactories: Array<{ factory: BuiltFactorySystem; phase: number }>;
+  heroFoundries: Array<{ foundry: BuiltMegaFoundryProp; phase: number }>;
   surfWashZ: number;
   surfWashPhase: number;
   surfFoamMesh: THREE.Mesh | null;
@@ -288,6 +294,7 @@ export class CargoMegashipBuilder {
   public readonly cranesLibrary: IndustrialCranesLibrary;
   public readonly robotsLibrary: IndustrialRobotsLibrary;
   public readonly factoryLibrary: IndustrialFactorySystemsLibrary;
+  public readonly foundryLibrary: MegaFoundryPropsLibrary;
 
   // Materials
   private readonly hullSteelMat: THREE.MeshStandardMaterial;
@@ -354,6 +361,7 @@ export class CargoMegashipBuilder {
     this.cranesLibrary = new IndustrialCranesLibrary();
     this.robotsLibrary = new IndustrialRobotsLibrary();
     this.factoryLibrary = new IndustrialFactorySystemsLibrary();
+    this.foundryLibrary = new MegaFoundryPropsLibrary();
 
     this.hullSteelMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -1139,6 +1147,7 @@ export class CargoMegashipBuilder {
           heroCranes: [],
           heroRobots: [],
           heroFactories: [],
+          heroFoundries: [],
           surfWashZ: -sp.halfLength * 0.52,
           surfWashPhase: sp.phase * 1.4,
           surfFoamMesh,
@@ -3258,6 +3267,29 @@ export class CargoMegashipBuilder {
     deckFactory.root.rotation.y = kodexSide > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
     inst.shipGroup.add(deckFactory.root);
     inst.heroFactories.push({ factory: deckFactory, phase: sp.phase + 1.4 });
+
+    // Mount Heavy Molten-Foundry Ladle & Continuous-Caster Steelworks Props along the opposite gunwale!
+    const foundryIds: MegaFoundryPropId[] = [
+      'MONORAIL_MOLTEN_POURING_LADLE',
+      'REFRACTORY_CASCADE_LAUNDER_CHUTE',
+      'ORE_FLUX_CHARGING_HOPPER_BRIDGE',
+      'DIAGONAL_HYDRAULIC_BILLET_BOOM',
+      'PINCH_ROLL_WITHDRAWAL_STAND_LINE',
+      'INCANDESCENT_BILLET_ROLLER_BED_AND_COOLING_SKID',
+    ];
+    const pickedFoundryId = foundryIds[(sp.rowIdx * 3 + sp.shipIdx) % foundryIds.length];
+    const deckFoundry = this.foundryLibrary.createProp(pickedFoundryId, false);
+    tagCraneHierarchy(deckFoundry.root);
+    const fdyScale = 2.05;
+    deckFoundry.root.scale.setScalar(fdyScale);
+    deckFoundry.root.position.set(
+      -kodexSide * Math.max(6.4, sp.halfBeam - 3.5),
+      -deckFoundry.spec.floorY * fdyScale,
+      -5.5
+    );
+    deckFoundry.root.rotation.y = kodexSide > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+    inst.shipGroup.add(deckFoundry.root);
+    inst.heroFoundries.push({ foundry: deckFoundry, phase: sp.phase + 2.6 });
   }
 
   public stepChunkHazards(
@@ -3304,6 +3336,12 @@ export class CargoMegashipBuilder {
         const hf = s.heroFactories[f];
         const dep = 0.5 + 0.48 * Math.sin(elapsed * 0.75 + hf.phase);
         hf.factory.updateKinematics(dep, elapsed + hf.phase);
+      }
+
+      for (let fd = 0; fd < s.heroFoundries.length; fd++) {
+        const hfd = s.heroFoundries[fd];
+        const dep = 0.5 + 0.48 * Math.sin(elapsed * 0.82 + hfd.phase);
+        hfd.foundry.updateKinematics(dep, elapsed + hfd.phase);
       }
 
       s.surfWashPhase = elapsed * 1.45 + s.phase;

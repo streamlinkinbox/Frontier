@@ -17,6 +17,7 @@ export interface HudCallbacks {
   onSelectVehicle: (id: VehicleDesignId) => void;
   onToggleAudio: () => boolean;
   onChangeFlySpeed: (speedMps: number) => void;
+  onOpenFoundryShowcase?: () => void;
   onOpenCranesShowcase?: () => void;
   onOpenRobotsShowcase?: () => void;
   onOpenFactoryShowcase?: () => void;
@@ -265,6 +266,7 @@ export class ExpeditionHud {
         <div class="top-right-stack">
           <div class="hud-actions">
             <button class="hud-btn mode-btn" id="btn-mode">[V] MODE: UNREAL FREE-CAM</button>
+            <button class="hud-btn mode-btn" id="btn-foundry" style="border-color:#ff6a2b;color:#ffd0b8">[U] FOUNDRY (8)</button>
             <button class="hud-btn mode-btn" id="btn-cranes" style="border-color:#4bd8ff;color:#b8f0ff">[K] CRANES (5)</button>
             <button class="hud-btn mode-btn" id="btn-robots" style="border-color:#72f59d;color:#c7ffda">[I] ROBOTS (5)</button>
             <button class="hud-btn mode-btn" id="btn-factory" style="border-color:#ff944d;color:#ffd2b3">[O] FACTORY (6)</button>
@@ -358,6 +360,11 @@ export class ExpeditionHud {
 
     root.querySelector('#btn-jump-fwd')!.addEventListener('click', (e) => {
       callbacks.onJumpForwardDelta(200);
+      (e.currentTarget as HTMLButtonElement).blur();
+    });
+
+    root.querySelector('#btn-foundry')!.addEventListener('click', (e) => {
+      if (callbacks.onOpenFoundryShowcase) callbacks.onOpenFoundryShowcase();
       (e.currentTarget as HTMLButtonElement).blur();
     });
 
