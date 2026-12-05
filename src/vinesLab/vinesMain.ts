@@ -301,28 +301,44 @@ class StandaloneVinesApplication {
     this.arena.setPatrolMotionEnabled(true);
     (document.getElementById('btn-patrol') as HTMLButtonElement).textContent = '⏸ Patrol: ON';
 
-    const ringCount = 8;
-    const speciesCycle: VineSpeciesId[] = [
-      'PREDATORY_SNARE',
-      'PASSIFLORA_TENDRIL',
-      'PREDATORY_SNARE',
-      'LUX_MYCELIAL',
-    ];
-
-    for (let i = 0; i < ringCount; i++) {
-      const ang = (i / ringCount) * Math.PI * 2;
-      const px = Math.cos(ang) * 2.55;
-      const pz = 0.65 + Math.sin(ang) * 1.95;
-      const sp = speciesCycle[i % speciesCycle.length];
+    // 5 Sculpted S-Curved Predatory Snare Hunters + 3 Column-Mounted Tendril/Lux Climbers!
+    for (let i = 0; i < 5; i++) {
+      const ang = (i / 5) * Math.PI * 2;
+      const px = Math.cos(ang) * 2.45;
+      const pz = 0.65 + Math.sin(ang) * 1.85;
       this.vines.plantSeed(
         new THREE.Vector3(px, 0.02, pz),
         new THREE.Vector3(0, 1, 0),
-        sp,
-        new THREE.Vector3(-Math.cos(ang) * 0.25, 0.95, -Math.sin(ang) * 0.25).normalize(),
+        'PREDATORY_SNARE',
+        new THREE.Vector3(-Math.cos(ang) * 0.22, 0.96, -Math.sin(ang) * 0.22).normalize(),
         null,
-        16
+        13
       );
     }
+    this.vines.plantSeed(
+      new THREE.Vector3(1.8, 0.34, 2.24),
+      new THREE.Vector3(0, 0, -1),
+      'PASSIFLORA_TENDRIL',
+      new THREE.Vector3(0.15, 0.96, -0.15).normalize(),
+      null,
+      18
+    );
+    this.vines.plantSeed(
+      new THREE.Vector3(1.94, 0.34, -1.6),
+      new THREE.Vector3(1, 0, 0),
+      'PASSIFLORA_TENDRIL',
+      new THREE.Vector3(0.15, 0.96, 0.15).normalize(),
+      null,
+      18
+    );
+    this.vines.plantSeed(
+      new THREE.Vector3(-1.62, 0.45, -3.55),
+      new THREE.Vector3(1, 0, 0.4).normalize(),
+      'LUX_MYCELIAL',
+      new THREE.Vector3(0.18, 0.96, 0.18).normalize(),
+      null,
+      18
+    );
 
     // Launch two bonus kinetic spheres into the gauntlet!
     this.arena.spawnThrownTargetOrb(
@@ -431,7 +447,6 @@ class StandaloneVinesApplication {
     });
     bindSlider('rng-growth', 'val-growth', (v) => `${v.toFixed(2)}x`, (v) => {
       this.vines.params.growthSpeed = v;
-      this.vines.params.growthEnabled = v > 0.01;
     });
     bindSlider('rng-intel', 'val-intel', (v) => `${v.toFixed(2)}x`, (v) => {
       this.vines.params.intelligence = v;

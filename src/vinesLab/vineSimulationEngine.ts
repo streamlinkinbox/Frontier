@@ -1,40 +1,14 @@
 import * as THREE from 'three';
-import { GlitterAttractorSystem } from './glitterAttractorSystem';
-import { MovingTargetBody, VineArenaEnvironment } from './vineArenaEnvironment';
-import { VineBotanyAssetPack } from './vineBotanyAssets';
 import {
   getVineSpeciesSpec,
   VineSpeciesId,
   VineSpeciesSpec,
 } from './vineSpeciesSpecs';
+import { VineBotanyAssetPack } from './vineBotanyAssets';
+import { MovingTargetBody, VineArenaEnvironment } from './vineArenaEnvironment';
+import { GlitterAttractorSystem } from './glitterAttractorSystem';
 
-export type HunterState = 'NONE' | 'EXPLORING' | 'PURSUING' | 'LATCHED' | 'COOLDOWN';
-
-export interface BotanicalOrgan {
-  kind:
-    | 'IVY_LEAF'
-    | 'LUX_LEAF'
-    | 'WISTERIA_LEAF'
-    | 'WISTERIA_RACEME'
-    | 'PASSION_FLOWER'
-    | 'LANTERN_POD'
-    | 'ROOTLET_PAD'
-    | 'THORN_SPINE';
-  nodeIdx: number;
-  azimuth: number;
-  tilt: number;
-  scale: number;
-  targetScale: number;
-  phase: number;
-}
-
-export interface TendrilSpringLink {
-  active: boolean;
-  fromNodeIdx: number;
-  toBodyId: string | null;
-  staticAnchorPos: THREE.Vector3;
-  localBodyOffset: THREE.Vector3;
-}
+export type VineHunterState = 'NONE' | 'EXPLORING' | 'PURSUING' | 'LATCHED' | 'COOLDOWN';
 
 export interface VineNode {
   id: number;
@@ -46,68 +20,95 @@ export interface VineNode {
 
   pos: THREE.Vector3;
   prevPos: THREE.Vector3;
-  /** Hädrich et al. (2017) biological rest position (prevents random floor collapse & tangling!) */
+  /** Smooth velocity (m/s) for critically-damped organic reaching & relaxation */
+  vel: THREE.Vector3;
+  /** Biological curved rest posture (world space, or synced from rootBodyId) */
   restPos: THREE.Vector3;
-  /** Local rest position when rooted onto a movable rigid body */
+  /** Local-space rest offset when rooted onto a moving rigid body */
   restLocalOnBody: THREE.Vector3;
+
   forward: THREE.Vector3;
   surfaceNormal: THREE.Vector3;
 
-  /** Current grown rest length (smoothly elongates 0.02 -> spec.segmentLength) */
   restLen: number;
-  /** Target full segment length */
   targetSegLen: number;
-  /** Secondary cambial thickened radius (Pipe Model) */
   radius: number;
-
+  targetRadius: number;
   age: number;
-  lignification: number; // 0 = tender green shoot, 1 = woody fissured liana bark
-  strain: number; // 0..1+ tensile stress
-  sapPulse: number; // 0..1 bioluminescent / auxin surge
+  lignification: number; // 0..1 green herbaceous -> woody bark
+  strain: number; // 0..1+ tensile stretch ratio
+  sapPulse: number; // 0..1 bioluminescent sap / nutrient wave
 
   isRoot: boolean;
-  /** Moving body ID of root plant (if planted on a crate) */
   rootBodyId: string | null;
-  /** Moving body ID that aroot or latched node rides on */
   attachedBodyId: string | null;
   attachedLocalPos: THREE.Vector3;
-
-  /** Static surface holdfast adhesion (walls, columns, arches, AND creeping floor stolons!) */
   hasSurfaceHoldfast: boolean;
   holdfastPos: THREE.Vector3;
 
-  /** Intelligent Prehensile Hunter state (stored on apical tip nodes) */
-  hunterState: HunterState;
+  /** Consecutive internodes away from non-floor architecture (prevents skyward poles!) */
+  unsupportedSpan: number;
+  /** Natural maturation flag (e.g. completed weeping curtain drape) */
+  matureStop: boolean;
+
+  hunterState: VineHunterState;
   targetBodyId: string | null;
   hunterCooldown: number;
-  /** 0 = pure rest pose, 1 = active pursuit/latch freedom */
+  /** Smooth [0..1] active reach blend (0 = 100% motionless rest pose) */
   activeReachBlend: number;
+  /** Smooth [0..1] contact latch blend (prevents 1-frame snap onto grabbed object!) */
+  latchBlend: number;
   circumnutationPhase: number;
-  chirality: number; // +1 or -1 helical handedness
+  chirality: number; // +1 right-handed, -1 left-handed
 
-  /** Severed / snapped detached state */
   severed: boolean;
   severTimer: number;
 }
 
-export interface VineSimulationParams {
-  growthEnabled: boolean;
-  growthSpeed: number;
-  intelligence: number; // 0..2 multiplier on reaching range & pursuit agility
-  sunAzimuthDeg: number;
-  sunElevationDeg: number;
-  phototropismScale: number;
-  windStrength: number;
-  breakThresholdScale: number; // 0.35..2.2
+type OrganKind =
+  | 'IVY_LEAF'
+  | 'LUX_LEAF'
+  | 'WISTERIA_LEAF'
+  | 'WISTERIA_RACEME'
+  | 'PASSION_FLOWER'
+  | 'LANTERN_POD'
+  | 'ROOTLET_PAD'
+  | 'THORN_SPINE';
+
+interface OrganAttachment {
+  kind: OrganKind;
+  nodeIdx: number;
+  azimuth: number;
+  tilt: number;
+  scale: number;
+  targetScale: number;
+  phase: number;
 }
 
-const MAX_NODES_CAP = 7000;
-const MAX_STEM_VERTS = 52000;
-const MAX_STEM_INDICES = 260000;
+interface CoiledTendrilSpring {
+  active: boolean;
+  fromNodeIdx: number;
+  toBodyId: string | null;
+  staticAnchorPos: THREE.Vector3;
+  localBodyOffset: THREE.Vector3;
+}
+
+export interface VineSimStats {
+  plants: number;
+  nodes: number;
+  organs: number;
+  activeGrabs: number;
+  tendrilCount: number;
+}
+
+const GOLDEN_ANGLE = 2.399963229728653; // 137.50776 deg phyllotaxis
 const RADIAL_SIDES = 7;
 const RING_VERTS = RADIAL_SIDES + 1;
-const MAX_ORGANS_PER_BATCH = 3500;
-const GOLDEN_ANGLE = 2.39996323;
+const MAX_STEM_RINGS = 7800;
+const MAX_STEM_VERTS = MAX_STEM_RINGS * RING_VERTS;
+const MAX_STEM_INDICES = MAX_STEM_RINGS * RADIAL_SIDES * 6;
+const MAX_ORGANS_PER_BATCH = 4800;
+const MAX_NODES_CAP = 5200;
 
 // Zero-Allocation 3D Uniform Spatial Hash Grid for Capsule-vs-Capsule Non-Intersection
 const HASH_SIZE = 8192;
@@ -115,53 +116,53 @@ const HASH_MASK = HASH_SIZE - 1;
 const GRID_CELL_SIZE = 0.36;
 const INV_GRID_CELL = 1.0 / GRID_CELL_SIZE;
 
+/**
+ * Core Real-Time Botanical Vine Growth, Non-Intersecting Capsule Physics,
+ * Glitter Space Colonization & Smooth Intelligent Object-Grasping Engine.
+ */
 export class VineSimulationEngine {
   public readonly root = new THREE.Group();
   public readonly nodes: VineNode[] = [];
-  public readonly organs: BotanicalOrgan[] = [];
-  public readonly tendrilSprings: TendrilSpringLink[] = [];
 
-  public params: VineSimulationParams = {
-    growthEnabled: true,
+  public params = {
     growthSpeed: 1.0,
     intelligence: 1.15,
-    sunAzimuthDeg: 38,
-    sunElevationDeg: 54,
+    windStrength: 0.0, // Default 0.0 so vines NEVER wiggle randomly on idle frames!
     phototropismScale: 1.0,
-    windStrength: 0.45,
+    sunAzimuthDeg: 38,
+    sunElevationDeg: 56,
     breakThresholdScale: 1.0,
   };
 
-  /** User mouse-grabbed vine node */
-  public userGrabbedNodeIdx: number = -1;
-  public readonly userGrabTarget = new THREE.Vector3();
-
-  /** Event callbacks for UI telemetry / subtle visual feedback */
-  public onObjectGrabbedByVine: ((body: MovingTargetBody, species: VineSpeciesSpec) => void) | null =
-    null;
   public onVineSnapped: ((pos: THREE.Vector3) => void) | null = null;
+  public onObjectGrabbedByVine:
+    | ((body: MovingTargetBody, species: VineSpeciesSpec) => void)
+    | null = null;
+
+  private readonly assets: VineBotanyAssetPack;
+  private readonly arena: VineArenaEnvironment;
+  private readonly glitter: GlitterAttractorSystem;
 
   private nextNodeId = 1;
   private nextPlantId = 1;
-  private plantNodeCounts = new Map<number, number>();
-  private pipeTickAccum = 0;
+  private readonly plantNodeCounts = new Map<number, number>();
+  private readonly organs: OrganAttachment[] = [];
+  private readonly tendrilSprings: CoiledTendrilSpring[] = [];
 
-  // Pre-allocated Spatial Hash Arrays (maps 3D cell -> linked list of child segment node indices!)
-  private readonly hashHeads = new Int32Array(HASH_SIZE);
-  private readonly hashNext = new Int32Array(MAX_NODES_CAP);
-  /** Per-node reach compliance [0 = locked to rest pose, 1 = actively reaching/pulled] */
-  private readonly nodeFreeCompliance = new Float32Array(MAX_NODES_CAP);
+  // Interactive User Grabbing State
+  public userGrabbedNodeIdx = -1;
+  public readonly userGrabTarget = new THREE.Vector3();
 
-  // Dynamic Swept Stem Mesh Buffers
-  private readonly stemPositions = new Float32Array(MAX_STEM_VERTS * 3);
-  private readonly stemNormals = new Float32Array(MAX_STEM_VERTS * 3);
-  private readonly stemUvs = new Float32Array(MAX_STEM_VERTS * 2);
-  private readonly stemColors = new Float32Array(MAX_STEM_VERTS * 3);
-  private readonly stemIndices = new Uint32Array(MAX_STEM_INDICES);
+  // Dynamic Continuous Stem BufferGeometry
   private readonly stemGeo: THREE.BufferGeometry;
+  private readonly stemPositions: Float32Array;
+  private readonly stemNormals: Float32Array;
+  private readonly stemUvs: Float32Array;
+  private readonly stemColors: Float32Array;
+  private readonly stemIndices: Uint32Array;
   private readonly stemMesh: THREE.Mesh;
 
-  // High-Performance Instanced Botanical Organ Meshes
+  // Instanced Botanical Organ Batches
   private readonly ivyLeafMesh: THREE.InstancedMesh;
   private readonly luxLeafMesh: THREE.InstancedMesh;
   private readonly wisteriaLeafMesh: THREE.InstancedMesh;
@@ -169,12 +170,16 @@ export class VineSimulationEngine {
   private readonly passionFlowerMesh: THREE.InstancedMesh;
   private readonly lanternPodMesh: THREE.InstancedMesh;
   private readonly rootletPadMesh: THREE.InstancedMesh;
-  private readonly thornSpineMesh: THREE.InstancedMesh;
-  private readonly clawHeadMesh: THREE.InstancedMesh;
-  private readonly perversionSpringMesh: THREE.InstancedMesh;
+  private readonly thornMesh: THREE.InstancedMesh;
+  private readonly tendrilHelixLeftMesh: THREE.InstancedMesh;
+  private readonly tendrilHelixRightMesh: THREE.InstancedMesh;
 
-  // Reusable scratch math objects
-  private readonly _sunDir = new THREE.Vector3(0.4, 0.8, 0.4);
+  // Spatial Hash Buffers (zero GC allocation per frame)
+  private readonly hashHeads = new Int32Array(HASH_SIZE);
+  private readonly hashNext = new Int32Array(MAX_NODES_CAP);
+  private readonly nodeFreeCompliance = new Float32Array(MAX_NODES_CAP);
+
+  // Reusable math scratchpad
   private readonly _vA = new THREE.Vector3();
   private readonly _vB = new THREE.Vector3();
   private readonly _vC = new THREE.Vector3();
@@ -184,23 +189,35 @@ export class VineSimulationEngine {
   private readonly _sep = new THREE.Vector3();
   private readonly _u1 = new THREE.Vector3();
   private readonly _u2 = new THREE.Vector3();
+  private readonly _sunDir = new THREE.Vector3(0.45, 0.82, 0.35).normalize();
+  private readonly _up = new THREE.Vector3(0, 1, 0);
   private readonly _mat4 = new THREE.Matrix4();
   private readonly _quat = new THREE.Quaternion();
-  private readonly _quat2 = new THREE.Quaternion();
   private readonly _scale = new THREE.Vector3();
   private readonly _colA = new THREE.Color();
   private readonly _colB = new THREE.Color();
-  private readonly _colStress = new THREE.Color(0xff2a3c);
-  private readonly _colSap = new THREE.Color(0x56ffe8);
-  private readonly _up = new THREE.Vector3(0, 1, 0);
-  private readonly _forwardZ = new THREE.Vector3(0, 0, 1);
+  private readonly _colStress = new THREE.Color(0xe62e3d);
+  private readonly _colSap = new THREE.Color(0x52ffe8);
+  private cleanupAccum = 0;
 
   constructor(
-    private readonly assets: VineBotanyAssetPack,
-    private readonly arena: VineArenaEnvironment,
-    private readonly glitter: GlitterAttractorSystem
+    assets: VineBotanyAssetPack,
+    arena: VineArenaEnvironment,
+    glitter: GlitterAttractorSystem
   ) {
+    this.assets = assets;
+    this.arena = arena;
+    this.glitter = glitter;
+    this.root.name = 'LivingVinesEngineRoot';
+
+    // 1. Dynamic Swept Tubular Stem Mesh
     this.stemGeo = new THREE.BufferGeometry();
+    this.stemPositions = new Float32Array(MAX_STEM_VERTS * 3);
+    this.stemNormals = new Float32Array(MAX_STEM_VERTS * 3);
+    this.stemUvs = new Float32Array(MAX_STEM_VERTS * 2);
+    this.stemColors = new Float32Array(MAX_STEM_VERTS * 3);
+    this.stemIndices = new Uint32Array(MAX_STEM_INDICES);
+
     const posAttr = new THREE.BufferAttribute(this.stemPositions, 3);
     posAttr.setUsage(THREE.DynamicDrawUsage);
     const normAttr = new THREE.BufferAttribute(this.stemNormals, 3);
@@ -220,52 +237,70 @@ export class VineSimulationEngine {
     this.stemGeo.setDrawRange(0, 0);
 
     this.stemMesh = new THREE.Mesh(this.stemGeo, assets.stemMaterial);
+    this.stemMesh.frustumCulled = false;
     this.stemMesh.castShadow = true;
     this.stemMesh.receiveShadow = true;
-    this.stemMesh.frustumCulled = false;
     this.root.add(this.stemMesh);
 
-    const makeInst = (
+    // 2. Instanced Botanical Organ Batches
+    const makeBatch = (
       geo: THREE.BufferGeometry,
       mat: THREE.Material,
-      maxCount: number,
-      castShadow = true
+      cap: number,
+      castShadow = true,
+      colored = false
     ) => {
-      const im = new THREE.InstancedMesh(geo, mat, maxCount);
+      const im = new THREE.InstancedMesh(geo, mat, cap);
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.count = 0;
+      im.frustumCulled = false;
       im.castShadow = castShadow;
       im.receiveShadow = true;
-      im.frustumCulled = false;
-      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if (colored) {
+        im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+        im.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      }
       this.root.add(im);
       return im;
     };
 
-    this.ivyLeafMesh = makeInst(assets.ivyLeafGeo, assets.leafMaterial, MAX_ORGANS_PER_BATCH, true);
-    this.luxLeafMesh = makeInst(assets.ivyLeafGeo, assets.luxLeafMaterial, 1600, false);
-    this.wisteriaLeafMesh = makeInst(
-      assets.compoundLeafGeo,
+    this.ivyLeafMesh = makeBatch(
+      assets.ivyLeafGeo,
       assets.leafMaterial,
       MAX_ORGANS_PER_BATCH,
+      true,
       true
     );
-    this.racemeMesh = makeInst(assets.racemeClusterGeo, assets.racemeMaterial, 900, true);
-    this.passionFlowerMesh = makeInst(
+    this.luxLeafMesh = makeBatch(assets.ivyLeafGeo, assets.luxLeafMaterial, 2200, false, true);
+    this.wisteriaLeafMesh = makeBatch(
+      assets.compoundLeafGeo,
+      assets.leafMaterial,
+      3200,
+      true,
+      true
+    );
+    this.racemeMesh = makeBatch(assets.racemeClusterGeo, assets.racemeMaterial, 900, true);
+    this.passionFlowerMesh = makeBatch(
       assets.passionFlowerGeo,
       assets.coronaFlowerMaterial,
-      800,
+      600,
       false
     );
-    this.lanternPodMesh = makeInst(assets.lanternPodGeo, assets.lanternPodMaterial, 800, false);
-    this.rootletPadMesh = makeInst(
+    this.lanternPodMesh = makeBatch(assets.lanternPodGeo, assets.lanternPodMaterial, 800, false);
+    this.rootletPadMesh = makeBatch(
       assets.rootletPadGeo,
       assets.rootletPadMaterial,
       MAX_ORGANS_PER_BATCH,
       false
     );
-    this.thornSpineMesh = makeInst(assets.thornSpineGeo, assets.thornClawMaterial, 2200, false);
-    this.clawHeadMesh = makeInst(assets.prehensileClawHeadGeo, assets.thornClawMaterial, 256, true);
-    this.perversionSpringMesh = makeInst(
+    this.thornMesh = makeBatch(assets.thornSpineGeo, assets.thornClawMaterial, 2600, false);
+    this.tendrilHelixLeftMesh = makeBatch(
+      assets.perversionTendrilGeo,
+      assets.tendrilSpringMaterial,
+      600,
+      false
+    );
+    this.tendrilHelixRightMesh = makeBatch(
       assets.perversionTendrilGeo,
       assets.tendrilSpringMaterial,
       600,
@@ -273,55 +308,21 @@ export class VineSimulationEngine {
     );
   }
 
-  public clearAllVines(): void {
-    this.nodes.length = 0;
-    this.organs.length = 0;
-    this.tendrilSprings.length = 0;
-    this.plantNodeCounts.clear();
-    this.userGrabbedNodeIdx = -1;
-    this.stemGeo.setDrawRange(0, 0);
-    this.ivyLeafMesh.count = 0;
-    this.luxLeafMesh.count = 0;
-    this.wisteriaLeafMesh.count = 0;
-    this.racemeMesh.count = 0;
-    this.passionFlowerMesh.count = 0;
-    this.lanternPodMesh.count = 0;
-    this.rootletPadMesh.count = 0;
-    this.thornSpineMesh.count = 0;
-    this.clawHeadMesh.count = 0;
-    this.perversionSpringMesh.count = 0;
-  }
-
-  public getStats(): {
-    plants: number;
-    nodes: number;
-    organs: number;
-    activeGrabs: number;
-  } {
-    let activeGrabs = 0;
-    for (let i = 0; i < this.nodes.length; i++) {
-      if (this.nodes[i].hunterState === 'LATCHED' && !this.nodes[i].severed) activeGrabs++;
-    }
-    return {
-      plants: this.plantNodeCounts.size,
-      nodes: this.nodes.length,
-      organs: this.organs.length,
-      activeGrabs,
-    };
-  }
-
   // ===========================================================================
-  // 3D SPATIAL HASH & EXACT SEGMENT-TO-SEGMENT CAPSULE MATH
+  // 3D SPATIAL HASH & EXACT CAPSULE-VS-CAPSULE SEGMENT GEOMETRY
   // ===========================================================================
 
-  private hashCell(ix: number, iy: number, iz: number): number {
-    return (((ix * 73856093) ^ (iy * 19349663) ^ (iz * 83492791)) >>> 0) & HASH_MASK;
+  private hashCell(cx: number, cy: number, cz: number): number {
+    return (
+      ((Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663) ^ Math.imul(cz, 83492791)) >>> 0) &
+      HASH_MASK
+    );
   }
 
   private rebuildSpatialHash(): void {
     this.hashHeads.fill(-1);
-    const len = this.nodes.length;
-    for (let i = 0; i < len; i++) {
+    const count = this.nodes.length;
+    for (let i = 0; i < count; i++) {
       const n = this.nodes[i];
       if (n.parentIdx < 0) {
         this.hashNext[i] = -1;
@@ -331,26 +332,25 @@ export class VineSimulationEngine {
       const mx = (n.pos.x + p.pos.x) * 0.5;
       const my = (n.pos.y + p.pos.y) * 0.5;
       const mz = (n.pos.z + p.pos.z) * 0.5;
-      const ix = Math.floor(mx * INV_GRID_CELL);
-      const iy = Math.floor(my * INV_GRID_CELL);
-      const iz = Math.floor(mz * INV_GRID_CELL);
-      const h = this.hashCell(ix, iy, iz);
+      const cx = Math.floor(mx * INV_GRID_CELL);
+      const cy = Math.floor(my * INV_GRID_CELL);
+      const cz = Math.floor(mz * INV_GRID_CELL);
+      const h = this.hashCell(cx, cy, cz);
       this.hashNext[i] = this.hashHeads[h];
       this.hashHeads[h] = i;
     }
   }
 
   /**
-   * Exact 3D Closest Points between Segment A [p1..q1] and Segment B [p2..q2]
-   * Writes closest points to `outCA`, `outCB` and returns `{ s, t, distSq }`
+   * Exact 3D closest points between segment [p1..q1] and segment [p2..q2] (Ericson 2005).
    */
   private closestPointsSegmentSegment(
     p1: THREE.Vector3,
     q1: THREE.Vector3,
     p2: THREE.Vector3,
     q2: THREE.Vector3,
-    outCA: THREE.Vector3,
-    outCB: THREE.Vector3
+    outC1: THREE.Vector3,
+    outC2: THREE.Vector3
   ): { s: number; t: number; distSq: number } {
     const d1x = q1.x - p1.x;
     const d1y = q1.y - p1.y;
@@ -399,26 +399,31 @@ export class VineSimulationEngine {
       }
     }
 
-    outCA.set(p1.x + d1x * s, p1.y + d1y * s, p1.z + d1z * s);
-    outCB.set(p2.x + d2x * t, p2.y + d2y * t, p2.z + d2z * t);
-    return { s, t, distSq: outCA.distanceToSquared(outCB) };
+    outC1.set(p1.x + d1x * s, p1.y + d1y * s, p1.z + d1z * s);
+    outC2.set(p2.x + d2x * t, p2.y + d2y * t, p2.z + d2z * t);
+    const dx = outC1.x - outC2.x;
+    const dy = outC1.y - outC2.y;
+    const dz = outC1.z - outC2.z;
+    return { s, t, distSq: dx * dx + dy * dy + dz * dz };
   }
 
   /**
-   * Evaluates Steric Repulsion & Local Stem Crowding at a candidate growth position
-   * so growing vines route cleanly side-by-side without ever crossing or tangling!
+   * Computes steric repulsion away from nearby existing vine segments so growing shoots
+   * steer smoothly around neighbors instead of crossing into them.
    */
   private queryStemStericField(
-    pt: THREE.Vector3,
-    excludeNodeIdx: number,
+    probePos: THREE.Vector3,
+    excludeIdx: number,
     excludeParentIdx: number,
-    repulseOut: THREE.Vector3
-  ): { nearbyCount: number } {
-    repulseOut.set(0, 0, 0);
+    outRepulse: THREE.Vector3
+  ): { nearbyCount: number; minClearance: number } {
+    outRepulse.set(0, 0, 0);
     let nearbyCount = 0;
-    const cx = Math.floor(pt.x * INV_GRID_CELL);
-    const cy = Math.floor(pt.y * INV_GRID_CELL);
-    const cz = Math.floor(pt.z * INV_GRID_CELL);
+    let minClearance = Infinity;
+
+    const cx = Math.floor(probePos.x * INV_GRID_CELL);
+    const cy = Math.floor(probePos.y * INV_GRID_CELL);
+    const cz = Math.floor(probePos.z * INV_GRID_CELL);
 
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
@@ -426,46 +431,51 @@ export class VineSimulationEngine {
           let j = this.hashHeads[this.hashCell(cx + dx, cy + dy, cz + dz)];
           while (j >= 0) {
             const other = this.nodes[j];
-            const otherParentIdx = other.parentIdx;
+            const opIdx = other.parentIdx;
             if (
-              j !== excludeNodeIdx &&
+              j !== excludeIdx &&
               j !== excludeParentIdx &&
-              otherParentIdx !== excludeNodeIdx &&
-              otherParentIdx !== excludeParentIdx &&
-              otherParentIdx >= 0 &&
+              opIdx !== excludeIdx &&
+              opIdx !== excludeParentIdx &&
+              opIdx >= 0 &&
               !other.severed
             ) {
-              const op = this.nodes[otherParentIdx];
-              // Closest point on segment [op.pos .. other.pos] to `pt`
-              this._vC.subVectors(other.pos, op.pos);
-              const lenSq = this._vC.lengthSq();
-              const t =
-                lenSq > 1e-6
-                  ? THREE.MathUtils.clamp(
-                      ((pt.x - op.pos.x) * this._vC.x +
-                        (pt.y - op.pos.y) * this._vC.y +
-                        (pt.z - op.pos.z) * this._vC.z) /
-                        lenSq,
-                      0,
-                      1
-                    )
-                  : 0;
-              const qx = op.pos.x + this._vC.x * t;
-              const qy = op.pos.y + this._vC.y * t;
-              const qz = op.pos.z + this._vC.z * t;
-              const vx = pt.x - qx;
-              const vy = pt.y - qy;
-              const vz = pt.z - qz;
-              const dSq = vx * vx + vy * vy + vz * vz;
-              const senseR = other.radius + 0.16;
+              const op = this.nodes[opIdx];
+              const abx = other.pos.x - op.pos.x;
+              const aby = other.pos.y - op.pos.y;
+              const abz = other.pos.z - op.pos.z;
+              const abLenSq = abx * abx + aby * aby + abz * abz;
+              let t = 0.5;
+              if (abLenSq > 1e-7) {
+                t = THREE.MathUtils.clamp(
+                  ((probePos.x - op.pos.x) * abx +
+                    (probePos.y - op.pos.y) * aby +
+                    (probePos.z - op.pos.z) * abz) /
+                    abLenSq,
+                  0,
+                  1
+                );
+              }
+              const qx = op.pos.x + abx * t;
+              const qy = op.pos.y + aby * t;
+              const qz = op.pos.z + abz * t;
+              const rx = probePos.x - qx;
+              const ry = probePos.y - qy;
+              const rz = probePos.z - qz;
+              const dist = Math.sqrt(rx * rx + ry * ry + rz * rz);
+              const segRad = THREE.MathUtils.lerp(op.radius, other.radius, t);
+              const senseShell = segRad + 0.16;
 
-              if (dSq < senseR * senseR) {
+              if (dist < senseShell) {
                 nearbyCount++;
-                const d = Math.sqrt(dSq) || 1e-4;
-                const w = Math.pow(1.0 - d / senseR, 2.0) * 3.8;
-                repulseOut.x += (vx / d) * w;
-                repulseOut.y += (vy / d) * w;
-                repulseOut.z += (vz / d) * w;
+                const clearance = dist - segRad;
+                if (clearance < minClearance) minClearance = clearance;
+                if (dist > 1e-4) {
+                  const w = Math.pow(1.0 - dist / senseShell, 1.4) / dist;
+                  outRepulse.x += rx * w;
+                  outRepulse.y += ry * w;
+                  outRepulse.z += rz * w;
+                }
               }
             }
             j = this.hashNext[j];
@@ -474,31 +484,58 @@ export class VineSimulationEngine {
       }
     }
 
-    return { nearbyCount };
+    if (outRepulse.lengthSq() > 1e-6) {
+      outRepulse.normalize();
+    }
+    return { nearbyCount, minClearance };
   }
 
   /**
-   * Plants a new Climbing / Prehensile Vine Root Crown on any static or moving 3D surface!
+   * Skototropism: finds direction toward the nearest vertical architectural support
+   * so floor-seeded climbing vines head directly to a column/wall and climb upward.
    */
+  private findDirectionToNearestVerticalSupport(pos: THREE.Vector3): THREE.Vector3 {
+    let bestDistSq = Infinity;
+    const bestTarget = new THREE.Vector3(pos.x, pos.y + 1, pos.z - 2);
+
+    for (let i = 0; i < this.arena.staticColliders.length; i++) {
+      const col = this.arena.staticColliders[i];
+      if (col.id === 'floor_slab' || col.center.y < 0.25) continue;
+      const dx = col.center.x - pos.x;
+      const dz = col.center.z - pos.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestTarget.set(col.center.x, Math.max(pos.y + 0.12, 0.28), col.center.z);
+      }
+    }
+    return bestTarget.sub(pos).normalize();
+  }
+
+  // ===========================================================================
+  // PUBLIC SEEDING, INTERACTION & PRUNING API
+  // ===========================================================================
+
   public plantSeed(
     worldPos: THREE.Vector3,
     surfaceNormal: THREE.Vector3,
     speciesId: VineSpeciesId,
     initialHeading?: THREE.Vector3,
-    attachedBody?: MovingTargetBody | null,
-    pregrowNodes = 0
+    attachedBody: MovingTargetBody | null = null,
+    initialGrowSteps = 0
   ): number {
-    if (this.nodes.length >= MAX_NODES_CAP - 64) return -1;
+    if (this.nodes.length >= MAX_NODES_CAP - 32) return -1;
 
     const spec = getVineSpeciesSpec(speciesId);
     const plantId = this.nextPlantId++;
-    this.plantNodeCounts.set(plantId, 1);
+    this.plantNodeCounts.set(plantId, 2);
 
     const rootPos = worldPos.clone().addScaledVector(surfaceNormal, spec.tipRadius * 2.2 + 0.012);
     if (rootPos.y < spec.tipRadius * 2.2 + 0.012) {
       rootPos.y = spec.tipRadius * 2.2 + 0.012;
     }
-    // Ensure newly planted root crown has clean trunk clearance from ALL existing roots/stems (summed gradient)!
+
+    // Ensure newly planted root crown has clean trunk clearance from ALL existing roots/stems!
     const accumPush = new THREE.Vector3();
     for (let pass = 0; pass < 12; pass++) {
       accumPush.set(0, 0, 0);
@@ -511,13 +548,12 @@ export class VineSimulationEngine {
         const d = dVec.length();
         if (d < minRootSep) {
           if (d > 1e-4) dVec.divideScalar(d);
-          else dVec.set(Math.cos(this.nextPlantId * 2.399), 0, Math.sin(this.nextPlantId * 2.399));
+          else dVec.set(Math.cos(plantId * 2.399), 0, Math.sin(plantId * 2.399));
           accumPush.addScaledVector(dVec, minRootSep - d + 0.01);
           overlaps++;
         }
       }
       if (overlaps === 0) break;
-      // Project tangent to surfaceNormal; if balanced in a 1D sandwich, nudge along secondary tangent!
       const dotN = accumPush.dot(surfaceNormal);
       accumPush.addScaledVector(surfaceNormal, -dotN);
       if (accumPush.lengthSq() < 1e-4) {
@@ -530,38 +566,41 @@ export class VineSimulationEngine {
       }
     }
 
-    let heading: THREE.Vector3;
-    if (initialHeading) {
-      heading = initialHeading.clone().normalize();
+    let growDir: THREE.Vector3;
+    if (initialHeading && initialHeading.lengthSq() > 0.01) {
+      growDir = initialHeading.clone().normalize();
     } else if (speciesId === 'PREDATORY_SNARE') {
-      // Poised upright arch for Predatory Snare!
-      heading = new THREE.Vector3(
-        surfaceNormal.x * 0.25 + (Math.random() - 0.5) * 0.18,
-        0.96,
-        surfaceNormal.z * 0.25 + (Math.random() - 0.5) * 0.18
+      growDir = new THREE.Vector3(
+        (Math.random() - 0.5) * 0.16,
+        0.98,
+        (Math.random() - 0.5) * 0.16
       ).normalize();
-    } else if (surfaceNormal.y > 0.7) {
-      // Floor-planted climbing vine: head cleanly toward nearest architectural column/wall!
-      heading = this.findDirectionToNearestVerticalSupport(rootPos);
+    } else if (surfaceNormal.y > 0.8) {
+      growDir = this.findDirectionToNearestVerticalSupport(rootPos);
+      growDir.y = Math.max(0.12, growDir.y);
+      growDir.normalize();
     } else {
-      heading = new THREE.Vector3(
-        surfaceNormal.x * 0.2,
-        0.96,
-        surfaceNormal.z * 0.2
-      ).normalize();
+      growDir = new THREE.Vector3(0, 1, 0);
+      const dot = growDir.dot(surfaceNormal);
+      growDir.addScaledVector(surfaceNormal, -dot);
+      if (growDir.lengthSq() < 0.05) growDir.copy(surfaceNormal);
+      growDir.normalize();
     }
 
-    const localAttach = new THREE.Vector3();
+    const rootLocalOffset = new THREE.Vector3();
     if (attachedBody) {
-      localAttach
+      rootLocalOffset
         .copy(rootPos)
         .sub(attachedBody.position)
         .applyQuaternion(this._quat.copy(attachedBody.quaternion).invert());
     }
 
-    const chirality = plantId % 2 === 0 ? 1 : -1;
+    const chirality =
+      speciesId === 'WISTERIA_LIANA' ? 1 : plantId % 2 === 0 ? 1 : -1;
+    const phase = (plantId * GOLDEN_ANGLE) % (Math.PI * 2);
+
     const rootIdx = this.nodes.length;
-    this.nodes.push({
+    const rootNode: VineNode = {
       id: this.nextNodeId++,
       plantId,
       speciesId,
@@ -570,200 +609,320 @@ export class VineSimulationEngine {
       depth: 0,
       pos: rootPos.clone(),
       prevPos: rootPos.clone(),
+      vel: new THREE.Vector3(),
       restPos: rootPos.clone(),
-      restLocalOnBody: localAttach.clone(),
-      forward: heading.clone(),
+      restLocalOnBody: rootLocalOffset.clone(),
+      forward: growDir.clone(),
       surfaceNormal: surfaceNormal.clone(),
-      restLen: spec.segmentLength,
+      restLen: 0,
       targetSegLen: spec.segmentLength,
-      radius: spec.tipRadius * 2.0,
+      radius: spec.tipRadius * 2.4,
+      targetRadius: spec.tipRadius * 2.4,
       age: 2.0,
-      lignification: 0.75,
+      lignification: 0.45,
       strain: 0,
-      sapPulse: 0.6,
+      sapPulse: 0.85,
       isRoot: true,
       rootBodyId: attachedBody ? attachedBody.id : null,
       attachedBodyId: attachedBody ? attachedBody.id : null,
-      attachedLocalPos: localAttach.clone(),
-      hasSurfaceHoldfast: !attachedBody,
+      attachedLocalPos: rootLocalOffset,
+      hasSurfaceHoldfast: true,
       holdfastPos: rootPos.clone(),
+      unsupportedSpan: surfaceNormal.y > 0.8 ? 1 : 0,
+      matureStop: false,
       hunterState: 'NONE',
       targetBodyId: null,
       hunterCooldown: 0,
       activeReachBlend: 0,
-      circumnutationPhase: (plantId * 1.7) % (Math.PI * 2),
+      latchBlend: 0,
+      circumnutationPhase: phase,
       chirality,
       severed: false,
       severTimer: 0,
-    });
+    };
+    this.nodes.push(rootNode);
 
     this.rebuildSpatialHash();
-    let tipIdx = this.spawnChildApex(rootIdx, heading, spec, 0.04);
+    this.spawnChildApex(rootIdx, growDir, spec, spec.segmentLength * 0.45);
 
-    // Pre-grow clean, collision-free segments (updating spatial hash each step so zero intersections occur!)
-    for (let g = 0; g < pregrowNodes && tipIdx >= 0; g++) {
-      const tip = this.nodes[tipIdx];
-      const parent = this.nodes[tip.parentIdx];
-      tip.restLen = tip.targetSegLen;
-      const placedPos = parent.pos.clone().addScaledVector(tip.forward, tip.targetSegLen);
-      this.enforceCleanPlacement(placedPos, tipIdx, tip.parentIdx, tip.radius);
-      tip.pos.copy(placedPos);
-      tip.prevPos.copy(placedPos);
-      tip.restPos.copy(placedPos);
-      tip.holdfastPos.copy(placedPos);
-      this.syncNodeLocalRestOnBody(tip);
-
-      tip.age = (pregrowNodes - g) * 0.4;
-      tip.lignification = THREE.MathUtils.clamp(tip.age * 0.1, 0, 0.92);
-
-      this.rebuildSpatialHash();
-      const nextDir = this.computeBiologicalGrowthDirection(tipIdx, spec, g * 0.16);
-      tipIdx = this.spawnChildApex(
-        tipIdx,
-        nextDir,
-        spec,
-        g === pregrowNodes - 1 ? 0.05 : spec.segmentLength
-      );
+    if (initialGrowSteps > 0) {
+      this.stepInitialGrowth(plantId, initialGrowSteps);
     }
 
-    this.recomputePipeModelRadii();
-    this.rebuildSpatialHash();
-    // Run 3 initial capsule separation passes so thickened trunks also have 100% clearance!
-    for (let k = 0; k < 3; k++) {
-      this.resolveInterVineCapsuleCollisions(true);
-    }
     return plantId;
   }
 
-  private findDirectionToNearestVerticalSupport(fromPos: THREE.Vector3): THREE.Vector3 {
-    let bestDist = Infinity;
-    const bestDir = new THREE.Vector3(0, 1, 0);
-    for (const col of this.arena.staticColliders) {
-      if (col.id === 'floor_slab') continue;
-      const dx = col.center.x - fromPos.x;
-      const dz = col.center.z - fromPos.z;
-      const d = Math.hypot(dx, dz);
-      if (d < bestDist && d > 0.05) {
-        bestDist = d;
-        bestDir.set(dx / d, 0.18, dz / d).normalize();
+  private stepInitialGrowth(plantId: number, steps: number): void {
+    for (let s = 0; s < steps; s++) {
+      this.rebuildSpatialHash();
+      const snapshotLen = this.nodes.length;
+      for (let i = 0; i < snapshotLen; i++) {
+        const n = this.nodes[i];
+        if (n.plantId !== plantId || n.isRoot || n.children.length > 0 || n.matureStop) continue;
+        const spec = getVineSpeciesSpec(n.speciesId);
+        const plantCount = this.plantNodeCounts.get(plantId) ?? 0;
+        if (plantCount >= spec.maxNodesPerPlant) continue;
+
+        n.restLen = n.targetSegLen;
+        n.age += 0.32;
+        if (n.parentIdx >= 0) {
+          const p = this.nodes[n.parentIdx];
+          n.pos.copy(p.pos).addScaledVector(n.forward, n.restLen);
+          this.enforceCleanPlacement(n.pos, i, n.parentIdx, n.radius);
+          n.prevPos.copy(n.pos);
+          n.restPos.copy(n.pos);
+          n.holdfastPos.copy(n.pos);
+          this.syncNodeLocalRestOnBody(n);
+        }
+
+        const dir = this.computeBiologicalGrowthDirection(i, spec);
+        if (!n.matureStop) {
+          this.spawnChildApex(i, dir, spec, spec.segmentLength);
+        }
+
+        if (
+          spec.branchProbability > 0 &&
+          s > 3 &&
+          s % 5 === 0 &&
+          Math.random() < spec.branchProbability * 0.9
+        ) {
+          this.buildOrthonormalBasis(dir, this._u1, this._u2);
+          const sideSign = s % 2 === 0 ? 1 : -1;
+          const sdf = this.arena.queryClosestSupport(n.pos);
+          let latTangent = this._u1.clone().multiplyScalar(sideSign);
+          if (sdf.distance < 0.35) {
+            latTangent = this._vB
+              .crossVectors(sdf.normal, dir)
+              .normalize()
+              .multiplyScalar(sideSign);
+          }
+          const latDir = dir
+            .clone()
+            .multiplyScalar(0.74)
+            .addScaledVector(latTangent, 0.65)
+            .normalize();
+          this.spawnChildApex(i, latDir, spec, spec.segmentLength * 0.65);
+        }
       }
     }
-    return bestDir;
-  }
-
-  private syncNodeLocalRestOnBody(node: VineNode): void {
-    if (!node.rootBodyId) return;
-    const body = this.findMovingBody(node.rootBodyId);
-    if (!body) return;
-    node.restLocalOnBody
-      .copy(node.restPos)
-      .sub(body.position)
-      .applyQuaternion(this._quat.copy(body.quaternion).invert());
-  }
-
-  private getWorldRestPos(node: VineNode, out: THREE.Vector3): THREE.Vector3 {
-    if (node.rootBodyId) {
-      const body = this.findMovingBody(node.rootBodyId);
-      if (body) {
-        return out
-          .copy(node.restLocalOnBody)
-          .applyQuaternion(body.quaternion)
-          .add(body.position);
+    this.computeTargetPipeRadii(true);
+    for (let p = 0; p < 3; p++) {
+      this.rebuildSpatialHash();
+      this.resolveInterVineCapsuleCollisions(true);
+    }
+    for (let i = 0; i < this.nodes.length; i++) {
+      const n = this.nodes[i];
+      if (n.plantId === plantId) {
+        n.prevPos.copy(n.pos);
+        n.vel.set(0, 0, 0);
       }
     }
-    return out.copy(node.restPos);
+    for (let i = 0; i < this.organs.length; i++) {
+      this.organs[i].scale = this.organs[i].targetScale;
+    }
   }
 
-  public hasLivingVineNear(pos: THREE.Vector3, radius = 2.65): boolean {
+  public clearAllVines(): void {
+    this.nodes.length = 0;
+    this.organs.length = 0;
+    this.tendrilSprings.length = 0;
+    this.plantNodeCounts.clear();
+    this.userGrabbedNodeIdx = -1;
+    this.stemGeo.setDrawRange(0, 0);
+    this.ivyLeafMesh.count = 0;
+    this.luxLeafMesh.count = 0;
+    this.wisteriaLeafMesh.count = 0;
+    this.racemeMesh.count = 0;
+    this.passionFlowerMesh.count = 0;
+    this.lanternPodMesh.count = 0;
+    this.rootletPadMesh.count = 0;
+    this.thornMesh.count = 0;
+    this.tendrilHelixLeftMesh.count = 0;
+    this.tendrilHelixRightMesh.count = 0;
+  }
+
+  public findClosestNodeToRay(ray: THREE.Ray, maxRayDist = 0.38): number {
+    let bestIdx = -1;
+    let bestDistSq = maxRayDist * maxRayDist;
+    let bestRayT = Infinity;
+    const ptOnRay = new THREE.Vector3();
+
+    for (let i = 0; i < this.nodes.length; i++) {
+      const n = this.nodes[i];
+      if (n.isRoot || n.severed) continue;
+      ray.closestPointToPoint(n.pos, ptOnRay);
+      const dSq = ptOnRay.distanceToSquared(n.pos);
+      if (dSq < bestDistSq) {
+        const rayT = ptOnRay.distanceTo(ray.origin);
+        if (rayT < bestRayT + 0.25) {
+          bestDistSq = dSq;
+          bestRayT = rayT;
+          bestIdx = i;
+        }
+      }
+    }
+
+    return bestIdx;
+  }
+
+  public hasLivingVineNear(worldPos: THREE.Vector3, radius: number): boolean {
     const rSq = radius * radius;
     for (let i = 0; i < this.nodes.length; i++) {
       const n = this.nodes[i];
-      if (n.severed) continue;
-      if (n.pos.distanceToSquared(pos) <= rSq) return true;
+      if (!n.severed && n.pos.distanceToSquared(worldPos) <= rSq) {
+        return true;
+      }
     }
     return false;
   }
 
-  public findClosestNodeToRay(ray: THREE.Ray, maxRayDist = 0.28): number {
-    let bestIdx = -1;
-    let bestDistSq = maxRayDist * maxRayDist;
-    for (let i = 0; i < this.nodes.length; i++) {
-      const n = this.nodes[i];
-      if (n.severed || n.isRoot) continue;
-      const dSq = ray.distanceSqToPoint(n.pos);
-      if (dSq < bestDistSq) {
-        bestDistSq = dSq;
-        bestIdx = i;
-      }
-    }
-    return bestIdx;
+  public beginUserGrab(nodeIdx: number, worldTarget: THREE.Vector3): void {
+    if (nodeIdx < 0 || nodeIdx >= this.nodes.length) return;
+    this.userGrabbedNodeIdx = nodeIdx;
+    this.userGrabTarget.copy(worldTarget);
   }
 
-  public severSubtreeAt(nodeIdx: number, emitSnapCallback = true): void {
+  public updateUserGrab(worldTarget: THREE.Vector3): void {
+    this.userGrabTarget.copy(worldTarget);
+  }
+
+  public endUserGrab(): void {
+    this.userGrabbedNodeIdx = -1;
+  }
+
+  public severSubtreeAt(nodeIdx: number, notifySnap = false): void {
     if (nodeIdx <= 0 || nodeIdx >= this.nodes.length) return;
     const target = this.nodes[nodeIdx];
-    if (target.isRoot || target.severed) return;
+    if (target.isRoot) return;
 
+    const snapPos = target.pos.clone();
     if (target.parentIdx >= 0) {
-      const p = this.nodes[target.parentIdx];
-      const cPos = p.children.indexOf(nodeIdx);
-      if (cPos >= 0) p.children.splice(cPos, 1);
-      if (p.children.length === 0 && getVineSpeciesSpec(p.speciesId).canReachMovingObjects) {
-        p.hunterState = 'COOLDOWN';
-        p.hunterCooldown = 1.6;
+      const parent = this.nodes[target.parentIdx];
+      const cIdx = parent.children.indexOf(nodeIdx);
+      if (cIdx >= 0) parent.children.splice(cIdx, 1);
+      target.parentIdx = -1;
+    }
+
+    const stack = [nodeIdx];
+    while (stack.length > 0) {
+      const idx = stack.pop()!;
+      const n = this.nodes[idx];
+      if (!n.severed) {
+        n.severed = true;
+        n.severTimer = 7.5;
+        n.hasSurfaceHoldfast = false;
+        n.attachedBodyId = null;
+        n.hunterState = 'NONE';
+        n.targetBodyId = null;
+        n.activeReachBlend = 0;
+        n.latchBlend = 0;
+        const prevCount = this.plantNodeCounts.get(n.plantId) ?? 1;
+        this.plantNodeCounts.set(n.plantId, Math.max(0, prevCount - 1));
+      }
+      for (let c = 0; c < n.children.length; c++) {
+        stack.push(n.children[c]);
       }
     }
-    target.parentIdx = -1;
 
-    const queue = [nodeIdx];
-    while (queue.length > 0) {
-      const curIdx = queue.pop()!;
-      const n = this.nodes[curIdx];
-      n.severed = true;
-      n.severTimer = 4.5;
-      n.hasSurfaceHoldfast = false;
-      n.attachedBodyId = null;
-      n.rootBodyId = null;
-      n.hunterState = 'NONE';
-      n.targetBodyId = null;
-      for (const ch of n.children) queue.push(ch);
+    for (let s = this.tendrilSprings.length - 1; s >= 0; s--) {
+      const sp = this.tendrilSprings[s];
+      if (this.nodes[sp.fromNodeIdx]?.severed) {
+        this.tendrilSprings.splice(s, 1);
+      }
     }
 
-    if (emitSnapCallback && this.onVineSnapped) {
-      this.onVineSnapped(target.pos.clone());
+    if (this.userGrabbedNodeIdx >= 0 && this.nodes[this.userGrabbedNodeIdx]?.severed) {
+      this.userGrabbedNodeIdx = -1;
+    }
+
+    if (notifySnap && this.onVineSnapped) {
+      this.onVineSnapped(snapPos);
     }
   }
 
-  /**
-   * Main 60Hz Step: Growth + Intelligent Hunting/Grasping + Shape-Matched & Non-Intersecting XPBD
-   */
+  public pruneAlongRay(ray: THREE.Ray, cutRadius = 0.28): number {
+    const hitIndices: number[] = [];
+    const pt = new THREE.Vector3();
+    for (let i = 0; i < this.nodes.length; i++) {
+      const n = this.nodes[i];
+      if (n.isRoot || n.severed || n.parentIdx < 0) continue;
+      ray.closestPointToPoint(n.pos, pt);
+      if (pt.distanceToSquared(n.pos) <= cutRadius * cutRadius) {
+        hitIndices.push(i);
+      }
+    }
+    for (let i = 0; i < hitIndices.length; i++) {
+      const idx = hitIndices[i];
+      if (!this.nodes[idx].severed && this.nodes[idx].parentIdx >= 0) {
+        this.severSubtreeAt(idx, false);
+      }
+    }
+    return hitIndices.length;
+  }
+
+  public getStats(): VineSimStats {
+    let grabs = 0;
+    const activePlants = new Set<number>();
+    for (let i = 0; i < this.nodes.length; i++) {
+      const n = this.nodes[i];
+      if (!n.severed) activePlants.add(n.plantId);
+      if (n.hunterState === 'LATCHED') grabs++;
+    }
+    return {
+      plants: activePlants.size,
+      nodes: this.nodes.length,
+      organs: this.organs.length,
+      activeGrabs: grabs,
+      tendrilCount: this.tendrilSprings.length,
+    };
+  }
+
+  // ===========================================================================
+  // MAIN SIMULATION TICK
+  // ===========================================================================
+
   public update(dt: number, elapsed: number): void {
     const clampedDt = Math.min(dt, 0.033);
-    this.updateSunVector();
+
+    const az = THREE.MathUtils.degToRad(this.params.sunAzimuthDeg);
+    const el = THREE.MathUtils.degToRad(this.params.sunElevationDeg);
+    this._sunDir
+      .set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az))
+      .normalize();
+
     this.rebuildSpatialHash();
 
-    for (let i = 0; i < this.arena.movingBodies.length; i++) {
-      this.arena.movingBodies[i].grabbedByVineCount = 0;
-    }
-
-    // 1. Biological Apical Growth, Space Colonization & Steric Neighbor Avoidance
-    if (this.params.growthEnabled && this.params.growthSpeed > 0.01) {
-      this.stepBiologicalGrowth(clampedDt, elapsed);
+    // 1. Biological Apical Growth, Glitter Colonization & Smooth Curved Trajectory
+    if (this.params.growthSpeed > 0.001) {
+      this.stepBiologicalGrowth(clampedDt);
     }
     this.stepOrganGrowthAndAging(clampedDt);
 
-    // 2. Intelligent Prehensile Sensing, Predictive Reaching & Object Grasping
+    // 2. Smooth Intelligent Prehensile Sensing, Reaching & Object Grasping
     this.stepIntelligentHuntingAndGrasping(clampedDt, elapsed);
 
-    // 3. Periodic Pipe-Model Secondary Cambial Thickening & Severed Cleanup (BEFORE collision pass!)
-    this.pipeTickAccum += clampedDt;
-    if (this.pipeTickAccum >= 0.24) {
-      this.pipeTickAccum = 0;
-      this.compactDecomposedSeveredNodes();
-      this.recomputePipeModelRadii();
+    // 3. Continuous Smooth Pipe-Model Secondary Cambial Thickening (gated by growthSpeed!)
+    if (this.params.growthSpeed > 0.001) {
+      this.cleanupAccum += clampedDt;
+      if (this.cleanupAccum >= 0.4) {
+        this.cleanupAccum = 0;
+        this.compactDecomposedSeveredNodes();
+        this.computeTargetPipeRadii(false);
+      }
+      const radSmooth = Math.min(1.0, clampedDt * 2.2 * this.params.growthSpeed);
+      for (let i = 0; i < this.nodes.length; i++) {
+        const n = this.nodes[i];
+        n.radius += (n.targetRadius - n.radius) * radSmooth;
+      }
+    } else {
+      this.cleanupAccum += clampedDt;
+      if (this.cleanupAccum >= 0.5) {
+        this.cleanupAccum = 0;
+        this.compactDecomposedSeveredNodes();
+      }
     }
 
-    // 4. Shape-Matched XPBD Rod Physics + Exact Capsule-vs-Capsule Non-Intersection!
+    // 4. Motion-Gated Critically-Damped Physics + Exact Non-Intersecting Capsule Solver!
     this.stepPhysicsAndConstraints(clampedDt, elapsed);
 
     // 5. Rebuild Smooth Continuous Tubular Stem Mesh + Instanced Botanical Organs
@@ -771,12 +930,24 @@ export class VineSimulationEngine {
     this.rebuildInstancedOrgans(elapsed);
   }
 
-  private updateSunVector(): void {
-    const az = THREE.MathUtils.degToRad(this.params.sunAzimuthDeg);
-    const el = THREE.MathUtils.degToRad(this.params.sunElevationDeg);
-    this._sunDir
-      .set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az))
-      .normalize();
+  private syncNodeLocalRestOnBody(n: VineNode): void {
+    if (!n.rootBodyId) return;
+    const body = this.findMovingBody(n.rootBodyId);
+    if (!body) return;
+    n.restLocalOnBody
+      .copy(n.restPos)
+      .sub(body.position)
+      .applyQuaternion(this._quat.copy(body.quaternion).invert());
+  }
+
+  private getWorldRestPos(n: VineNode, out: THREE.Vector3): THREE.Vector3 {
+    if (n.rootBodyId) {
+      const body = this.findMovingBody(n.rootBodyId);
+      if (body) {
+        return out.copy(n.restLocalOnBody).applyQuaternion(body.quaternion).add(body.position);
+      }
+    }
+    return out.copy(n.restPos);
   }
 
   private findMovingBody(id: string | null): MovingTargetBody | null {
@@ -788,17 +959,24 @@ export class VineSimulationEngine {
   }
 
   // ===========================================================================
-  // 1. BIOLOGICAL GROWTH, GLITTER COLONIZATION & STERIC AVOIDANCE
+  // 1. BIOLOGICAL GROWTH, CURVED ARCHITECTURAL WRAPPING & WEEPING DRAPES
   // ===========================================================================
 
-  private stepBiologicalGrowth(dt: number, elapsed: number): void {
+  private stepBiologicalGrowth(dt: number): void {
     const currentLen = this.nodes.length;
     if (currentLen >= MAX_NODES_CAP - 32) return;
 
     for (let i = 0; i < currentLen; i++) {
       const n = this.nodes[i];
-      if (n.severed || n.isRoot) continue;
-      if (n.children.length > 0 || n.hunterState === 'LATCHED' || n.hunterState === 'PURSUING') {
+      if (n.severed || n.isRoot || n.matureStop) continue;
+      if (
+        n.children.length > 0 ||
+        n.hunterState === 'LATCHED' ||
+        n.hunterState === 'PURSUING' ||
+        n.hunterState === 'COOLDOWN' ||
+        n.activeReachBlend > 0.001 ||
+        this.nodeFreeCompliance[i] > 0.001
+      ) {
         continue;
       }
 
@@ -807,25 +985,42 @@ export class VineSimulationEngine {
 
       const field = this.glitter.queryFieldAt(n.pos, n.forward, 2.75);
       const maxAllowed =
-        field.nearbyAttractors > 0 ? spec.maxNodesPerPlant + 140 : spec.maxNodesPerPlant;
-      if (plantCount >= maxAllowed) continue;
+        field.nearbyAttractors > 0 ? spec.maxNodesPerPlant + 110 : spec.maxNodesPerPlant;
+      if (plantCount >= maxAllowed) {
+        n.matureStop = true;
+        continue;
+      }
 
-      const nutrientBoost = field.nearbyAttractors > 0 ? 1.65 : 1.0;
+      const nutrientBoost = field.nearbyAttractors > 0 ? 1.55 : 1.0;
       const prevRestLen = n.restLen;
       n.restLen = Math.min(
         n.targetSegLen,
         n.restLen + spec.growthRate * this.params.growthSpeed * nutrientBoost * dt
       );
 
-      // Advance restPos smoothly as the apical shoot elongates!
-      if (n.restLen > prevRestLen && n.parentIdx >= 0) {
+      // Smoothly advance ONLY this growing apical tip incrementally along its surface-hugging curve
+      // (updates n.forward tangentially so shoots NEVER tunnel across a column/beam medial axis!)
+      const deltaLen = n.restLen - prevRestLen;
+      if (deltaLen > 1e-6 && n.parentIdx >= 0) {
         const p = this.nodes[n.parentIdx];
         this.getWorldRestPos(p, this._vA);
-        const grownPos = this._vA.addScaledVector(n.forward, n.restLen);
+        const grownPos = this._vC.copy(n.restPos).addScaledVector(n.forward, deltaLen);
         this.enforceCleanPlacement(grownPos, i, n.parentIdx, n.radius);
+        this._vD.subVectors(grownPos, this._vA);
+        const newDist = this._vD.length();
+        if (newDist > 1e-4) {
+          n.forward.copy(this._vD).divideScalar(newDist);
+          // Clamp exact restLen to n.restLen so segment never stretches or jumps
+          grownPos.copy(this._vA).addScaledVector(n.forward, n.restLen);
+          this.enforceCleanPlacement(grownPos, i, n.parentIdx, n.radius);
+        }
         n.restPos.copy(grownPos);
         if (n.hasSurfaceHoldfast) n.holdfastPos.copy(grownPos);
         this.syncNodeLocalRestOnBody(n);
+        if (this.nodeFreeCompliance[i] <= 0.001) {
+          n.pos.copy(grownPos);
+          n.prevPos.copy(grownPos);
+        }
       }
 
       // Absorb reached Bio-Auxin Glitter attractors
@@ -841,17 +1036,23 @@ export class VineSimulationEngine {
         }
       }
 
-      // Spawn next internode once full length reached
+      // Spawn next internode smoothly once full length reached
       if (n.restLen >= n.targetSegLen - 1e-4 && this.nodes.length < MAX_NODES_CAP - 16) {
-        const nextDir = this.computeBiologicalGrowthDirection(i, spec, elapsed);
-        this.spawnChildApex(i, nextDir, spec, 0.02);
+        const nextDir = this.computeBiologicalGrowthDirection(i, spec);
+        if (n.matureStop) continue;
 
-        // Lateral branching ONLY if local steric density is low (prevents tangled knots!)
+        this.spawnChildApex(i, nextDir, spec, 0.008);
+
+        // Lateral branching ONLY when well-spaced AND elevated off the floor (prevents floor bushes!)
         const steric = this.queryStemStericField(n.pos, i, n.parentIdx, this._sep);
+        const onFloor = n.pos.y < 0.28;
+        const maxNeighbors = onFloor ? 1 : 2;
         const branchChance =
-          spec.branchProbability * (field.nearbyAttractors > 4 ? 1.6 : 1.0);
+          spec.branchProbability *
+          (onFloor ? 0.35 : field.nearbyAttractors > 4 ? 1.45 : 1.0);
         if (
-          steric.nearbyCount <= 2 &&
+          steric.nearbyCount <= maxNeighbors &&
+          n.unsupportedSpan <= 2 &&
           n.depth > 3 &&
           n.depth % 4 === 0 &&
           Math.random() < branchChance &&
@@ -859,27 +1060,34 @@ export class VineSimulationEngine {
         ) {
           this.buildOrthonormalBasis(nextDir, this._u1, this._u2);
           const sideSign = n.id % 2 === 0 ? 1 : -1;
-          // Fan lateral branch tangentially along the support surface rather than into open air or into parent!
           const sdf = this.arena.queryClosestSupport(n.pos);
           let latTangent = this._u1.clone().multiplyScalar(sideSign);
-          if (sdf.distance < 0.3) {
-            latTangent = this._vB.crossVectors(sdf.normal, nextDir).normalize().multiplyScalar(sideSign);
+          if (sdf.distance < 0.4) {
+            latTangent = this._vB
+              .crossVectors(sdf.normal, nextDir)
+              .normalize()
+              .multiplyScalar(sideSign);
           }
           const latDir = nextDir
             .clone()
-            .multiplyScalar(0.76)
-            .addScaledVector(latTangent, 0.62)
+            .multiplyScalar(0.74)
+            .addScaledVector(latTangent, 0.65)
             .normalize();
-          this.spawnChildApex(i, latDir, spec, 0.02);
+          this.spawnChildApex(i, latDir, spec, 0.008);
         }
       }
     }
   }
 
+  /**
+   * Computes curved, biologically grounded growth heading:
+   * - Sinuous S-meanders on walls & helical spirals on columns (never straight rulers!)
+   * - Architectural cornice/beam wrapping + graceful weeping drapes (NEVER shoots poles into empty sky!)
+   * - Organic 3D S-curved crozier arch for Predatory Snare
+   */
   private computeBiologicalGrowthDirection(
     nodeIdx: number,
-    spec: VineSpeciesSpec,
-    elapsed: number
+    spec: VineSpeciesSpec
   ): THREE.Vector3 {
     const node = this.nodes[nodeIdx];
     const dir = new THREE.Vector3();
@@ -889,67 +1097,120 @@ export class VineSimulationEngine {
 
     // 2. Bio-Auxin Glitter Space Colonization & Repulsor Shield
     const field = this.glitter.queryFieldAt(node.pos, node.forward, 2.85);
-    if (field.attractStrength > 0.001) {
-      dir.addScaledVector(field.attractDir, spec.attractorWeight * (0.85 + field.attractStrength));
+    const hasGlitterPull = field.attractStrength > 0.005 && field.nearbyAttractors > 0;
+    if (hasGlitterPull) {
+      dir.addScaledVector(field.attractDir, spec.attractorWeight * (0.9 + field.attractStrength));
     }
     if (field.repulseStrength > 0.001) {
       dir.addScaledVector(field.repulseDir, -3.6 * field.repulseStrength);
     }
 
-    // 3. Steric Stem-Avoidance (prevents shoots from growing into existing stems!)
+    // 3. Steric Stem-Avoidance (steers smoothly around existing stems)
     const probePt = this._vD.copy(node.pos).addScaledVector(node.forward, spec.segmentLength);
     this.queryStemStericField(probePt, nodeIdx, node.parentIdx, this._sep);
     if (this._sep.lengthSq() > 1e-5) {
-      dir.addScaledVector(this._sep, 1.45);
+      dir.addScaledVector(this._sep, 1.55);
     }
 
-    // 4. Surface Adaptation, Vertical Support Seeking & Helical Stem Twining
     const sdf = this.arena.queryClosestSupport(node.pos);
-    if (spec.id === 'PREDATORY_SNARE' && field.nearbyAttractors === 0) {
-      // Predatory Snare grows in a clean, poised S-arch ABOVE the ground (never hugs the floor!)
-      const archLean = Math.sin(node.depth * 0.22) * 0.28;
-      dir.y += 0.95;
-      dir.x += Math.cos(node.circumnutationPhase) * archLean;
-      dir.z += Math.sin(node.circumnutationPhase) * archLean;
+
+    // 4A. Free-Standing Prehensile Hunter (`PREDATORY_SNARE`):
+    //     Grows into a sculptural 3D S-curved botanical crozier arch (~1.75m tall), NEVER a straight stick!
+    if (spec.id === 'PREDATORY_SNARE' && !hasGlitterPull) {
+      const progress = node.depth / Math.max(1, spec.maxNodesPerPlant);
+      // Smooth S-curve profile: rises steeply at base, curves outward mid-stalk, hooks forward at tip!
+      const sWave = Math.sin(progress * Math.PI * 1.65 - 0.35) * 0.52;
+      const sideWave = Math.cos(progress * Math.PI * 1.2 + node.circumnutationPhase) * 0.24;
+      const radialAz = node.circumnutationPhase;
+      dir.y += THREE.MathUtils.lerp(1.05, 0.22, progress);
+      dir.x += Math.cos(radialAz) * sWave - Math.sin(radialAz) * sideWave;
+      dir.z += Math.sin(radialAz) * sWave + Math.cos(radialAz) * sideWave;
       if (sdf.colliderId !== 'floor_slab' && sdf.distance < 0.32) {
         dir.addScaledVector(sdf.normal, 0.85);
       }
-    } else if (sdf.colliderId === 'floor_slab' && field.nearbyAttractors === 0) {
-      // Climbing vine currently on the floor -> head straight toward nearest vertical column/wall!
+    }
+    // 4B. Climbing Vine on the Floor (with no floor glitter): head toward nearest column/wall!
+    else if (sdf.colliderId === 'floor_slab' && !hasGlitterPull) {
       const toWall = this.findDirectionToNearestVerticalSupport(node.pos);
-      dir.addScaledVector(toWall, 1.85);
-    } else if (sdf.distance < 0.55) {
-      if (sdf.distance > 0.048) {
-        dir.addScaledVector(sdf.normal, -spec.surfaceAdaptWeight * 0.72);
+      const meander = Math.sin(node.depth * 0.65 + node.circumnutationPhase) * 0.25;
+      dir.addScaledVector(toWall, 1.9);
+      dir.x += -toWall.z * meander;
+      dir.z += toWall.x * meander;
+    }
+    // 4C. Supported Climbing Vine on Architecture (Wall, Column, Arch, Pergola Beam):
+    else if (sdf.colliderId !== 'floor_slab' && sdf.distance < 0.42) {
+      // Hug the architectural surface tightly (wraps cleanly around corners & over cornices!)
+      if (sdf.distance > 0.042) {
+        dir.addScaledVector(sdf.normal, -spec.surfaceAdaptWeight * 0.95);
       } else {
         const intoSurf = dir.dot(sdf.normal);
         if (intoSurf < 0) dir.addScaledVector(sdf.normal, -intoSurf * 1.08);
       }
 
-      if (sdf.isTwinePole && Math.abs(spec.helicalTwineStrength) > 0.05) {
+      if (sdf.isTwinePole && Math.abs(spec.helicalTwineStrength) > 0.1) {
+        // Lush 3D helical spiral around cylindrical columns & rafters!
         const tangent = this._vA.crossVectors(sdf.poleAxis, sdf.normal).normalize();
         dir.addScaledVector(tangent, spec.helicalTwineStrength * node.chirality);
-        dir.addScaledVector(sdf.poleAxis, 0.52);
+        dir.addScaledVector(sdf.poleAxis, 0.56);
+      } else {
+        // Organic sinuous S-wave across flat stone walls & pedestals (NEVER straight vertical lines!)
+        const wallHoriz = this._vA.crossVectors(sdf.normal, this._up);
+        if (wallHoriz.lengthSq() > 0.01) {
+          wallHoriz.normalize();
+          const wave =
+            Math.sin(node.depth * 0.52 + node.circumnutationPhase) * spec.sinuousCurvature;
+          dir.addScaledVector(wallHoriz, wave);
+        }
+      }
+
+      // Upward climbing tropism ONLY while genuinely supported by architecture!
+      dir.addScaledVector(this._sunDir, spec.phototropismWeight * this.params.phototropismScale);
+      dir.y -= spec.gravitropismWeight;
+    }
+    // 4D. Climbing Vine Past the Top/Edge of Architecture (Unsupported in Open Air!):
+    //     NEVER shoot straight into empty sky! Wrap back onto cornice/beam or arch into a weeping cascade!
+    else if (!hasGlitterPull) {
+      if (node.unsupportedSpan <= 2 && sdf.colliderId !== 'floor_slab' && sdf.distance < 1.1) {
+        // Pull shoot over the top edge of the wall cornice / pergola rafter!
+        dir.addScaledVector(sdf.normal, -2.6);
+        const sideTangent = this._vA.crossVectors(sdf.normal, this._up);
+        if (sideTangent.lengthSq() > 0.01) {
+          sideTangent.normalize();
+          dir.addScaledVector(sideTangent, 0.55 * node.chirality);
+        }
+      } else {
+        // Auxin-gravity weeping cascade: arch gracefully outward and downward like real Wisteria / Ivy!
+        const weepFactor = Math.min(2.2, 0.42 * (node.unsupportedSpan - 1));
+        dir.y -= weepFactor;
+        const gentleCurl = Math.sin(node.depth * 0.48 + node.circumnutationPhase) * 0.24;
+        this.buildOrthonormalBasis(node.forward, this._u1, this._u2);
+        dir.addScaledVector(this._u1, gentleCurl);
+
+        // Naturally finish the hanging cascade before it reaches the floor or grows overly long!
+        if (node.unsupportedSpan >= 8 || (node.pos.y < 0.95 && dir.y < 0)) {
+          node.matureStop = true;
+        }
       }
     }
-
-    // 5. Phototropism & Gravitropism
-    dir.addScaledVector(this._sunDir, spec.phototropismWeight * this.params.phototropismScale);
-    dir.y -= spec.gravitropismWeight;
-
-    // 6. Subtle organic wave (never enough to loop or tangle!)
-    this.buildOrthonormalBasis(node.forward, this._u1, this._u2);
-    const ph = elapsed * spec.circumnutationFreq + node.circumnutationPhase + node.depth * 0.35;
-    dir.addScaledVector(this._u1, Math.cos(ph) * spec.circumnutationAmp);
-    dir.addScaledVector(this._u2, Math.sin(ph) * spec.circumnutationAmp * 0.5);
 
     if (dir.lengthSq() < 1e-6) dir.set(0, 1, 0);
     dir.normalize();
 
-    // Limit maximum bend angle per internode (<= 36 deg) so vines can NEVER kink or knot!
+    // Hard anti-sky-pole guard: climbing vines cannot point upward when unsupported in open air!
+    if (
+      spec.id !== 'PREDATORY_SNARE' &&
+      !hasGlitterPull &&
+      node.unsupportedSpan >= 2 &&
+      dir.y > 0.08
+    ) {
+      dir.y = -0.18;
+      dir.normalize();
+    }
+
+    // Smooth maximum per-internode bend (~34 deg) so curves are flowing & kinks cannot form
     const cosTurn = dir.dot(node.forward);
-    if (cosTurn < 0.8) {
-      dir.lerp(node.forward, 0.48).normalize();
+    if (cosTurn < 0.82) {
+      dir.lerp(node.forward, 0.46).normalize();
     }
     return dir;
   }
@@ -972,7 +1233,6 @@ export class VineSimulationEngine {
       pos.addScaledVector(sdf.normal, surfClear - sdf.distance);
     }
 
-    // Push cleanly outside any neighboring vine segments!
     const pPos = parentIdx >= 0 ? this.nodes[parentIdx].pos : pos;
     const cx = Math.floor(pos.x * INV_GRID_CELL);
     const cy = Math.floor(pos.y * INV_GRID_CELL);
@@ -1034,21 +1294,22 @@ export class VineSimulationEngine {
     parent.hunterState = 'NONE';
     parent.targetBodyId = null;
     parent.activeReachBlend = 0;
+    parent.latchBlend = 0;
 
     const childPos = parent.pos.clone().addScaledVector(dir, initialLen);
-    this.enforceCleanPlacement(childPos, -1, parentIdx, spec.tipRadius);
-    const sdf = this.arena.queryClosestSupport(childPos);
-
-    // Anchor climbing & creeping stolon nodes firmly to walls, columns, arches AND floor stones
-    // so grown vines NEVER slide or move randomly on the floor!
-    const canHoldfast =
-      !parent.rootBodyId &&
-      spec.id !== 'PREDATORY_SNARE' &&
-      sdf.distance < 0.11;
-
     const newIdx = this.nodes.length;
+    this.enforceCleanPlacement(childPos, newIdx, parentIdx, spec.tipRadius);
+
+    const sdf = this.arena.queryClosestSupport(childPos);
+    const onArchSupport = sdf.colliderId !== 'floor_slab' && sdf.distance < 0.28;
+    const canHoldfast =
+      spec.id !== 'PREDATORY_SNARE' &&
+      spec.adhesionStrength > 0.25 &&
+      sdf.distance < 0.22;
+
     parent.children.push(newIdx);
-    this.plantNodeCounts.set(parent.plantId, (this.plantNodeCounts.get(parent.plantId) ?? 1) + 1);
+    const prevCount = this.plantNodeCounts.get(parent.plantId) ?? 1;
+    this.plantNodeCounts.set(parent.plantId, prevCount + 1);
 
     const newNode: VineNode = {
       id: this.nextNodeId++,
@@ -1059,13 +1320,15 @@ export class VineSimulationEngine {
       depth: parent.depth + 1,
       pos: childPos.clone(),
       prevPos: childPos.clone(),
+      vel: new THREE.Vector3(),
       restPos: childPos.clone(),
       restLocalOnBody: new THREE.Vector3(),
       forward: dir.clone(),
       surfaceNormal: sdf.normal.clone(),
       restLen: initialLen,
       targetSegLen: spec.segmentLength * (0.94 + Math.random() * 0.12),
-      radius: spec.tipRadius,
+      radius: spec.tipRadius * 0.75,
+      targetRadius: spec.tipRadius,
       age: 0,
       lignification: 0,
       strain: 0,
@@ -1076,10 +1339,13 @@ export class VineSimulationEngine {
       attachedLocalPos: new THREE.Vector3(),
       hasSurfaceHoldfast: canHoldfast,
       holdfastPos: childPos.clone(),
+      unsupportedSpan: onArchSupport ? 0 : parent.unsupportedSpan + 1,
+      matureStop: false,
       hunterState: spec.canReachMovingObjects ? 'EXPLORING' : 'NONE',
       targetBodyId: null,
       hunterCooldown: 0,
       activeReachBlend: 0,
+      latchBlend: 0,
       circumnutationPhase: parent.circumnutationPhase,
       chirality: parent.chirality,
       severed: false,
@@ -1088,7 +1354,7 @@ export class VineSimulationEngine {
     this.syncNodeLocalRestOnBody(newNode);
     this.nodes.push(newNode);
 
-    this.spawnPhyllotacticOrgansForNode(parentIdx, spec, sdf.distance < 0.14);
+    this.spawnPhyllotacticOrgansForNode(parentIdx, spec, sdf.distance < 0.16);
     return newIdx;
   }
 
@@ -1115,13 +1381,13 @@ export class VineSimulationEngine {
         nodeIdx,
         azimuth: az + k * Math.PI * 0.92,
         tilt: 0.42 + Math.random() * 0.3,
-        scale: 0.05,
-        targetScale: 0.82 + Math.random() * 0.48,
+        scale: 0.08,
+        targetScale: 0.9 + Math.random() * 0.3,
         phase: Math.random() * Math.PI * 2,
       });
     }
 
-    if (spec.spawnsRootletPads && nearSupport && node.depth % 2 === 0) {
+    if (spec.spawnsRootletPads && nearSupport && node.depth % 2 === 0 && node.pos.y > 0.15) {
       this.organs.push({
         kind: 'ROOTLET_PAD',
         nodeIdx,
@@ -1179,7 +1445,7 @@ export class VineSimulationEngine {
           nodeIdx,
           azimuth: az + (t * Math.PI * 2) / 3,
           tilt: -0.35,
-          scale: 0.2,
+          scale: 0.15,
           targetScale: 1.05,
           phase: 0,
         });
@@ -1205,31 +1471,31 @@ export class VineSimulationEngine {
       const n = this.nodes[i];
       n.age += dt;
       n.lignification = THREE.MathUtils.clamp(n.age * 0.05, 0, 0.95);
-      n.sapPulse = Math.max(0, n.sapPulse - dt * 0.65);
+      n.sapPulse = Math.max(0, n.sapPulse - dt * 0.55);
       if (n.severed) n.severTimer -= dt;
     }
 
     for (let i = 0; i < this.organs.length; i++) {
       const o = this.organs[i];
       if (o.scale < o.targetScale) {
-        o.scale = Math.min(o.targetScale, o.scale + dt * 0.72);
+        o.scale = Math.min(o.targetScale, o.scale + dt * 0.55);
       }
     }
   }
 
   // ===========================================================================
-  // 2. INTELLIGENT PREHENSILE REACHING, INTERCEPTION & OBJECT GRASPING
+  // 2. SMOOTH INTELLIGENT REACHING, ZERO-SNAP LATCHING & GENTLE GLIDE-BACK
   // ===========================================================================
 
   private stepIntelligentHuntingAndGrasping(dt: number, elapsed: number): void {
     const intel = this.params.intelligence;
     this.nodeFreeCompliance.fill(0);
 
-    // Give user-grabbed branch smooth compliance along 8 ancestor nodes
+    // Smooth compliance along 10 ancestor nodes when player grabs a branch
     if (this.userGrabbedNodeIdx >= 0 && this.userGrabbedNodeIdx < this.nodes.length) {
       let cur = this.userGrabbedNodeIdx;
       for (let k = 0; k < 10 && cur >= 0; k++) {
-        this.nodeFreeCompliance[cur] = Math.max(this.nodeFreeCompliance[cur], Math.pow(0.82, k));
+        this.nodeFreeCompliance[cur] = Math.max(this.nodeFreeCompliance[cur], Math.pow(0.84, k));
         cur = this.nodes[cur].parentIdx;
       }
     }
@@ -1241,31 +1507,33 @@ export class VineSimulationEngine {
       if (tip.severed || tip.isRoot || tip.children.length > 0) continue;
 
       const spec = getVineSpeciesSpec(tip.speciesId);
-      if (!spec.canReachMovingObjects || tip.depth < 8) continue;
+      if (!spec.canReachMovingObjects || tip.depth < 7) continue;
+      if (tip.pos.y < 0.4 && tip.hasSurfaceHoldfast) continue;
 
-      // Keep stationary wall-clinging branches calm unless elevated & clear of floor!
-      if (tip.pos.y < 0.45 && tip.hasSurfaceHoldfast) continue;
-
+      // --- STATE: COOLDOWN (Smooth ~1.6s Glide-Back to Curved Rest Posture!) ---
       if (tip.hunterState === 'COOLDOWN') {
         tip.hunterCooldown -= dt;
-        tip.activeReachBlend = Math.max(0, tip.activeReachBlend - dt * 1.8);
+        tip.latchBlend = 0;
+        tip.activeReachBlend = Math.max(0, tip.activeReachBlend - dt * 0.62);
+        this.smoothRestoreChainRestLengths(i, dt);
         this.propagateReachCompliance(i, tip.activeReachBlend);
-        if (tip.hunterCooldown <= 0) {
+        if (tip.hunterCooldown <= 0 && tip.activeReachBlend <= 0.001) {
           tip.hunterState = 'EXPLORING';
           tip.targetBodyId = null;
         }
         continue;
       }
 
-      // --- STATE: LATCHED & COILING ON A MOVING OBJECT! ---
+      // --- STATE: LATCHED & SMOOTHLY COILING ON A MOVING OBJECT! ---
       if (tip.hunterState === 'LATCHED' && tip.targetBodyId) {
         const body = this.findMovingBody(tip.targetBodyId);
         if (!body) {
-          this.releaseLatchedVine(i, 0.8);
+          this.releaseLatchedVine(i, 1.5);
           continue;
         }
         body.grabbedByVineCount++;
         tip.activeReachBlend = 1.0;
+        tip.latchBlend = Math.min(1.0, tip.latchBlend + dt * 4.2);
         this.propagateReachCompliance(i, 1.0);
 
         const worldAttach = this._vA
@@ -1273,7 +1541,17 @@ export class VineSimulationEngine {
           .applyQuaternion(body.quaternion)
           .add(body.position);
 
-        tip.pos.copy(worldAttach);
+        // Smooth blend onto attachment point without any single-frame jump!
+        const smoothLatch = tip.latchBlend * tip.latchBlend * (3 - 2 * tip.latchBlend);
+        const toAttach = this._vB.subVectors(worldAttach, tip.pos);
+        const attachDist = toAttach.length();
+        const maxLatchStep = Math.max(body.velocity.length() * dt + 0.025, 0.038);
+        if (attachDist > maxLatchStep) {
+          tip.pos.addScaledVector(toAttach.divideScalar(attachDist), maxLatchStep);
+        } else {
+          tip.pos.copy(worldAttach);
+        }
+        tip.vel.copy(body.velocity);
 
         let anchorIdx = i;
         let chainRestLen = 0;
@@ -1281,9 +1559,9 @@ export class VineSimulationEngine {
           const cur = this.nodes[anchorIdx];
           if (step < 6) cur.hasSurfaceHoldfast = false;
           const minContract = cur.targetSegLen * spec.coilContractionRatio;
-          cur.restLen = Math.max(minContract, cur.restLen - dt * 0.08 * intel);
+          cur.restLen = Math.max(minContract, cur.restLen - dt * 0.045 * intel);
           chainRestLen += cur.restLen;
-          cur.sapPulse = Math.max(cur.sapPulse, 0.55 + 0.35 * Math.sin(elapsed * 7.0 - step * 0.6));
+          cur.sapPulse = Math.max(cur.sapPulse, 0.45 + 0.3 * Math.sin(elapsed * 5.0 - step * 0.6));
           if (cur.parentIdx < 0) break;
           anchorIdx = cur.parentIdx;
         }
@@ -1291,20 +1569,23 @@ export class VineSimulationEngine {
         const anchorNode = this.nodes[anchorIdx];
         const pullVec = this._vB.subVectors(anchorNode.pos, worldAttach);
         const actualDist = pullVec.length() || 1e-4;
-        const stretch = Math.max(0, actualDist - chainRestLen * 0.88);
+        const stretch = Math.max(0, actualDist - chainRestLen * 0.9);
 
-        if (stretch > 0.001 && !body.isUserDragged) {
+        if (stretch > 0.002 && !body.isUserDragged) {
           pullVec.divideScalar(actualDist);
-          const forceMag = Math.min(spec.pullForceNewtons * intel * (0.45 + stretch * 2.4), 260);
+          const forceMag = Math.min(
+            spec.pullForceNewtons * intel * smoothLatch * (0.35 + stretch * 1.9),
+            190
+          );
           body.velocity.addScaledVector(pullVec, (forceMag / body.mass) * dt);
-          body.velocity.multiplyScalar(Math.max(0.92, 1.0 - 0.55 * dt));
+          body.velocity.multiplyScalar(Math.max(0.94, 1.0 - 0.42 * dt));
         }
 
         const strainRatio = (actualDist - chainRestLen) / Math.max(0.25, chainRestLen);
         if (strainRatio > spec.breakStrainThreshold * this.params.breakThresholdScale) {
           const breakIdx = tip.parentIdx > 0 ? tip.parentIdx : i;
           this.releaseLatchedVine(i, 2.0);
-          if (strainRatio > spec.breakStrainThreshold * this.params.breakThresholdScale * 1.2) {
+          if (strainRatio > spec.breakStrainThreshold * this.params.breakThresholdScale * 1.25) {
             this.severSubtreeAt(breakIdx, true);
           } else if (this.onVineSnapped) {
             this.onVineSnapped(worldAttach.clone());
@@ -1313,10 +1594,10 @@ export class VineSimulationEngine {
         continue;
       }
 
-      // --- STATE: POISED EXPLORING OR PURSUING A MOVING OBJECT! ---
+      // --- STATE: CHECK IF ANY MOVING OBJECT IS NEAR ---
       const rootNode = this.getRootNode(i);
       const maxChainReach = Math.min(
-        tip.depth * spec.segmentLength * 0.98,
+        tip.depth * spec.segmentLength * 0.96,
         spec.reachSenseRadius * intel
       );
 
@@ -1326,30 +1607,28 @@ export class VineSimulationEngine {
 
       for (let bIdx = 0; bIdx < this.arena.movingBodies.length; bIdx++) {
         const body = this.arena.movingBodies[bIdx];
-        // Ignore completely stationary crates resting on the floor unless moving or being dragged!
         const speed = body.velocity.length();
-        if (body.behavior === 'FREE_RIGID' && speed < 0.28 && !body.isUserDragged) {
+        if (body.behavior === 'FREE_RIGID' && speed < 0.25 && !body.isUserDragged) {
           continue;
         }
 
         const distFromRoot = rootNode.pos.distanceTo(body.position) - body.radius;
-        if (distFromRoot > maxChainReach * 1.05) continue;
+        if (distFromRoot > maxChainReach * 1.02) continue;
 
         const distFromTip = tip.pos.distanceTo(body.position);
         if (distFromTip > spec.reachSenseRadius * intel) continue;
 
         const leadTime = THREE.MathUtils.clamp(
-          distFromTip / Math.max(2.5, spec.strikeSpeed * intel),
-          0.03,
-          0.38
+          distFromTip / Math.max(1.6, spec.strikeSpeed * intel * 1.25),
+          0.04,
+          0.42
         );
         const predX = body.position.x + body.velocity.x * leadTime;
-        const predY = Math.max(body.radius + 0.25, body.position.y + body.velocity.y * leadTime);
+        const predY = Math.max(body.radius + 0.22, body.position.y + body.velocity.y * leadTime);
         const predZ = body.position.z + body.velocity.z * leadTime;
 
-        const speedBonus = 1.0 / (1.0 + speed * 0.7);
-        const crowdPenalty = 1.0 + body.grabbedByVineCount * 0.65;
-        const score = distFromTip * speedBonus * crowdPenalty;
+        const crowdPenalty = 1.0 + body.grabbedByVineCount * 0.7;
+        const score = distFromTip * crowdPenalty;
 
         if (score < bestScore) {
           bestScore = score;
@@ -1359,56 +1638,69 @@ export class VineSimulationEngine {
       }
 
       if (!bestBody) {
-        // Calm, dignified poised stance — smoothly relax back to upright restPos (NO floor wriggling!)
+        // NO OBJECT NEAR: Smoothly glide back to rest if previously reaching, then stay 100% STILL!
         tip.hunterState = 'EXPLORING';
         tip.targetBodyId = null;
-        tip.activeReachBlend = Math.max(0, tip.activeReachBlend - dt * 2.2);
-        this.propagateReachCompliance(i, tip.activeReachBlend);
+        tip.latchBlend = 0;
+        if (tip.activeReachBlend > 0) {
+          tip.activeReachBlend = Math.max(0, tip.activeReachBlend - dt * 0.65);
+          this.smoothRestoreChainRestLengths(i, dt);
+          this.propagateReachCompliance(i, tip.activeReachBlend);
+        }
         continue;
       }
 
-      // Active Muscular Strike / Reach Toward Moving Target's Predicted Intercept!
+      // --- OBJECT IS NEAR: Smooth Organic Muscular Uncoiling & Reaching! ---
       tip.hunterState = 'PURSUING';
       tip.targetBodyId = bestBody.id;
-      tip.activeReachBlend = Math.min(1.0, tip.activeReachBlend + dt * 5.5);
+      tip.activeReachBlend = Math.min(1.0, tip.activeReachBlend + dt * 1.85);
       this.propagateReachCompliance(i, tip.activeReachBlend);
+
+      const smoothReach =
+        tip.activeReachBlend * tip.activeReachBlend * (3.0 - 2.0 * tip.activeReachBlend);
 
       const toTarget = this._vD.subVectors(bestIntercept, tip.pos);
       const distToIntercept = toTarget.length() || 1e-4;
       toTarget.divideScalar(distToIntercept);
 
-      // Steer around other stems even while lunging!
       this.queryStemStericField(tip.pos, i, tip.parentIdx, this._sep);
       if (this._sep.lengthSq() > 1e-5) {
         toTarget.addScaledVector(this._sep, 0.35).normalize();
       }
 
-      const lungeStep = spec.strikeSpeed * intel * dt;
+      // Smooth ease-in-out speed profile: slows gently as tip nears contact (zero whip-snap!)
+      const proximityEase = THREE.MathUtils.clamp(distToIntercept / 0.45, 0.35, 1.0);
+      const targetSpeed = spec.strikeSpeed * intel * smoothReach * proximityEase;
+      const accelAlpha = 1.0 - Math.exp(-6.5 * dt);
+
       let curIdx = i;
-      for (let k = 0; k < 7 && curIdx >= 0; k++) {
+      for (let k = 0; k < 8 && curIdx >= 0; k++) {
         const n = this.nodes[curIdx];
         if (n.isRoot) break;
         if (k < 4) n.hasSurfaceHoldfast = false;
-        const weight = Math.pow(0.68, k);
-        n.pos.addScaledVector(toTarget, lungeStep * weight);
-        // Never dive into the floor while lunging!
-        n.pos.y = Math.max(n.pos.y, 0.22 * weight + n.radius + 0.02);
-        n.sapPulse = Math.max(n.sapPulse, 0.48 * weight);
+        const chainWeight = Math.pow(0.72, k);
+        const desVx = toTarget.x * targetSpeed * chainWeight;
+        const desVy = toTarget.y * targetSpeed * chainWeight;
+        const desVz = toTarget.z * targetSpeed * chainWeight;
+        n.vel.x += (desVx - n.vel.x) * accelAlpha;
+        n.vel.y += (desVy - n.vel.y) * accelAlpha;
+        n.vel.z += (desVz - n.vel.z) * accelAlpha;
+        n.sapPulse = Math.max(n.sapPulse, 0.36 * chainWeight * smoothReach);
         curIdx = n.parentIdx;
       }
-      tip.forward.lerp(toTarget, THREE.MathUtils.clamp(dt * 14, 0, 1)).normalize();
+      tip.forward.lerp(toTarget, THREE.MathUtils.clamp(dt * 6.0, 0, 1)).normalize();
 
-      // Contact Check -> LATCH ONTO UNIQUE NON-OVERLAPPING POINT ON THE MOVING OBJECT!
+      // True Physical Surface Contact Check (NO 16cm jump — touches smoothly at 3.5cm!)
       const liveDistToCenter = tip.pos.distanceTo(bestBody.position);
-      if (liveDistToCenter <= bestBody.radius + 0.16) {
+      if (liveDistToCenter <= bestBody.radius + tip.radius + 0.042) {
         const surfDir = this._vA.subVectors(tip.pos, bestBody.position).normalize();
         if (surfDir.lengthSq() < 0.1) surfDir.set(0, 1, 0);
         const worldContact = bestBody.position
           .clone()
           .addScaledVector(surfDir, bestBody.radius + tip.radius * 1.15);
 
-        tip.pos.copy(worldContact);
         tip.hunterState = 'LATCHED';
+        tip.latchBlend = 0.15;
         tip.attachedBodyId = bestBody.id;
         tip.attachedLocalPos
           .copy(worldContact)
@@ -1434,11 +1726,20 @@ export class VineSimulationEngine {
     }
   }
 
+  private smoothRestoreChainRestLengths(tipIdx: number, dt: number): void {
+    const rate = Math.min(1.0, dt * 1.8);
+    let cur = tipIdx;
+    for (let k = 0; k < 10 && cur >= 0; k++) {
+      const nd = this.nodes[cur];
+      nd.restLen += (nd.targetSegLen - nd.restLen) * rate;
+      cur = nd.parentIdx;
+    }
+  }
+
   private propagateReachCompliance(tipIdx: number, blend: number): void {
-    if (blend <= 0.001) return;
+    if (blend <= 0.0005) return;
     let cur = tipIdx;
     for (let k = 0; k < 11 && cur >= 0; k++) {
-      // Basal 3 nodes near root stay upright & supportive so the stalk never flops onto the floor!
       const n = this.nodes[cur];
       const baseGuard = THREE.MathUtils.clamp((n.depth - 2) / 5, 0.08, 1.0);
       const val = blend * Math.pow(0.86, k) * baseGuard;
@@ -1454,13 +1755,7 @@ export class VineSimulationEngine {
     tip.hunterCooldown = cooldownSec;
     tip.targetBodyId = null;
     tip.attachedBodyId = null;
-
-    // Restore rest lengths along distal internodes
-    let cur = tipIdx;
-    for (let k = 0; k < 10 && cur >= 0; k++) {
-      this.nodes[cur].restLen = this.nodes[cur].targetSegLen;
-      cur = this.nodes[cur].parentIdx;
-    }
+    tip.latchBlend = 0;
 
     for (let s = this.tendrilSprings.length - 1; s >= 0; s--) {
       const sp = this.tendrilSprings[s];
@@ -1480,21 +1775,24 @@ export class VineSimulationEngine {
   }
 
   // ===========================================================================
-  // 3. SHAPE-MATCHED XPBD PHYSICS + EXACT CAPSULE-VS-CAPSULE NON-INTERSECTION
+  // 3. MOTION-GATED CRITICALLY-DAMPED PHYSICS + EXACT CAPSULE NON-INTERSECTION
   // ===========================================================================
 
   private stepPhysicsAndConstraints(dt: number, elapsed: number): void {
-    const damping = 0.86;
-    const gravY = -8.5 * dt * dt;
+    const gravY = -8.5;
     const windAmp = this.params.windStrength;
+    const hasWind = windAmp > 0.005;
 
-    // A. Verlet Integration + Hädrich et al. (2017) Shape-Matching Rest Pose Restoration!
+    // A. Motion-Gated Integration:
+    //    If a node is NOT reaching/relaxing (`compliance == 0`), NOT severed, and `windStrength == 0`,
+    //    it stays 100.0000% STILL at its curved biological `restPos` (ZERO random frame movement!).
     for (let i = 0; i < this.nodes.length; i++) {
       const n = this.nodes[i];
 
       if (n.isRoot) {
         this.getWorldRestPos(n, n.pos);
         n.prevPos.copy(n.pos);
+        n.vel.set(0, 0, 0);
         continue;
       }
 
@@ -1503,64 +1801,67 @@ export class VineSimulationEngine {
         continue;
       }
 
-      const spec = getVineSpeciesSpec(n.speciesId);
-      const compliance = this.nodeFreeCompliance[i]; // 0 = stationary rest pose, 1 = active reach/grab
-
       if (n.severed) {
-        // Detached pruned branch falls naturally under full Verlet gravity
-        const vx = (n.pos.x - n.prevPos.x) * 0.95;
-        const vy = (n.pos.y - n.prevPos.y) * 0.95;
-        const vz = (n.pos.z - n.prevPos.z) * 0.95;
+        n.vel.multiplyScalar(Math.exp(-1.5 * dt));
+        n.vel.y += gravY * dt;
         n.prevPos.copy(n.pos);
-        n.pos.x += vx;
-        n.pos.y += vy + gravY;
-        n.pos.z += vz;
+        n.pos.addScaledVector(n.vel, dt);
         continue;
       }
 
-      // Stationary surface-anchored stems (walls, columns, arches & creeping floor stolons)
-      // stay 100% locked where they grew unless actively reaching or pulled by the user!
-      if (n.hasSurfaceHoldfast && compliance < 0.05) {
-        this.getWorldRestPos(n, n.pos);
+      const compliance = this.nodeFreeCompliance[i];
+      this.getWorldRestPos(n, this._vA);
+      const dx = this._vA.x - n.pos.x;
+      const dy = this._vA.y - n.pos.y;
+      const dz = this._vA.z - n.pos.z;
+      const distToRestSq = dx * dx + dy * dy + dz * dz;
+
+      // STRICT STILLNESS INVARIANT (ONLY locks once genuinely settled within 0.4mm of restPos —
+      // NEVER teleports a displaced vine across space in 1 frame!):
+      if (
+        compliance <= 0.0005 &&
+        (!hasWind || n.hasSurfaceHoldfast) &&
+        distToRestSq < 0.0004 * 0.0004 &&
+        n.vel.lengthSq() < 0.005 * 0.005
+      ) {
+        n.pos.copy(this._vA);
         n.prevPos.copy(n.pos);
+        n.vel.set(0, 0, 0);
         continue;
       }
 
-      const vx = (n.pos.x - n.prevPos.x) * damping;
-      const vy = (n.pos.y - n.prevPos.y) * damping;
-      const vz = (n.pos.z - n.prevPos.z) * damping;
       n.prevPos.copy(n.pos);
 
-      // Gentle canopy breeze ONLY on elevated unattached tips (ZERO floor slithering!)
-      const heightMask = THREE.MathUtils.clamp((n.pos.y - 0.45) / 1.2, 0, 1);
-      const gustScale = heightMask * (1.0 - n.lignification * 0.85) * 0.0012 * windAmp;
-      const gustX = Math.sin(elapsed * 1.9 + n.id * 0.37) * gustScale;
-      const gustZ = Math.cos(elapsed * 1.5 + n.id * 0.53) * gustScale;
+      // Critically-damped spring back toward curved restPos whenever relaxing or under gentle wind!
+      // Ensures silky-smooth ~1.5s glide-back with ZERO rubber-band snap and ZERO overshoot!
+      const omega = THREE.MathUtils.lerp(3.2, 0.75, compliance);
 
-      n.pos.x += vx + gustX;
-      n.pos.y += vy + gravY * compliance * 0.25;
-      n.pos.z += vz + gustZ;
+      let ax = omega * omega * dx - 2.0 * omega * n.vel.x;
+      let ay = omega * omega * dy - 2.0 * omega * n.vel.y + gravY * compliance * 0.1;
+      let az = omega * omega * dz - 2.0 * omega * n.vel.z;
 
-      // Shape-Matching Pull toward Biological Rest Pose (`restPos`)!
-      // When compliance == 0 (idle), stems hold their clean poised upright arch with zero flopping!
-      this.getWorldRestPos(n, this._vA);
-      if (
-        spec.canReachMovingObjects &&
-        n.children.length === 0 &&
-        compliance < 0.1
-      ) {
-        // Subtle, dignified apical breathing poise (+-1.2cm high in the air, never on the floor!)
-        const breath = elapsed * 1.6 + n.circumnutationPhase;
-        this._vA.x += Math.cos(breath) * 0.012 * heightMask;
-        this._vA.z += Math.sin(breath) * 0.012 * heightMask;
+      if (hasWind && !n.hasSurfaceHoldfast) {
+        const heightMask = THREE.MathUtils.clamp((n.pos.y - 0.45) / 1.2, 0, 1);
+        const wMag = heightMask * (1.0 - n.lignification * 0.85) * 0.55 * windAmp;
+        ax += Math.sin(elapsed * 1.6 + n.id * 0.37) * wMag;
+        az += Math.cos(elapsed * 1.3 + n.id * 0.53) * wMag;
       }
-      const shapeStiff = spec.shapeMatchStiffness * (1.0 - compliance * 0.92) * 0.45;
-      if (shapeStiff > 0.001) {
-        n.pos.lerp(this._vA, shapeStiff);
+
+      n.vel.x += ax * dt;
+      n.vel.y += ay * dt;
+      n.vel.z += az * dt;
+
+      // Cap velocity smoothly (2.1 m/s -> <= 35mm per 60Hz frame) so nothing can ever whip or snap
+      const vSq = n.vel.lengthSq();
+      const maxV = 2.1;
+      if (vSq > maxV * maxV) {
+        n.vel.multiplyScalar(maxV / Math.sqrt(vSq));
       }
+
+      n.pos.addScaledVector(n.vel, dt);
     }
 
-    // B. Interactive User Grab & Pull Constraint
+    // B. Smooth Interactive User Grab & Pull Constraint
     if (
       this.userGrabbedNodeIdx >= 0 &&
       this.userGrabbedNodeIdx < this.nodes.length &&
@@ -1568,128 +1869,169 @@ export class VineSimulationEngine {
     ) {
       const gn = this.nodes[this.userGrabbedNodeIdx];
       gn.hasSurfaceHoldfast = false;
-      gn.pos.lerp(this.userGrabTarget, 0.7);
+      gn.pos.lerp(this.userGrabTarget, 1.0 - Math.exp(-16.0 * dt));
     }
 
-    // C. Iterative XPBD Rod + Bending + SDF + Capsule-vs-Capsule Non-Intersection Solver!
-    const iterations = 5;
+    // C. Iterative XPBD Rod + SDF + Capsule-vs-Capsule Non-Intersection Solver!
+    //    NOTE: NO Laplacian midpoint straightener — preserves 100% of curved vine shapes!
+    //    Idle segments (`pIdle && nIdle`) are left untouched so idle stems stay 100% motionless!
+    const iterations = 4;
     for (let iter = 0; iter < iterations; iter++) {
+      // Smoothly cap per-iteration rod correction (<= 22mm) so a taut vine wraps smoothly
+      // around columns instead of tunneling across a column's center axis in 1 frame!
       for (let i = 0; i < this.nodes.length; i++) {
         const n = this.nodes[i];
         if (n.parentIdx < 0) continue;
 
-        const p = this.nodes[n.parentIdx];
+        const pIdx = n.parentIdx;
+        const p = this.nodes[pIdx];
+
+        const pAtRest =
+          this.getWorldRestPos(p, this._vB).distanceToSquared(p.pos) < 0.0005 * 0.0005;
+        const nAtRest =
+          this.getWorldRestPos(n, this._vC).distanceToSquared(n.pos) < 0.0005 * 0.0005;
+
+        const pIdle =
+          p.isRoot ||
+          (!p.severed &&
+            p.hunterState !== 'LATCHED' &&
+            pIdx !== this.userGrabbedNodeIdx &&
+            this.nodeFreeCompliance[pIdx] <= 0.0005 &&
+            pAtRest &&
+            (!hasWind || p.hasSurfaceHoldfast));
+        const nIdle =
+          n.isRoot ||
+          (!n.severed &&
+            n.hunterState !== 'LATCHED' &&
+            i !== this.userGrabbedNodeIdx &&
+            this.nodeFreeCompliance[i] <= 0.0005 &&
+            nAtRest &&
+            (!hasWind || n.hasSurfaceHoldfast));
+
+        if (pIdle && nIdle) continue;
+
         this._vA.subVectors(n.pos, p.pos);
         const d = this._vA.length() || 1e-5;
-        const rest = Math.max(0.015, n.restLen);
-        const err = (d - rest) / d;
+        const rest = Math.max(0.008, n.restLen);
+        const rawDelta = d - rest;
+        const clampedDelta = THREE.MathUtils.clamp(rawDelta, -0.012, 0.012);
+        const err = clampedDelta / d;
 
-        const pFixed =
-          p.isRoot ||
-          p.hunterState === 'LATCHED' ||
-          n.parentIdx === this.userGrabbedNodeIdx ||
-          (p.hasSurfaceHoldfast && this.nodeFreeCompliance[n.parentIdx] < 0.05 && !p.severed);
-        const nFixed =
-          n.isRoot ||
-          n.hunterState === 'LATCHED' ||
-          i === this.userGrabbedNodeIdx ||
-          (n.hasSurfaceHoldfast && this.nodeFreeCompliance[i] < 0.05 && !n.severed);
+        const pFixed = pIdle || p.hunterState === 'LATCHED' || pIdx === this.userGrabbedNodeIdx;
+        const nFixed = nIdle || n.hunterState === 'LATCHED' || i === this.userGrabbedNodeIdx;
 
         if (!pFixed && !nFixed) {
           p.pos.addScaledVector(this._vA, err * 0.42);
           n.pos.addScaledVector(this._vA, -err * 0.58);
         } else if (pFixed && !nFixed) {
-          n.pos.addScaledVector(this._vA, -err * 0.96);
+          n.pos.addScaledVector(this._vA, -err * 0.9);
         } else if (!pFixed && nFixed) {
-          p.pos.addScaledVector(this._vA, err * 0.96);
-        }
-
-        // Smooth Angular Bending Stiffness (prevents sharp folding or self-knotting!)
-        if (iter < 3 && p.parentIdx >= 0 && !pFixed && !nFixed) {
-          const gp = this.nodes[p.parentIdx];
-          const midX = (gp.pos.x + n.pos.x) * 0.5;
-          const midY = (gp.pos.y + n.pos.y) * 0.5;
-          const midZ = (gp.pos.z + n.pos.z) * 0.5;
-          const bend = 0.22;
-          p.pos.x += (midX - p.pos.x) * bend;
-          p.pos.y += (midY - p.pos.y) * bend;
-          p.pos.z += (midZ - p.pos.z) * bend;
+          p.pos.addScaledVector(this._vA, err * 0.9);
         }
       }
 
-      // Static Architecture & Moving Rigid-Body SDF Pushout
+      // Static Architecture & Moving Rigid-Body SDF Pushout (ONLY on active/moving nodes
+      // OR when a moving body collides with a stationary vine!)
       for (let i = 0; i < this.nodes.length; i++) {
         const n = this.nodes[i];
         if (n.isRoot || n.hunterState === 'LATCHED') continue;
 
-        const minY = n.radius + 0.012;
-        if (n.pos.y < minY) {
-          n.pos.y = minY;
-          // High friction on floor for severed cuttings so fallen twigs stop dead instead of sliding!
-          if (n.severed) {
-            n.prevPos.x = THREE.MathUtils.lerp(n.prevPos.x, n.pos.x, 0.65);
-            n.prevPos.z = THREE.MathUtils.lerp(n.prevPos.z, n.pos.z, 0.65);
+        const isActive =
+          n.severed ||
+          this.nodeFreeCompliance[i] > 0.0005 ||
+          (hasWind && !n.hasSurfaceHoldfast);
+
+        if (isActive) {
+          const minY = n.radius + 0.014;
+          if (n.pos.y < minY) {
+            n.pos.y = minY;
+            if (n.vel.y < 0) n.vel.y = 0;
+            if (n.severed) {
+              n.vel.x *= 0.72;
+              n.vel.z *= 0.72;
+            }
+          }
+
+          const sdf = this.arena.queryClosestSupport(n.pos);
+          const clearance = n.radius + 0.012;
+          if (sdf.distance < clearance) {
+            n.pos.addScaledVector(sdf.normal, clearance - sdf.distance);
+            n.surfaceNormal.copy(sdf.normal);
           }
         }
 
-        const sdf = this.arena.queryClosestSupport(n.pos);
-        const clearance = n.radius + 0.012;
-        if (sdf.distance < clearance) {
-          n.pos.addScaledVector(sdf.normal, clearance - sdf.distance);
-          n.surfaceNormal.copy(sdf.normal);
-        }
-
-        for (let b = 0; b < this.arena.movingBodies.length; b++) {
-          const body = this.arena.movingBodies[b];
-          if (n.attachedBodyId === body.id || n.rootBodyId === body.id) continue;
-          this._vB.subVectors(n.pos, body.position);
-          const dist = this._vB.length();
-          const minR = body.radius + n.radius + 0.022;
-          if (dist > 1e-4 && dist < minR) {
-            this._vB.divideScalar(dist);
-            n.pos.addScaledVector(this._vB, minR - dist);
+        // Moving rigid-body pushout (when an orb/crate physically bumps into a vine)
+        if (!n.hasSurfaceHoldfast) {
+          for (let b = 0; b < this.arena.movingBodies.length; b++) {
+            const body = this.arena.movingBodies[b];
+            if (n.attachedBodyId === body.id || n.rootBodyId === body.id) continue;
+            this._vB.subVectors(n.pos, body.position);
+            const dist = this._vB.length();
+            const minR = body.radius + n.radius + 0.02;
+            if (dist > 1e-4 && dist < minR) {
+              this._vB.divideScalar(dist);
+              n.pos.addScaledVector(this._vB, minR - dist);
+            }
           }
         }
       }
 
-      // Exact Capsule-vs-Capsule Inter-Vine & Self-Vine Non-Intersection Pass!
-      if (iter >= 1) {
+      if (iter >= 2) {
         this.rebuildSpatialHash();
         this.resolveInterVineCapsuleCollisions(false);
       }
     }
-    // Final 4 polish passes of exact capsule separation so zero residual penetration remains even in dense clusters
-    for (let p = 0; p < 4; p++) {
+
+    // Smooth per-frame velocity/step limiter on non-latched nodes so no topological or column-wrap pop can EVER occur
+    for (let i = 0; i < this.nodes.length; i++) {
+      const n = this.nodes[i];
+      if (n.isRoot || n.severed || n.hunterState === 'LATCHED' || i === this.userGrabbedNodeIdx) {
+        continue;
+      }
+      this._vA.subVectors(n.pos, n.prevPos);
+      const stepDist = this._vA.length();
+      if (stepDist > 0.042) {
+        n.pos.copy(n.prevPos).addScaledVector(this._vA, 0.042 / stepDist);
+      }
+    }
+
+    for (let p = 0; p < 2; p++) {
       this.rebuildSpatialHash();
       this.resolveInterVineCapsuleCollisions(false);
     }
 
-    // D. Update Forward Tangents, Strain Visualization & Stress-Induced Breaking
+    // D. Update Tangents, Strain Visualization & Stress-Induced Breaking
     for (let i = 0; i < this.nodes.length; i++) {
       const n = this.nodes[i];
       if (n.parentIdx < 0) continue;
       const p = this.nodes[n.parentIdx];
       this._vA.subVectors(n.pos, p.pos);
       const len = this._vA.length() || 1e-4;
-      n.forward.copy(this._vA).divideScalar(len);
+      // Only update forward on actively moving/growing segments so mature bark frames never shimmer!
+      if (this.nodeFreeCompliance[i] > 0.0005 || n.severed || hasWind) {
+        n.forward.copy(this._vA).divideScalar(len);
+      }
 
       const rest = Math.max(0.03, n.restLen);
-      const rawStrain = Math.max(0, (len - rest) / rest);
-      n.strain = THREE.MathUtils.lerp(n.strain, rawStrain, 0.35);
+      const stretchRatio = Math.max(0, (len - rest) / rest);
+      n.strain = THREE.MathUtils.lerp(n.strain, stretchRatio, 0.25);
 
-      if (!n.severed && n.age > 0.4) {
-        const spec = getVineSpeciesSpec(n.speciesId);
-        if (rawStrain > spec.breakStrainThreshold * this.params.breakThresholdScale * 1.25) {
-          if (this.userGrabbedNodeIdx === i) this.userGrabbedNodeIdx = -1;
-          this.severSubtreeAt(i, true);
-        }
+      const spec = getVineSpeciesSpec(n.speciesId);
+      const maxStrain = spec.breakStrainThreshold * this.params.breakThresholdScale;
+      if (
+        !n.severed &&
+        n.depth > 2 &&
+        stretchRatio > maxStrain * 1.45 &&
+        this.userGrabbedNodeIdx >= 0
+      ) {
+        this.severSubtreeAt(i, true);
       }
     }
   }
 
   /**
-   * Resolves ALL 3D Capsule-vs-Capsule Overlaps across Non-Adjacent Vine Segments!
-   * Guarantees zero stem-stem and self-stem intersections.
+   * Exact 3D Capsule-vs-Capsule Collision Solver across all non-adjacent stem segments.
+   * Guarantees zero stem-stem and self-stem intersections without causing jitter.
    */
   private resolveInterVineCapsuleCollisions(alsoUpdateRestPose: boolean): void {
     const count = this.nodes.length;
@@ -1715,7 +2057,6 @@ export class VineSimulationEngine {
               if (j > i) {
                 const b1 = this.nodes[j];
                 const b0Idx = b1.parentIdx;
-                // Skip segments that share a vertex (parent-child or sibling junction!)
                 if (
                   b0Idx >= 0 &&
                   a0Idx !== j &&
@@ -1726,7 +2067,6 @@ export class VineSimulationEngine {
                   const maxRadSum =
                     Math.max(a0.radius, a1.radius) + Math.max(b0.radius, b1.radius) + 0.01;
 
-                  // Fast AABB reject before exact segment-segment closest points
                   if (
                     Math.abs(mx - (b0.pos.x + b1.pos.x) * 0.5) < 0.28 + maxRadSum &&
                     Math.abs(my - (b0.pos.y + b1.pos.y) * 0.5) < 0.28 + maxRadSum &&
@@ -1742,14 +2082,13 @@ export class VineSimulationEngine {
                     );
                     const radA = THREE.MathUtils.lerp(a0.radius, a1.radius, res.s);
                     const radB = THREE.MathUtils.lerp(b0.radius, b1.radius, res.t);
-                    const minSep = radA + radB + 0.006;
+                    const minSep = radA + radB + 0.005;
 
                     if (res.distSq < minSep * minSep) {
                       const d = Math.sqrt(res.distSq);
                       if (d > 1e-5) {
                         this._sep.subVectors(this._cA, this._cB).divideScalar(d);
                       } else {
-                        // Deterministic perpendicular fallback when segments are exactly collinear/crossing
                         this._sep.crossVectors(a1.forward, b1.forward);
                         if (this._sep.lengthSq() < 1e-5) this._sep.set(0, 1, 0);
                         else this._sep.normalize();
@@ -1757,9 +2096,6 @@ export class VineSimulationEngine {
 
                       const overlap = minSep - d;
 
-                      // Exact XPBD Capsule-vs-Capsule Lagrange Multiplier Denominator:
-                      // Mature surface-anchored stems have weight 0 so they NEVER drift on walls/floors;
-                      // younger/growing/reaching stems route 100% cleanly around them!
                       const nodeWeight = (nd: VineNode, idx: number, otherAge: number): number => {
                         if (nd.isRoot || nd.hunterState === 'LATCHED') return 0;
                         if (
@@ -1778,8 +2114,6 @@ export class VineSimulationEngine {
                       let wB0 = nodeWeight(b0, b0Idx, a0.age);
                       let wB1 = nodeWeight(b1, j, a1.age);
 
-                      // Fallback if two mature wall/column stems thickened into contact via Pipe Model:
-                      // Younger (or higher-ID tie-broken) stem yields cleanly while older stem stays 0-drift!
                       if (wA0 + wA1 + wB0 + wB1 < 1e-5) {
                         const aYields =
                           a1.age < b1.age - 1e-4 ||
@@ -1802,25 +2136,27 @@ export class VineSimulationEngine {
                         res.t * res.t * wB1;
 
                       if (denom > 1e-6) {
-                        const lambda = (overlap * 1.03) / denom;
+                        const lambda = (overlap * 1.02) / denom;
                         if (wA0 > 0) a0.pos.addScaledVector(this._sep, lambda * oma * wA0);
                         if (wA1 > 0) a1.pos.addScaledVector(this._sep, lambda * res.s * wA1);
                         if (wB0 > 0) b0.pos.addScaledVector(this._sep, -lambda * omb * wB0);
                         if (wB1 > 0) b1.pos.addScaledVector(this._sep, -lambda * res.t * wB1);
                       }
 
-                      // Keep floor clearance intact after separation
                       if (a0.pos.y < a0.radius + 0.01) a0.pos.y = a0.radius + 0.01;
                       if (a1.pos.y < a1.radius + 0.01) a1.pos.y = a1.radius + 0.01;
                       if (b0.pos.y < b0.radius + 0.01) b0.pos.y = b0.radius + 0.01;
                       if (b1.pos.y < b1.radius + 0.01) b1.pos.y = b1.radius + 0.01;
 
-                      // Plastic rest-pose adaptation (Hädrich et al. 2017):
-                      // Adapt restPos & holdfastPos out of neighbor capsules for all non-lunging stems
-                      // so shape-matching NEVER pulls stems back into intersection!
                       const adaptNodeRest = (nd: VineNode, w: number) => {
                         if (w <= 0 || nd.isRoot || nd.severed) return;
-                        if (nd.hunterState === 'PURSUING' || nd.hunterState === 'LATCHED') return;
+                        if (
+                          nd.hunterState === 'PURSUING' ||
+                          nd.hunterState === 'LATCHED' ||
+                          nd.hunterState === 'COOLDOWN'
+                        ) {
+                          return;
+                        }
                         nd.restPos.copy(nd.pos);
                         if (nd.hasSurfaceHoldfast) nd.holdfastPos.copy(nd.pos);
                         this.syncNodeLocalRestOnBody(nd);
@@ -1842,36 +2178,39 @@ export class VineSimulationEngine {
   }
 
   // ===========================================================================
-  // 4. PIPE-MODEL SECONDARY CAMBIAL THICKENING & DECOMPOSED CUTTING CLEANUP
+  // 4. SMOOTH PIPE-MODEL SECONDARY CAMBIAL THICKENING & DECOMPOSED CLEANUP
   // ===========================================================================
 
-  private recomputePipeModelRadii(): void {
+  private computeTargetPipeRadii(applyImmediately: boolean): void {
     for (let i = this.nodes.length - 1; i >= 0; i--) {
       const n = this.nodes[i];
       const spec = getVineSpeciesSpec(n.speciesId);
       if (n.children.length === 0) {
-        n.radius = spec.tipRadius * (0.65 + 0.35 * (n.restLen / n.targetSegLen));
+        n.targetRadius = spec.tipRadius * (0.65 + 0.35 * (n.restLen / n.targetSegLen));
       } else {
         let sumPow = 0;
         for (let c = 0; c < n.children.length; c++) {
           const ch = this.nodes[n.children[c]];
-          if (ch) sumPow += Math.pow(ch.radius, spec.pipeExponent);
+          sumPow += Math.pow(ch.targetRadius, spec.pipeExponent);
         }
-        const piped = Math.pow(sumPow, 1.0 / spec.pipeExponent) * 1.032;
-        n.radius = Math.min(spec.maxRadius, Math.max(spec.tipRadius, piped));
+        const piped = Math.pow(sumPow, 1 / spec.pipeExponent) * 1.032;
+        n.targetRadius = Math.min(spec.maxRadius, Math.max(n.targetRadius, piped));
+      }
+      if (applyImmediately) {
+        n.radius = n.targetRadius;
       }
     }
   }
 
   private compactDecomposedSeveredNodes(): void {
-    let hasExpired = false;
+    let hasDead = false;
     for (let i = 0; i < this.nodes.length; i++) {
       if (this.nodes[i].severed && this.nodes[i].severTimer <= 0) {
-        hasExpired = true;
+        hasDead = true;
         break;
       }
     }
-    if (!hasExpired) return;
+    if (!hasDead) return;
 
     const remap = new Int32Array(this.nodes.length).fill(-1);
     const keptNodes: VineNode[] = [];
@@ -1884,10 +2223,11 @@ export class VineSimulationEngine {
 
     for (let i = 0; i < keptNodes.length; i++) {
       const n = keptNodes[i];
-      if (n.parentIdx >= 0) n.parentIdx = remap[n.parentIdx];
+      n.parentIdx = n.parentIdx >= 0 ? remap[n.parentIdx] : -1;
       const newChildren: number[] = [];
-      for (const c of n.children) {
-        if (remap[c] >= 0) newChildren.push(remap[c]);
+      for (let c = 0; c < n.children.length; c++) {
+        const mapped = remap[n.children[c]];
+        if (mapped >= 0) newChildren.push(mapped);
       }
       n.children = newChildren;
     }
@@ -2072,7 +2412,8 @@ export class VineSimulationEngine {
     let cRootlet = 0;
     let cThorn = 0;
 
-    const wind = this.params.windStrength;
+    // Zero leaf/flower oscillation unless user explicitly raises Wind Turbulence > 0!
+    const wind = this.params.windStrength > 0.005 ? this.params.windStrength : 0;
 
     for (let i = 0; i < this.organs.length; i++) {
       const o = this.organs[i];
@@ -2080,12 +2421,13 @@ export class VineSimulationEngine {
       const n = this.nodes[o.nodeIdx];
       const spec = getVineSpeciesSpec(n.speciesId);
 
-      const flutter = Math.sin(elapsed * 3.1 + o.phase + n.pos.x * 1.4) * 0.09 * wind;
+      const flutter =
+        wind > 0 ? Math.sin(elapsed * 2.6 + o.phase + n.pos.x * 1.4) * 0.07 * wind : 0;
 
       if (o.kind === 'WISTERIA_RACEME') {
         if (cRaceme >= 900) continue;
-        const swayX = Math.sin(elapsed * 1.8 + o.phase) * 0.11 * wind;
-        const swayZ = Math.cos(elapsed * 1.4 + o.phase * 1.3) * 0.09 * wind;
+        const swayX = wind > 0 ? Math.sin(elapsed * 1.6 + o.phase) * 0.08 * wind : 0;
+        const swayZ = wind > 0 ? Math.cos(elapsed * 1.3 + o.phase * 1.3) * 0.07 * wind : 0;
         this._quat.setFromEuler(new THREE.Euler(swayX, o.azimuth, swayZ));
         this._scale.setScalar(o.scale);
         this._mat4.compose(n.pos, this._quat, this._scale);
@@ -2095,9 +2437,9 @@ export class VineSimulationEngine {
 
       if (o.kind === 'LANTERN_POD') {
         if (cLantern >= 800) continue;
-        const sway = Math.sin(elapsed * 2.1 + o.phase) * 0.1 * wind;
+        const sway = wind > 0 ? Math.sin(elapsed * 1.8 + o.phase) * 0.08 * wind : 0;
         this._quat.setFromEuler(new THREE.Euler(sway, o.azimuth, -sway * 0.7));
-        const pulseScale = o.scale * (1.0 + n.sapPulse * 0.22);
+        const pulseScale = o.scale * (1.0 + n.sapPulse * 0.14);
         this._scale.setScalar(pulseScale);
         this._mat4.compose(n.pos, this._quat, this._scale);
         this.lanternPodMesh.setMatrixAt(cLantern++, this._mat4);
@@ -2121,128 +2463,136 @@ export class VineSimulationEngine {
         .addScaledVector(this._u2, Math.sin(o.azimuth))
         .normalize();
 
-      if (o.kind === 'IVY_LEAF' || o.kind === 'LUX_LEAF' || o.kind === 'WISTERIA_LEAF') {
-        if (n.hasSurfaceHoldfast) {
-          radialDir.lerp(n.surfaceNormal, 0.48).normalize();
-        }
-        const attachPos = this._vC.copy(n.pos).addScaledVector(radialDir, n.radius * 0.92);
-        this._quat.setFromUnitVectors(this._forwardZ, radialDir);
-        this._quat2.setFromAxisAngle(this._u1, flutter - o.tilt * 0.35);
-        this._quat.multiply(this._quat2);
-        this._scale.setScalar(o.scale);
-        this._mat4.compose(attachPos, this._quat, this._scale);
-
-        this._colA.setHex(o.nodeIdx % 2 === 0 ? spec.leafPrimaryHex : spec.leafSecondaryHex);
-
-        if (o.kind === 'LUX_LEAF') {
-          if (cLux < 1600) {
-            this.luxLeafMesh.setMatrixAt(cLux, this._mat4);
-            this.luxLeafMesh.setColorAt(cLux, this._colA);
-            cLux++;
-          }
-        } else if (o.kind === 'WISTERIA_LEAF') {
-          if (cWisLeaf < MAX_ORGANS_PER_BATCH) {
-            this.wisteriaLeafMesh.setMatrixAt(cWisLeaf, this._mat4);
-            this.wisteriaLeafMesh.setColorAt(cWisLeaf, this._colA);
-            cWisLeaf++;
-          }
-        } else if (cIvy < MAX_ORGANS_PER_BATCH) {
-          this.ivyLeafMesh.setMatrixAt(cIvy, this._mat4);
-          this.ivyLeafMesh.setColorAt(cIvy, this._colA);
-          cIvy++;
-        }
-      } else if (o.kind === 'PASSION_FLOWER') {
-        if (cPassFlower >= 800) continue;
-        const faceDir = radialDir.clone().lerp(this._sunDir, 0.45).normalize();
-        const attachPos = this._vC.copy(n.pos).addScaledVector(faceDir, n.radius + 0.015);
-        this._quat.setFromUnitVectors(this._up, faceDir);
-        this._scale.setScalar(o.scale);
-        this._mat4.compose(attachPos, this._quat, this._scale);
-        this.passionFlowerMesh.setMatrixAt(cPassFlower++, this._mat4);
-      } else if (o.kind === 'THORN_SPINE') {
-        if (cThorn >= 2200) continue;
-        const attachPos = this._vC.copy(n.pos).addScaledVector(radialDir, n.radius * 0.9);
-        this._quat.setFromUnitVectors(this._up, radialDir);
-        this._scale.setScalar(o.scale);
-        this._mat4.compose(attachPos, this._quat, this._scale);
-        this.thornSpineMesh.setMatrixAt(cThorn++, this._mat4);
-      }
-    }
-
-    let cClaw = 0;
-    for (let i = 0; i < this.nodes.length && cClaw < 256; i++) {
-      const n = this.nodes[i];
-      if (n.severed || n.isRoot || n.children.length > 0 || n.speciesId !== 'PREDATORY_SNARE') {
+      if (o.kind === 'THORN_SPINE') {
+        if (cThorn >= 2600) continue;
+        const thornDir = this._vC
+          .copy(radialDir)
+          .addScaledVector(n.forward, -0.45)
+          .normalize();
+        this._quat.setFromUnitVectors(this._up, thornDir);
+        this._vA.copy(n.pos).addScaledVector(radialDir, n.radius * 0.88);
+        this._scale.setScalar(o.scale * (0.75 + n.radius * 12));
+        this._mat4.compose(this._vA, this._quat, this._scale);
+        this.thornMesh.setMatrixAt(cThorn++, this._mat4);
         continue;
       }
-      this._quat.setFromUnitVectors(this._forwardZ, n.forward);
-      const jawFlare =
-        n.hunterState === 'PURSUING'
-          ? 1.38
-          : n.hunterState === 'LATCHED'
-            ? 0.88
-            : 1.05;
-      this._scale.set(jawFlare, jawFlare, 1.15);
-      this._mat4.compose(n.pos, this._quat, this._scale);
-      this.clawHeadMesh.setMatrixAt(cClaw++, this._mat4);
+
+      if (o.kind === 'PASSION_FLOWER') {
+        if (cPassFlower >= 600) continue;
+        const bloomDir = this._vC.copy(radialDir).addScaledVector(this._up, 0.5).normalize();
+        this._quat.setFromUnitVectors(this._up, bloomDir);
+        this._vA.copy(n.pos).addScaledVector(radialDir, n.radius + 0.03);
+        this._scale.setScalar(o.scale);
+        this._mat4.compose(this._vA, this._quat, this._scale);
+        this.passionFlowerMesh.setMatrixAt(cPassFlower++, this._mat4);
+        continue;
+      }
+
+      const leafDir = this._vC
+        .copy(radialDir)
+        .multiplyScalar(0.85)
+        .addScaledVector(this._sunDir, 0.38)
+        .addScaledVector(this._up, 0.25 + flutter)
+        .normalize();
+
+      this._quat.setFromUnitVectors(new THREE.Vector3(0, 0, 1), leafDir);
+      this._vA.copy(n.pos).addScaledVector(radialDir, n.radius * 0.9);
+      this._scale.setScalar(o.scale);
+      this._mat4.compose(this._vA, this._quat, this._scale);
+
+      this._colA.setHex(spec.leafPrimaryHex);
+      this._colB.setHex(spec.leafSecondaryHex);
+      const youngTint = 1.0 - n.lignification;
+      this._colA.lerp(this._colB, youngTint * 0.65 + (o.phase / (Math.PI * 2)) * 0.25);
+
+      if (o.kind === 'LUX_LEAF') {
+        if (cLux < 2200) {
+          this.luxLeafMesh.setMatrixAt(cLux, this._mat4);
+          this.luxLeafMesh.setColorAt(cLux, this._colA);
+          cLux++;
+        }
+      } else if (o.kind === 'WISTERIA_LEAF') {
+        if (cWisLeaf < 3200) {
+          this.wisteriaLeafMesh.setMatrixAt(cWisLeaf, this._mat4);
+          this.wisteriaLeafMesh.setColorAt(cWisLeaf, this._colA);
+          cWisLeaf++;
+        }
+      } else if (cIvy < MAX_ORGANS_PER_BATCH) {
+        this.ivyLeafMesh.setMatrixAt(cIvy, this._mat4);
+        this.ivyLeafMesh.setColorAt(cIvy, this._colA);
+        cIvy++;
+      }
     }
 
-    let cSpring = 0;
-    for (let s = 0; s < this.tendrilSprings.length && cSpring < 600; s++) {
+    // Goriely-Gerbode Dual-Helix Perversion Tendril Springs
+    let cTendrilL = 0;
+    let cTendrilR = 0;
+    for (let s = 0; s < this.tendrilSprings.length; s++) {
       const sp = this.tendrilSprings[s];
       if (!sp.active || sp.fromNodeIdx < 0 || sp.fromNodeIdx >= this.nodes.length) continue;
-      const fromNode = this.nodes[sp.fromNodeIdx];
-      if (fromNode.severed) continue;
+      if (cTendrilL >= 600 || cTendrilR >= 600) break;
 
-      let endPt = sp.staticAnchorPos;
+      const startPos = this.nodes[sp.fromNodeIdx].pos;
+      const endPos = this._vB;
       if (sp.toBodyId) {
         const body = this.findMovingBody(sp.toBodyId);
         if (!body) continue;
-        endPt = this._vA
+        endPos
           .copy(sp.localBodyOffset)
           .applyQuaternion(body.quaternion)
           .add(body.position);
+      } else {
+        endPos.copy(sp.staticAnchorPos);
       }
 
-      const span = this._vB.subVectors(endPt, fromNode.pos);
-      const len = span.length();
-      if (len < 0.03 || len > 2.4) continue;
+      const span = this._vC.subVectors(endPos, startPos);
+      const totalLen = span.length();
+      if (totalLen < 0.03 || totalLen > 2.8) continue;
 
-      this._quat.setFromUnitVectors(this._forwardZ, span.divideScalar(len));
-      const radialScale = THREE.MathUtils.clamp(1.25 - len * 0.35, 0.55, 1.35);
-      this._scale.set(radialScale, radialScale, len);
-      this._mat4.compose(fromNode.pos, this._quat, this._scale);
-      this.perversionSpringMesh.setMatrixAt(cSpring++, this._mat4);
+      const midPoint = this._vA.copy(startPos).addScaledVector(span, 0.5);
+      const axisDir = span.divideScalar(totalLen);
+      this._quat.setFromUnitVectors(this._up, axisDir);
+
+      const halfLen = totalLen * 0.5;
+      const radialTightness = THREE.MathUtils.clamp(1.15 - totalLen * 0.32, 0.45, 1.3);
+
+      this._scale.set(radialTightness, halfLen, radialTightness);
+      this._mat4.compose(startPos, this._quat, this._scale);
+      this.tendrilHelixLeftMesh.setMatrixAt(cTendrilL++, this._mat4);
+
+      this._scale.set(-radialTightness, halfLen, radialTightness);
+      this._mat4.compose(midPoint, this._quat, this._scale);
+      this.tendrilHelixRightMesh.setMatrixAt(cTendrilR++, this._mat4);
     }
 
-    const syncInst = (im: THREE.InstancedMesh, count: number, hasColors = false) => {
+    const syncBatch = (im: THREE.InstancedMesh, count: number) => {
       im.count = count;
       im.instanceMatrix.needsUpdate = true;
-      if (hasColors && im.instanceColor) im.instanceColor.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
     };
 
-    syncInst(this.ivyLeafMesh, cIvy, true);
-    syncInst(this.luxLeafMesh, cLux, true);
-    syncInst(this.wisteriaLeafMesh, cWisLeaf, true);
-    syncInst(this.racemeMesh, cRaceme);
-    syncInst(this.passionFlowerMesh, cPassFlower);
-    syncInst(this.lanternPodMesh, cLantern);
-    syncInst(this.rootletPadMesh, cRootlet);
-    syncInst(this.thornSpineMesh, cThorn);
-    syncInst(this.clawHeadMesh, cClaw);
-    syncInst(this.perversionSpringMesh, cSpring);
+    syncBatch(this.ivyLeafMesh, cIvy);
+    syncBatch(this.luxLeafMesh, cLux);
+    syncBatch(this.wisteriaLeafMesh, cWisLeaf);
+    syncBatch(this.racemeMesh, cRaceme);
+    syncBatch(this.passionFlowerMesh, cPassFlower);
+    syncBatch(this.lanternPodMesh, cLantern);
+    syncBatch(this.rootletPadMesh, cRootlet);
+    syncBatch(this.thornMesh, cThorn);
+    syncBatch(this.tendrilHelixLeftMesh, cTendrilL);
+    syncBatch(this.tendrilHelixRightMesh, cTendrilR);
   }
 
   private buildOrthonormalBasis(
     n: THREE.Vector3,
-    u1: THREE.Vector3,
-    u2: THREE.Vector3
+    outU: THREE.Vector3,
+    outV: THREE.Vector3
   ): void {
     if (Math.abs(n.y) < 0.92) {
-      u1.set(-n.z, 0, n.x).normalize();
+      outU.set(-n.z, 0, n.x).normalize();
     } else {
-      u1.set(1, 0, 0);
+      outU.set(1, 0, 0);
     }
-    u2.crossVectors(n, u1).normalize();
+    outV.crossVectors(n, outU).normalize();
   }
 }
