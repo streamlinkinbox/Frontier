@@ -272,7 +272,7 @@ export class ExpeditionHud {
             <button class="hud-btn mode-btn" id="btn-cranes" style="border-color:#4bd8ff;color:#b8f0ff">[K] CRANES (5)</button>
             <button class="hud-btn mode-btn" id="btn-robots" style="border-color:#72f59d;color:#c7ffda">[I] ROBOTS (5)</button>
             <button class="hud-btn mode-btn" id="btn-factory" style="border-color:#ff944d;color:#ffd2b3">[O] FACTORY (6)</button>
-            <button class="hud-btn mode-btn" id="btn-containers" style="border-color:#c8a24b;color:#ffe9b0">[X] CONTAINERS (14)</button>
+            <button class="hud-btn mode-btn" id="btn-containers" style="border-color:#c8a24b;color:#ffe9b0">[X] CONTAINERS (18)</button>
             <button class="hud-btn mode-btn" id="btn-lights" style="border-color:#ffb648;color:#ffd899">[L] LIGHTS (17)</button>
             <button class="hud-btn" id="btn-summon-car">[T] PLACE CAR HERE</button>
             <button class="hud-btn" id="btn-audio">[M] AUDIO: OFF</button>

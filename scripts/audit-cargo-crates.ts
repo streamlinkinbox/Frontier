@@ -45,6 +45,10 @@ const NOMINAL: Partial<Record<CargoCrateId, [number, number, number]>> = {
   TANK_CONTAINER_20FT: [6.058, 2.438, 2.591],
   SIDE_DOOR_40FT: [12.192, 2.438, 2.591],
   HALF_HEIGHT_20FT: [6.058, 2.438, 1.29],
+  OPEN_SIDE_20FT: [6.058, 2.438, 2.591],
+  VENTILATED_20FT: [6.058, 2.438, 2.591],
+  REEFER_20FT: [6.058, 2.438, 2.591],
+  WORKSHOP_OFFICE_20FT: [6.058, 2.438, 2.591],
 };
 
 interface Fault {

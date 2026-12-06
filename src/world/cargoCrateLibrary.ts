@@ -30,6 +30,10 @@ export type CargoCrateId =
   | 'PLYWOOD_CRATE_INDUSTRIAL'
   | 'MILITARY_WEAPON_CRATE'
   | 'SLATTED_EXPORT_CRATE'
+  | 'OPEN_SIDE_20FT'
+  | 'VENTILATED_20FT'
+  | 'REEFER_20FT'
+  | 'WORKSHOP_OFFICE_20FT'
   | 'MONOLITH_ERGO_CRATE'
   | 'MONOLITH_ERGO_PALLET';
 
@@ -374,7 +378,7 @@ export const CARGO_CRATE_CATALOG: CargoCrateSpec[] = [
   },
   {
     id: 'PLYWOOD_CRATE_INDUSTRIAL',
-    index: 10,
+    index: 14,
     code: 'CRT-PLY',
     name: 'Industrial Plywood Case',
     family: 'TIMBER CRATE',
@@ -392,7 +396,7 @@ export const CARGO_CRATE_CATALOG: CargoCrateSpec[] = [
   },
   {
     id: 'MILITARY_WEAPON_CRATE',
-    index: 11,
+    index: 15,
     code: 'CRT-MIL',
     name: 'Military Ordnance Chest',
     family: 'TIMBER CRATE',
@@ -410,7 +414,7 @@ export const CARGO_CRATE_CATALOG: CargoCrateSpec[] = [
   },
   {
     id: 'SLATTED_EXPORT_CRATE',
-    index: 12,
+    index: 16,
     code: 'CRT-SLT',
     name: 'Slatted Export Crate',
     family: 'TIMBER CRATE',
@@ -427,8 +431,80 @@ export const CARGO_CRATE_CATALOG: CargoCrateSpec[] = [
     targetOffsetY: 0.5,
   },
   {
-    id: 'MONOLITH_ERGO_CRATE',
+    id: 'OPEN_SIDE_20FT',
+    index: 10,
+    code: 'ISO-20OS',
+    name: '20ft Full-Side-Opening Container',
+    family: 'ISO CONTAINER',
+    summary:
+      'The whole side hinges up as one leaf, held on a full-length piano hinge and propped open on two gas struts, so a crane can load the full length of the box. Two lock rods and a pair of over-centre catches dog it shut.',
+    length: ISO_L_20,
+    width: ISO_W,
+    height: ISO_H,
+    doors: '1 full-length side leaf on a piano hinge, 110° upward',
+    locks: '2 lock rods, 2 over-centre catches, 2 gas struts',
+    defaultCamDist: 11.5,
+    defaultCamPitch: 0.2,
+    defaultCamYaw: -1.05,
+    targetOffsetY: 1.3,
+  },
+  {
+    id: 'VENTILATED_20FT',
+    index: 11,
+    code: 'ISO-20VT',
+    name: '20ft Ventilated Container',
+    family: 'ISO CONTAINER',
+    summary:
+      'For coffee, cocoa and hides, which have to breathe in transit. Louvre vents up both side walls and through the door leaves, each with its own weather hood, plus the same four-rod door gear.',
+    length: ISO_L_20,
+    width: ISO_W,
+    height: ISO_H,
+    doors: 'Twin end leaves with louvred vents',
+    locks: '4 lock rods per leaf, vent hoods screwed down',
+    defaultCamDist: 11.0,
+    defaultCamPitch: 0.16,
+    defaultCamYaw: -0.7,
+    targetOffsetY: 1.3,
+  },
+  {
+    id: 'REEFER_20FT',
+    index: 12,
+    code: 'ISO-20RF',
+    name: '20ft Refrigerated Container',
+    family: 'ISO CONTAINER',
+    summary:
+      'The short reefer: insulated 20ft box with its own integral refrigeration plant in the nose, a T-section aluminium floor to return the air, and recessed flush lock gear so nothing fouls a pallet going in.',
+    length: ISO_L_20,
+    width: ISO_W,
+    height: ISO_H,
+    doors: 'Twin insulated end leaves, 180° swing',
+    locks: '4 recessed lock rods per leaf, flush handles',
+    defaultCamDist: 11.0,
+    defaultCamPitch: 0.18,
+    defaultCamYaw: -0.66,
+    targetOffsetY: 1.3,
+  },
+  {
+    id: 'WORKSHOP_OFFICE_20FT',
     index: 13,
+    code: 'ISO-20WS',
+    name: '20ft Workshop / Site Office Container',
+    family: 'ISO CONTAINER',
+    summary:
+      'A modified dry van fitted out as a site office: a personnel door cut into the side with its own frame, lock and closer, two windows with steel shutters, a small canopy over the door, and a cable entry with its own isolator.',
+    length: ISO_L_20,
+    width: ISO_W,
+    height: ISO_H,
+    doors: 'Personnel side door + twin end leaves',
+    locks: 'Cylinder mortice lock, door closer, shutter hasps',
+    defaultCamDist: 11.0,
+    defaultCamPitch: 0.2,
+    defaultCamYaw: -1.15,
+    targetOffsetY: 1.3,
+  },
+  {
+    id: 'MONOLITH_ERGO_CRATE',
+    index: 17,
     code: 'ERG-MNL',
     name: 'Monolith Ergonomic Transit Crate',
     family: 'ERGONOMIC',
@@ -446,7 +522,7 @@ export const CARGO_CRATE_CATALOG: CargoCrateSpec[] = [
   },
   {
     id: 'MONOLITH_ERGO_PALLET',
-    index: 14,
+    index: 18,
     code: 'ERG-PLT',
     name: 'Monolith Ergonomic Modular Pallet Box',
     family: 'ERGONOMIC',
@@ -933,6 +1009,10 @@ export class CargoCrateLibrary {
       roof?: 'flat' | 'open';
       walls?: 'corrugated' | 'insulated';
       floor?: 'steel' | 'wood' | 'tee';
+      /** Leave one side wall out, because that wall is the door. 1 = omit the +Z wall. */
+      omitSide?: 1 | -1;
+      /** Cut a doorway into one side wall. */
+      sideOpening?: { side: 1 | -1; width: number; x: number };
     }
   ): { shell: THREE.Group; twistlocks: THREE.Vector3[]; interior: THREE.Group } {
     const shell = new THREE.Group();
@@ -944,8 +1024,36 @@ export class CargoCrateLibrary {
     const skinMat = this.tint(baseHex, this.mats.corrugated);
     const skinMatB = this.tint(baseHex, this.mats.shellB);
 
-    // Side walls.
+    // Side walls. A side-opening unit leaves one out, because that wall is the door; a site-office unit
+    // gets a doorway cut into it.
+    const omit = opts.omitSide ?? 0;
     for (const s of [-1, 1]) {
+      if (omit === s) continue;
+      const open = opts.sideOpening;
+      if (open && open.side === s) {
+        // Wall built as four pieces round the doorway: below it, above it, and a pier each side.
+        const doorH = H - 0.28;
+        const halfW = open.width * 0.5;
+        const pieces: Array<[number, number, number, number]> = [
+          // [width along X, height, centreX, centreY]
+          [L - CORNER * 2, 0.14, 0, 0.07], // cill
+          [L - CORNER * 2, H - 0.14 - doorH, 0, doorH + (H - doorH - 0.14) * 0.5], // header
+          [hl - CORNER - (open.x + halfW), doorH, (open.x + halfW + (hl - CORNER)) * 0.5, 0.14 + doorH * 0.5],
+          [open.x - halfW - (-hl + CORNER), doorH, ((open.x - halfW) + (-hl + CORNER)) * 0.5, 0.14 + doorH * 0.5],
+        ];
+        for (const [w, h, cx, cy] of pieces) {
+          const piece = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), skinMat);
+          piece.position.set(cx, cy, s * (hw - 0.025));
+          shell.add(piece);
+        }
+        // The doorway is framed by the shell, but it still needs its posts and rails.
+        for (const sx of [-1, 1]) {
+          const rail = this.buildFrameRail(L - CORNER * 2, false);
+          rail.position.set(0, sx > 0 ? H - 0.10 : 0.09, s * (hw - 0.073));
+          shell.add(rail);
+        }
+        continue;
+      }
       const wall = new THREE.Mesh(new THREE.BoxGeometry(L - CORNER * 2, H - CORNER * 2, 0.05), skinMat);
       wall.position.set(0, H * 0.5, s * (hw - 0.025));
       shell.add(wall);
@@ -1853,6 +1961,380 @@ export class CargoCrateLibrary {
       //     · the shell is slightly tapered so empty units nest, which is what makes them cheap to
       //       return, and it is chamfered at the top so the next unit self-locates as it is stacked.
       // =========================================================================================
+      // ---------------------------------------------------------------------------------------
+      // A 20ft box whose whole side hinges up on a full-length piano hinge, propped on gas struts.
+      // ---------------------------------------------------------------------------------------
+      case 'OPEN_SIDE_20FT': {
+        const hex = CONTAINER_PALETTE[1];
+        // Build the shell without its +Z wall: that wall IS the door.
+        const builtSide = this.buildIsoShell(spec.length, spec.width, spec.height, {
+          hex,
+          floor: 'wood',
+          omitSide: 1,
+        });
+        root.add(builtSide.shell);
+        root.add(builtSide.interior);
+        twistlocks = builtSide.twistlocks;
+
+        // The leaf: the whole side panel plus its top and bottom rails.
+        const leafW = spec.width - 0.06;
+        const leafH = spec.height - CORNER * 2 - 0.02;
+        const leafPivot = new THREE.Group();
+        // Piano hinge along the top edge, so the leaf lifts outward and up about its own top rail.
+        leafPivot.position.set(0, spec.height - 0.12, hw - 0.09);
+        const skin = this.tint(hex, this.mats.corrugated);
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(spec.length - CORNER * 2, leafH, 0.05), skin);
+        panel.position.set(0, -leafH * 0.5, 0);
+        leafPivot.add(panel);
+
+        // Piano hinge: a continuous barrel, drawn as a run of knuckles so it reads at any distance.
+        const knuckles = Math.round((spec.length - 0.4) / 0.09);
+        for (let i = 0; i < knuckles; i++) {
+          const k = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.075, 8), this.mats.hardware);
+          k.rotation.z = Math.PI * 0.5;
+          k.position.set(-spec.length * 0.5 + 0.25 + i * ((spec.length - 0.5) / (knuckles - 1)), 0, 0);
+          leafPivot.add(k);
+        }
+        // Frame round the leaf: header, sill, ends.
+        for (const y of [-0.05, -leafH + 0.05]) {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(spec.length - CORNER * 2, 0.09, 0.055), this.mats.frame);
+          rail.position.set(0, y, -0.012);
+          leafPivot.add(rail);
+        }
+        for (const sx of [-1, 1]) {
+          const stile = new THREE.Mesh(new THREE.BoxGeometry(0.07, leafH, 0.055), this.mats.frame);
+          stile.position.set(sx * (spec.length * 0.5 - CORNER - 0.02), -leafH * 0.5, 0);
+          leafPivot.add(stile);
+        }
+        // Its two lock rods, hanging off the leaf, on the outside.
+        for (const sx of [-1, 1]) {
+          const lock = this.buildLockRod(leafH);
+          lock.group.position.set(sx * spec.length * 0.3, -leafH * 0.5, -0.012);
+          leafPivot.add(lock.group);
+          lockCtrls.push({ setRelease: lock.setRelease, probe: lock.probe });
+        }
+        // Over-centre catches at the two ends, which are what actually hold it down.
+        for (const sx of [-1, 1]) {
+          const catchBase = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, 0.05), this.mats.hardware);
+          catchBase.position.set(sx * (spec.length * 0.5 - CORNER - 0.07), -leafH + 0.02, -0.006);
+          leafPivot.add(catchBase);
+          lockCtrls.push({
+            probe: catchBase,
+            setRelease: (v: number) => {
+              catchBase.rotation.x = -THREE.MathUtils.clamp(v, 0, 1) * 0.85;
+            },
+          });
+        }
+        root.add(leafPivot);
+        doors.push({
+          leaf: leafPivot,
+          setAngle: (rad: number) => {
+            // Swings outward and up; on the real unit it is propped on struts at about 110 degrees.
+            const a = THREE.MathUtils.clamp(rad, 0, 1.95);
+            leafPivot.rotation.x = a;
+            // The struts follow the leaf: they lie along the head rail shut and swing out with it.
+            for (const strut of struts) strut.rotation.x = a * 0.85;
+          },
+          min: 0,
+          max: 1.95,
+        });
+        // Gas struts, anchored on the head rail and reaching to the leaf. They extend as the leaf lifts, so
+        // they are rebuilt inside the leaf's own kinematics rather than parked at a fixed angle.
+        const struts: THREE.Group[] = [];
+        for (const sx of [-1, 1]) {
+          const anchor = new THREE.Group();
+          // The strut lies along the head rail with the leaf shut, so it stays under the roof line; as the
+          // leaf lifts, the whole strut swings outboard with it.
+          anchor.position.set(sx * spec.length * 0.3, spec.height - 0.17, hw - 0.12);
+          const body = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.42, 8), this.mats.dark);
+          body.rotation.z = Math.PI * 0.5;
+          body.position.x = -sx * 0.2;
+          anchor.add(body);
+          const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.42, 6), this.mats.brightSteel);
+          rod.rotation.z = Math.PI * 0.5;
+          rod.position.x = -sx * 0.18;
+          anchor.add(rod);
+          for (const dx of [-0.04, 0.04]) {
+            const eye = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.009, 6, 10), this.mats.hardware);
+            eye.rotation.x = Math.PI * 0.5;
+            eye.position.x = dx;
+            anchor.add(eye);
+          }
+          root.add(anchor);
+          struts.push(anchor);
+        }
+        break;
+      }
+
+      // ---------------------------------------------------------------------------------------
+      // Ventilated: louvred vents in the walls and doors, with weather hoods over each.
+      // ---------------------------------------------------------------------------------------
+      case 'VENTILATED_20FT': {
+        const hex = CONTAINER_PALETTE[3];
+        const built = shellFor(hex, { floor: 'wood' });
+        twistlocks = built.twistlocks;
+
+        // Vent clusters: louvre slats recessed in a frame, with a hood above.
+        const addVent = (x: number, y: number, z: number, face: 'SIDE' | 'END', sign: number) => {
+          const g = new THREE.Group();
+          g.position.set(x, y, z);
+          if (face === 'SIDE') g.rotation.y = sign > 0 ? 0 : Math.PI;
+          else g.rotation.y = sign > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+
+          // A pressed surround round the aperture, standing 6 mm off the sheet — the whole vent has to
+          // stay inside the ISO envelope, so the detail is shallow and read by its shading.
+          const OW = 0.40, OH = 0.32, BAR = 0.035;
+          for (const sx of [-1, 1]) {
+            const bar = new THREE.Mesh(new THREE.BoxGeometry(BAR, OH + BAR * 2, 0.026), this.mats.frame);
+            bar.position.set(sx * (OW * 0.5 + BAR * 0.5), 0, -0.007);
+            g.add(bar);
+          }
+          for (const sy of [-1, 1]) {
+            const bar = new THREE.Mesh(new THREE.BoxGeometry(OW, BAR, 0.026), this.mats.frame);
+            bar.position.set(0, sy * (OH * 0.5 + BAR * 0.5), -0.007);
+            g.add(bar);
+          }
+          // Dark backing of the aperture, so the vent reads as an opening and not as a plate.
+          const back = new THREE.Mesh(new THREE.BoxGeometry(OW, OH, 0.006), this.mats.dark);
+          back.position.z = -0.002;
+          g.add(back);
+          // Five louvre slats, cocked over so rain runs off their front lip. Kept flat enough that the
+          // tilted boxes still sit inside the 6 mm allowance.
+          for (let i = 0; i < 5; i++) {
+            const slat = new THREE.Mesh(new THREE.BoxGeometry(OW - 0.012, 0.024, 0.006), this.tint(hex, this.mats.corrugated));
+            slat.position.set(0, OH * 0.5 - 0.038 - i * 0.062, -0.002);
+            slat.rotation.x = 0.25;
+            g.add(slat);
+          }
+          // Weather brow over the head of the surround: a heavier bar, standing slightly proud of the frame.
+          const hood = new THREE.Mesh(new THREE.BoxGeometry(OW + 0.09, 0.03, 0.03), this.mats.hardware);
+          hood.position.set(0, OH * 0.5 + BAR + 0.008, -0.006);
+          g.add(hood);
+          root.add(g);
+        };
+
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            addVent(sx * (hl - 0.55), spec.height * 0.52, sz * (hw - 0.010), 'SIDE', sz);
+          }
+        }
+
+        const d = this.buildTwinEndDoors(spec.width, spec.height, this.mats.door, 4, { hex });
+        d.group.position.x = hl - 0.12;
+        root.add(d.group);
+        doors.push(...d.doors);
+        lockCtrls.push(...d.lockCtrls);
+
+        // Vents in the back wall too, which is where a ventilated box draws its cross-flow from.
+        for (const sx of [-1, 1]) {
+          addVent(-hl + 0.010, spec.height * 0.52, sx * (hw - 0.62), 'END', -1);
+        }
+        break;
+      }
+
+      // ---------------------------------------------------------------------------------------
+      // The short reefer: 20ft insulated box with its plant in the nose.
+      // ---------------------------------------------------------------------------------------
+      case 'REEFER_20FT': {
+        const hex = CONTAINER_PALETTE[6];
+        const built = shellFor(hex, { floor: 'tee', walls: 'insulated' });
+        twistlocks = built.twistlocks;
+
+        // Insulated wall build-up reads as a second inner skin.
+        for (const sz of [-1, 1]) {
+          const inner = new THREE.Mesh(
+            new THREE.BoxGeometry(spec.length - 0.5, spec.height - 0.46, 0.02),
+            this.mats.aluminium
+          );
+          inner.position.set(-0.08, spec.height * 0.5, sz * (hw - 0.14));
+          root.add(inner);
+        }
+
+        // Plant: casing inside the nose, condenser with its cowl and fin stack, control box with a
+        // running light, and the cable entry at the bottom corner.
+        const plant = new THREE.Group();
+        plant.position.set(-hl + 0.3, spec.height * 0.6, 0);
+        plant.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.98, 1.8), this.mats.aluminium));
+        const cowl = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.09, 20), this.mats.dark);
+        cowl.rotation.z = Math.PI * 0.5;
+        cowl.position.set(-0.01, 0.04, -0.4);
+        plant.add(cowl);
+        for (let i = 0; i < 22; i++) {
+          const fin = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.82, 0.012), this.mats.hardware);
+          fin.position.set(0.2, 0.0, -0.8 + i * 0.033);
+          plant.add(fin);
+        }
+        const ctrl = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.28), this.mats.plastic);
+        ctrl.position.set(0.14, 0.34, 0.48);
+        plant.add(ctrl);
+        const led = new THREE.Mesh(
+          new THREE.BoxGeometry(0.008, 0.026, 0.05),
+          new THREE.MeshStandardMaterial({ color: 0x2cff9a, emissive: 0x2cff9a, emissiveIntensity: 2 })
+        );
+        led.position.set(0.215, 0.38, 0.48);
+        plant.add(led);
+        root.add(plant);
+        const cableEntry = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.1, 10), this.mats.frame);
+        cableEntry.position.set(-hl + 0.06, 0.35, hw - 0.3);
+        root.add(cableEntry);
+
+        const d = this.buildTwinEndDoors(spec.width, spec.height, this.mats.aluminium, 4, {
+          insulated: true,
+          hex: 0xd9dee3,
+          handles: 'flush',
+        });
+        d.group.position.x = hl;
+        root.add(d.group);
+        doors.push(...d.doors);
+        lockCtrls.push(...d.lockCtrls);
+        break;
+      }
+
+      // ---------------------------------------------------------------------------------------
+      // Site office: a dry van modified with a personnel door, windows, canopy and power entry.
+      // ---------------------------------------------------------------------------------------
+      case 'WORKSHOP_OFFICE_20FT': {
+        const hex = 0x5c6a5a;
+        // Shell with a doorway cut into the +Z side wall.
+        const soffitW = 0.86;
+        // Door sits off-centre, which leaves a full window bay each side of it.
+        const doorX = -0.4;
+        const builtOffice = this.buildIsoShell(spec.length, spec.width, spec.height, {
+          hex,
+          floor: 'wood',
+          sideOpening: { side: 1, width: soffitW, x: doorX },
+        });
+        root.add(builtOffice.shell);
+        root.add(builtOffice.interior);
+        twistlocks = builtOffice.twistlocks;
+
+        // The personnel door leaf, in its own frame, hung on two butts.
+        const doorH = spec.height - 0.28;
+        const pivot = new THREE.Group();
+        // Hinge axis on the opening's stile, leaf swinging inward-against-the-wall, skin flush.
+        pivot.position.set(doorX - soffitW * 0.5 + 0.02, 0.14, hw - 0.028);
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(soffitW - 0.02, doorH, 0.042), this.mats.plastic);
+        leaf.position.set(soffitW * 0.5 - 0.01, doorH * 0.5, 0);
+        pivot.add(leaf);
+        // Panel mouldings: the glazing bead and the kick plate.
+        const glazing = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.32, 0.012), this.mats.dark);
+        glazing.position.set(soffitW * 0.42, doorH * 0.72, 0.015);
+        pivot.add(glazing);
+        const kick = new THREE.Mesh(new THREE.BoxGeometry(soffitW - 0.06, 0.22, 0.016), this.mats.aluminium);
+        kick.position.set(soffitW * 0.5, 0.14, 0.015);
+        pivot.add(kick);
+        // Lever handle and cylinder, on a backplate.
+        const backplate = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.2, 0.014), this.mats.brightSteel);
+        backplate.position.set(soffitW - 0.1, 1.02, 0.014);
+        pivot.add(backplate);
+        const lever = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.028, 0.03), this.mats.brightSteel);
+        lever.position.set(soffitW - 0.16, 1.06, 0.014);
+        pivot.add(lever);
+        const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.03, 12), this.mats.hardware);
+        knob.rotation.x = Math.PI * 0.5;
+        knob.position.set(soffitW - 0.16, 0.98, 0.014);
+        pivot.add(knob);
+        // Two butts on the hinge edge.
+        for (const hy of [0.22, doorH - 0.22]) {
+          const hinge = this.buildHinge(0.11);
+          hinge.position.set(0.012, hy, -0.022);
+          pivot.add(hinge);
+        }
+        // Overhead closer, body on the frame, arm reaching to the leaf.
+        const closer = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.07, 0.06), this.mats.aluminium);
+        closer.position.set(soffitW * 0.5, doorH - 0.12, -0.03);
+        pivot.add(closer);
+        root.add(pivot);
+        doors.push({
+          leaf: pivot,
+          setAngle: (rad: number) => {
+            const a = THREE.MathUtils.clamp(rad, 0, 1.9);
+            // Swings into the room on its butts, which is how a site door is hung.
+            pivot.rotation.y = -a;
+          },
+          min: 0,
+          max: 1.9,
+        });
+        lockCtrls.push({
+          probe: lever,
+          setRelease: (v: number) => {
+            lever.rotation.x = -THREE.MathUtils.clamp(v, 0, 1) * 0.5;
+          },
+        });
+
+        // Door frame: a pressed steel surround, standing proud like a site-door casing.
+        for (const sx of [-1, 1]) {
+          const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.07, doorH + 0.1, 0.05), this.mats.frame);
+          jamb.position.set(doorX + sx * (soffitW * 0.5 + 0.02), 0.14 + doorH * 0.5, hw - 0.03);
+          root.add(jamb);
+        }
+        const head = new THREE.Mesh(new THREE.BoxGeometry(soffitW + 0.11, 0.07, 0.05), this.mats.frame);
+        head.position.set(doorX, 0.14 + doorH + 0.05, hw - 0.03);
+        root.add(head);
+
+        // Canopy over the door, on two brackets.
+        const canopy = new THREE.Mesh(new THREE.BoxGeometry(soffitW + 0.4, 0.03, 0.42), this.mats.aluminium);
+        // The canopy folds back against the wall, so it travels inside the cube: it is a shelter, not a
+        // protrusion, and a box with a canopy bolted outboard would not stack.
+        canopy.position.set(doorX, spec.height - 0.30, hw - 0.22);
+        canopy.rotation.x = -0.06;
+        root.add(canopy);
+        for (const sx of [-1, 1]) {
+          const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.3), this.mats.frame);
+          bracket.position.set(doorX + sx * (soffitW * 0.5), spec.height - 0.44, hw - 0.16);
+          bracket.rotation.x = 0.6;
+          root.add(bracket);
+        }
+
+        // Windows: glazed apertures with steel shutters folded back against the wall. The two bays are
+        // laid out either side of the door so a folded shutter never fouls the doorway.
+        for (const wx of [-2.0, 1.3]) {
+          const pane = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.52, 0.02), this.mats.dark);
+          pane.position.set(wx, spec.height * 0.62, hw - 0.026);
+          root.add(pane);
+          const surround = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.58, 0.014), this.mats.frame);
+          surround.position.set(wx, spec.height * 0.62, hw - 0.036);
+          root.add(surround);
+          // Shutter folded back against the wall beside its own window, on two strap hinges.
+          const shutter = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.56, 0.014), this.mats.frame);
+          shutter.position.set(wx + 0.76, spec.height * 0.62, hw - 0.014);
+          root.add(shutter);
+          // Folded-back leaf needs a standing edge, or it reads as paint on the wall.
+          for (const sy of [-0.24, 0.24]) {
+            const strap = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, 0.022), this.mats.hardware);
+            strap.position.set(wx + 0.64, spec.height * 0.62 + sy, hw - 0.018);
+            root.add(strap);
+          }
+          // Hasp and staple at the free edge, ready to be locked shut.
+          for (const sy of [-0.19, 0.19]) {
+            const hasp = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.02), this.mats.hardware);
+            hasp.position.set(wx + 1.06, spec.height * 0.62 + sy, hw - 0.012);
+            root.add(hasp);
+          }
+        }
+
+        // Cable entry with an isolator box below it.
+        const iso = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.3, 0.12), this.mats.plastic);
+        iso.position.set(-hl + 0.4, 1.5, hw - 0.065);
+        root.add(iso);
+        const gland = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.09, 8), this.mats.frame);
+        gland.rotation.x = Math.PI * 0.5;
+        gland.position.set(-hl + 0.4, 1.28, hw - 0.05);
+        root.add(gland);
+        // Conduit running down to the ground.
+        const conduit = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.15, 8), this.mats.frame);
+        conduit.position.set(-hl + 0.4, 0.66, hw - 0.02);
+        root.add(conduit);
+
+        // The end doors stay as well, dogged shut.
+        const d = this.buildTwinEndDoors(spec.width, spec.height, this.mats.door, 4, { hex });
+        d.group.position.x = hl - 0.12;
+        root.add(d.group);
+        doors.push(...d.doors);
+        lockCtrls.push(...d.lockCtrls);
+        break;
+      }
+
       case 'MONOLITH_ERGO_CRATE':
       case 'MONOLITH_ERGO_PALLET': {
         const isPallet = id === 'MONOLITH_ERGO_PALLET';
