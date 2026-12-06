@@ -234,6 +234,9 @@ class FrontierSimulationApp {
       onOpenFactoryShowcase: () => {
         this.lightingShowcase.setOpen(true, 'FACTORY');
       },
+      onOpenContainersShowcase: () => {
+        this.lightingShowcase.setOpen(true, 'CONTAINERS');
+      },
       onOpenLightingShowcase: () => {
         this.lightingShowcase.setOpen(true, 'LIGHTING');
       },
@@ -987,6 +990,10 @@ class FrontierSimulationApp {
       }
       if (code === 'KeyO') {
         this.lightingShowcase.toggle('FACTORY');
+        return;
+      }
+      if (code === 'KeyC') {
+        this.lightingShowcase.toggle('CONTAINERS');
         return;
       }
       if (code === 'KeyL') {

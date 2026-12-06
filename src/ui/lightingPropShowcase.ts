@@ -25,6 +25,12 @@ import {
   IndustrialFactorySystemsLibrary,
 } from '../world/industrialFactorySystems';
 import {
+  BuiltCargoCrate,
+  CARGO_CRATE_CATALOG,
+  CargoCrateId,
+  CargoCrateLibrary,
+} from '../world/cargoCrateLibrary';
+import {
   BuiltMegaFoundryProp,
   MEGA_FOUNDRY_PROP_CATALOG,
   MegaFoundryPropId,
@@ -32,7 +38,7 @@ import {
 } from '../world/megaFoundryProps';
 
 type BackdropTheme = 'CHARCOAL' | 'SEAMLESS_GREY' | 'VAULT_NIGHT';
-export type ShowcaseTab = 'FOUNDRY' | 'CRANES' | 'ROBOTS' | 'FACTORY' | 'LIGHTING';
+export type ShowcaseTab = 'FOUNDRY' | 'CRANES' | 'ROBOTS' | 'FACTORY' | 'CONTAINERS' | 'LIGHTING';
 
 export class LightingPropShowcase {
   public isOpen = true;
@@ -43,6 +49,7 @@ export class LightingPropShowcase {
   private readonly robotsLibrary: IndustrialRobotsLibrary;
   private readonly factoryLibrary: IndustrialFactorySystemsLibrary;
   private readonly foundryLibrary: MegaFoundryPropsLibrary;
+  private readonly crateLibrary: CargoCrateLibrary;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly envMap: THREE.Texture;
@@ -62,11 +69,16 @@ export class LightingPropShowcase {
   private activeRobot: BuiltRobotProp | null = null;
   private activeFactory: BuiltFactorySystem | null = null;
   private activeFoundry: BuiltMegaFoundryProp | null = null;
+  private activeCrate: BuiltCargoCrate | null = null;
   private lightingIndex = 0;
   private craneIndex = 0;
   private robotIndex = 0;
   private factoryIndex = 0;
   private foundryIndex = 0;
+  private crateIndex = 0;
+  /** Container door swing, 0..1. Shares the one slider with the other tabs, but is read as a fraction. */
+  private crateDoorOpen = 1;
+  private crateLockRelease = 1;
 
   // Orbit camera state
   private camYaw = -0.62;
@@ -109,6 +121,7 @@ export class LightingPropShowcase {
   private tabCranesBtn!: HTMLButtonElement;
   private tabRobotsBtn!: HTMLButtonElement;
   private tabFactoryBtn!: HTMLButtonElement;
+  private tabContainersBtn!: HTMLButtonElement;
   private tabLightsBtn!: HTMLButtonElement;
   private chipButtons: HTMLButtonElement[] = [];
 
@@ -123,13 +136,15 @@ export class LightingPropShowcase {
     sharedCranesLib?: IndustrialCranesLibrary,
     sharedRobotsLib?: IndustrialRobotsLibrary,
     sharedFactoryLib?: IndustrialFactorySystemsLibrary,
-    sharedFoundryLib?: MegaFoundryPropsLibrary
+    sharedFoundryLib?: MegaFoundryPropsLibrary,
+    sharedCrateLib?: CargoCrateLibrary
   ) {
     this.lightingLibrary = sharedLightingLib;
     this.cranesLibrary = sharedCranesLib || new IndustrialCranesLibrary();
     this.robotsLibrary = sharedRobotsLib || new IndustrialRobotsLibrary();
     this.factoryLibrary = sharedFactoryLib || new IndustrialFactorySystemsLibrary();
     this.foundryLibrary = sharedFoundryLib || new MegaFoundryPropsLibrary();
+    this.crateLibrary = sharedCrateLib || new CargoCrateLibrary();
 
     this.scene = new THREE.Scene();
     this.envMap = createStudioSoftboxEnvMap(renderer);
@@ -243,6 +258,7 @@ export class LightingPropShowcase {
     this.tabCranesBtn.classList.toggle('active', tab === 'CRANES');
     this.tabRobotsBtn.classList.toggle('active', tab === 'ROBOTS');
     this.tabFactoryBtn.classList.toggle('active', tab === 'FACTORY');
+    this.tabContainersBtn.classList.toggle('active', tab === 'CONTAINERS');
     this.tabLightsBtn.classList.toggle('active', tab === 'LIGHTING');
 
     this.rebuildCatalogStrip();
@@ -291,6 +307,19 @@ export class LightingPropShowcase {
       this.hintEl.innerHTML =
         'LMB DRAG: 360° ORBIT &nbsp;·&nbsp; RMB DRAG: PAN &nbsp;·&nbsp; SCROLL: ZOOM (0.16m–13.5m) &nbsp;·&nbsp; [◀ / ▶] CYCLE ALL 6 PROCEDURAL STAIR &amp; PIPING SYSTEMS';
       this.selectFactoryByIndex(this.factoryIndex);
+    } else if (tab === 'CONTAINERS') {
+      // The one slider drives the door swing, and the lock release is slaved to it: the hardware has to
+      // come off before the leaf can move, which is the order the real gear works in.
+      this.actuateBtnEl.style.display = '';
+      this.sliderLabelEl.textContent = 'DOOR SWING / LOCK-ROD RELEASE';
+      this.sliderInputEl.min = '0';
+      this.sliderInputEl.max = '1';
+      this.sliderInputEl.step = '0.01';
+      this.sliderInputEl.value = String(this.crateDoorOpen);
+      this.worldBtnEl.textContent = '[=] SEE CARGO CRATES & CONTAINERS ON MEGASHIPS';
+      this.hintEl.innerHTML =
+        'LMB DRAG: 360° ORBIT &nbsp;·&nbsp; RMB DRAG: PAN &nbsp;·&nbsp; SCROLL: ZOOM &nbsp;·&nbsp; [◀ / ▶] CYCLE ALL 14 CONTAINERS &amp; CRATES';
+      this.selectContainerByIndex(this.crateIndex);
     } else {
       this.actuateBtnEl.style.display = 'none';
       this.sliderLabelEl.textContent = 'LUMINAIRE OUTPUT / DIMMER';
@@ -314,6 +343,8 @@ export class LightingPropShowcase {
       this.selectRobotByIndex(this.robotIndex + delta);
     } else if (this.activeTab === 'FACTORY') {
       this.selectFactoryByIndex(this.factoryIndex + delta);
+    } else if (this.activeTab === 'CONTAINERS') {
+      this.selectContainerByIndex(this.crateIndex + delta);
     } else {
       this.selectLightingByIndex(this.lightingIndex + delta);
     }
@@ -369,6 +400,10 @@ export class LightingPropShowcase {
     if (this.activeFoundry) {
       this.scene.remove(this.activeFoundry.root);
       this.activeFoundry = null;
+    }
+    if (this.activeCrate) {
+      this.scene.remove(this.activeCrate.root);
+      this.activeCrate = null;
     }
   }
 
@@ -495,6 +530,47 @@ export class LightingPropShowcase {
     this.sliderValEl.textContent = `${Math.round(this.craneDeploy * 100)}%`;
 
     this.highlightActiveChip(this.craneIndex);
+  }
+
+  public selectContainerById(id: CargoCrateId): void {
+    this.switchTab('CONTAINERS');
+    const idx = CARGO_CRATE_CATALOG.findIndex((c) => c.id === id);
+    if (idx >= 0) this.selectContainerByIndex(idx);
+  }
+
+  public selectContainerByIndex(index: number): void {
+    const count = CARGO_CRATE_CATALOG.length;
+    this.crateIndex = ((index % count) + count) % count;
+    const spec = CARGO_CRATE_CATALOG[this.crateIndex];
+
+    this.clearActive3DObject();
+    this.ceilingPlateMesh.visible = false;
+    this.floorMesh.position.y = -0.04;
+
+    this.activeCrate = this.crateLibrary.createCrate(spec.id);
+    this.scene.add(this.activeCrate.root);
+
+    // The camera faces the unit's door end, so the hardware is what you land on.
+    this.targetYaw = spec.defaultCamYaw;
+    this.targetPitch = spec.defaultCamPitch;
+    this.targetDist = spec.defaultCamDist;
+    this.targetPan.set(0, spec.targetOffsetY, 0);
+
+    // Yard floodlighting: overcast sky fill plus a warm key, so cadmium and primer both read true.
+    this.fixtureSpot.color.setHex(0xfff0d8);
+    this.fixtureSpot.intensity = 2.6;
+    this.fixturePoint.color.setHex(0xbcd2e8);
+    this.fixturePoint.intensity = 1.1;
+
+    this.indexBadgeEl.textContent = `CRATE ${String(spec.index).padStart(2, '0')} / ${String(count).padStart(2, '0')}`;
+    this.titleEl.textContent = spec.name;
+    this.catEl.textContent = spec.family;
+    this.descEl.textContent = `${spec.summary}  DOORS: ${spec.doors}.  LOCKS: ${spec.locks}.`;
+    this.kelvinBadgeEl.textContent = spec.code;
+    this.sliderValEl.textContent = `${Math.round(this.crateDoorOpen * 100)}%`;
+
+    this.activeCrate.updateKinematics(this.crateDoorOpen, this.crateLockRelease, this.elapsed);
+    this.highlightActiveChip(this.crateIndex);
   }
 
   public selectLightingByIndex(index: number): void {
@@ -642,6 +718,16 @@ export class LightingPropShowcase {
         this.sliderValEl.textContent = `${Math.round(liveDeploy * 100)}%`;
       }
       this.activeFactory.updateKinematics(liveDeploy, this.elapsed);
+    } else if (this.activeTab === 'CONTAINERS' && this.activeCrate) {
+      let liveOpen = this.crateDoorOpen;
+      if (this.autoActuateCrane) {
+        // Dog the gear, hold, open the leaves, then close them again.
+        const cycle = (Math.sin(this.elapsed * 0.55) + 1) * 0.5;
+        liveOpen = THREE.MathUtils.smoothstep(cycle, 0.1, 0.9);
+        this.sliderInputEl.value = liveOpen.toFixed(2);
+        this.sliderValEl.textContent = `${Math.round(liveOpen * 100)}%`;
+      }
+      this.activeCrate.updateKinematics(liveOpen, liveOpen > 0.02 ? 1 : 0, this.elapsed);
     } else if (this.activeTab === 'LIGHTING' && this.activeLighting) {
       const id = this.activeLighting.id;
       const isRigidCeiling =
@@ -710,6 +796,15 @@ export class LightingPropShowcase {
           <span class="lps-chip-k">${f.code}</span>
         </button>`
       ).join('');
+    } else if (this.activeTab === 'CONTAINERS') {
+      this.stripEl.innerHTML = CARGO_CRATE_CATALOG.map(
+        (c, idx) => `
+        <button class="lps-chip ${idx === this.crateIndex ? 'active' : ''}" data-idx="${idx}">
+          <span class="lps-chip-num">#${String(c.index).padStart(2, '0')}</span>
+          <span class="lps-chip-name">${c.name}</span>
+          <span class="lps-chip-k">${c.code}</span>
+        </button>`
+      ).join('');
     } else {
       this.stripEl.innerHTML = LIGHTING_FIXTURE_CATALOG.map(
         (f, idx) => `
@@ -729,6 +824,7 @@ export class LightingPropShowcase {
         else if (this.activeTab === 'CRANES') this.selectCraneByIndex(idx);
         else if (this.activeTab === 'ROBOTS') this.selectRobotByIndex(idx);
         else if (this.activeTab === 'FACTORY') this.selectFactoryByIndex(idx);
+        else if (this.activeTab === 'CONTAINERS') this.selectContainerByIndex(idx);
         else this.selectLightingByIndex(idx);
       });
     });
@@ -749,6 +845,7 @@ export class LightingPropShowcase {
             <button class="lps-tab" id="lps-tab-cranes">CRANES (5)</button>
             <button class="lps-tab" id="lps-tab-robots">ROBOTS (5)</button>
             <button class="lps-tab" id="lps-tab-factory">STAIRS &amp; PIPING (6)</button>
+            <button class="lps-tab" id="lps-tab-containers">CONTAINERS (14)</button>
             <button class="lps-tab" id="lps-tab-lights">LIGHTS (17)</button>
             <a class="lps-tab" href="/vines.html" style="text-decoration:none;border-color:#8ef56a;color:#c9ffba">🌿 VINES DEMO</a>
           </div>
@@ -821,12 +918,14 @@ export class LightingPropShowcase {
     this.tabCranesBtn = el.querySelector('#lps-tab-cranes')!;
     this.tabRobotsBtn = el.querySelector('#lps-tab-robots')!;
     this.tabFactoryBtn = el.querySelector('#lps-tab-factory')!;
+    this.tabContainersBtn = el.querySelector('#lps-tab-containers')!;
     this.tabLightsBtn = el.querySelector('#lps-tab-lights')!;
 
     this.tabFoundryBtn.addEventListener('click', () => this.switchTab('FOUNDRY'));
     this.tabCranesBtn.addEventListener('click', () => this.switchTab('CRANES'));
     this.tabRobotsBtn.addEventListener('click', () => this.switchTab('ROBOTS'));
     this.tabFactoryBtn.addEventListener('click', () => this.switchTab('FACTORY'));
+    this.tabContainersBtn.addEventListener('click', () => this.switchTab('CONTAINERS'));
     this.tabLightsBtn.addEventListener('click', () => this.switchTab('LIGHTING'));
 
     el.querySelector('#lps-prev')!.addEventListener('click', () => this.stepItem(-1));
@@ -923,6 +1022,11 @@ export class LightingPropShowcase {
           this.activeRobot.updateKinematics(val, this.elapsed);
         } else if (this.activeTab === 'FACTORY' && this.activeFactory) {
           this.activeFactory.updateKinematics(val, this.elapsed);
+        } else if (this.activeTab === 'CONTAINERS' && this.activeCrate) {
+          // Slider sits on the door swing; the lock gear comes off as soon as the leaves are asked to move.
+          this.crateDoorOpen = val;
+          this.crateLockRelease = val > 0.02 ? 1 : 0;
+          this.activeCrate.updateKinematics(this.crateDoorOpen, this.crateLockRelease, this.elapsed);
         }
       } else {
         this.applyLightingDimmer(val);
@@ -975,7 +1079,10 @@ export class LightingPropShowcase {
         e.preventDefault();
         e.stopPropagation();
         const factor = Math.exp(e.deltaY * 0.0011);
-        const maxZoom = this.activeTab === 'LIGHTING' ? 4.2 : 15.5;
+        // Containers go up to 40ft (12.2 m) and the camera has to clear the whole unit, so they
+        // get a deeper zoom-out than the machinery tabs.
+        const maxZoom =
+          this.activeTab === 'LIGHTING' ? 4.2 : this.activeTab === 'CONTAINERS' ? 34 : 15.5;
         this.targetDist = THREE.MathUtils.clamp(this.targetDist * factor, 0.16, maxZoom);
       },
       { passive: false }
