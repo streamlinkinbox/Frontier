@@ -642,7 +642,18 @@ export class IndustrialFactorySystemsLibrary {
   public createGratedPlatformDeck(
     lengthX: number,
     widthZ: number,
-    guards: { northZ?: boolean; southZ?: boolean; eastX?: boolean; westX?: boolean }
+    guards: { northZ?: boolean; southZ?: boolean; eastX?: boolean; westX?: boolean },
+    /**
+     * Openings in a guarded edge, so a stair flight can actually enter the deck instead of walking into a
+     * rail. Ranges are in that edge's own running coordinate: X for the north/south (Z) edges, Z for the
+     * east/west (X) edges, measured from the deck centre.
+     */
+    openings?: {
+      northZ?: Array<[number, number]>;
+      southZ?: Array<[number, number]>;
+      eastX?: Array<[number, number]>;
+      westX?: Array<[number, number]>;
+    }
   ): THREE.Group {
     const g = new THREE.Group();
     const frameH = 0.14;
@@ -763,17 +774,52 @@ export class IndustrialFactorySystemsLibrary {
 
     const hx = lengthX * 0.5 - 0.02;
     const hz = widthZ * 0.5 - 0.02;
+
+    /** A guarded edge, broken into the spans left over between its openings. */
+    const addGuardedEdge = (
+      from: THREE.Vector3,
+      to: THREE.Vector3,
+      cuts: Array<[number, number]> | undefined
+    ) => {
+      const along = to.clone().sub(from);
+      const len = along.length();
+      if (len < 1e-6) return;
+      const dir = along.clone().normalize();
+      // -h..+h along the edge, in the caller's range units.
+      const lo = -len * 0.5;
+      const hi = len * 0.5;
+      const sorted = (cuts ?? [])
+        .map(([a, b]) => [Math.min(a, b), Math.max(a, b)] as [number, number])
+        .sort((p, q) => p[0] - q[0]);
+      let cursor = lo;
+      for (const [a, b] of sorted) {
+        const cutFrom = Math.max(lo, a);
+        const cutTo = Math.min(hi, b);
+        if (cutTo <= cursor) continue;
+        if (cutFrom > cursor) {
+          addGuardRun(
+            from.clone().addScaledVector(dir, cursor + len * 0.5),
+            from.clone().addScaledVector(dir, Math.min(cutFrom, hi) + len * 0.5)
+          );
+        }
+        cursor = Math.max(cursor, cutTo);
+      }
+      if (cursor < hi) {
+        addGuardRun(from.clone().addScaledVector(dir, cursor + len * 0.5), to.clone());
+      }
+    };
+
     if (guards.northZ) {
-      addGuardRun(new THREE.Vector3(-hx, 0, -hz), new THREE.Vector3(hx, 0, -hz));
+      addGuardedEdge(new THREE.Vector3(-hx, 0, -hz), new THREE.Vector3(hx, 0, -hz), openings?.northZ);
     }
     if (guards.southZ) {
-      addGuardRun(new THREE.Vector3(-hx, 0, hz), new THREE.Vector3(hx, 0, hz));
+      addGuardedEdge(new THREE.Vector3(-hx, 0, hz), new THREE.Vector3(hx, 0, hz), openings?.southZ);
     }
     if (guards.eastX) {
-      addGuardRun(new THREE.Vector3(hx, 0, -hz), new THREE.Vector3(hx, 0, hz));
+      addGuardedEdge(new THREE.Vector3(hx, 0, -hz), new THREE.Vector3(hx, 0, hz), openings?.eastX);
     }
     if (guards.westX) {
-      addGuardRun(new THREE.Vector3(-hx, 0, -hz), new THREE.Vector3(-hx, 0, hz));
+      addGuardedEdge(new THREE.Vector3(-hx, 0, -hz), new THREE.Vector3(-hx, 0, hz), openings?.westX);
     }
 
     return g;
@@ -790,6 +836,8 @@ export class IndustrialFactorySystemsLibrary {
     topNoseLocal: THREE.Vector3;
     totalRun: number;
     numRisers: number;
+    /** Where the flight's rails land on its own top edge, so a landing can be guarded around them. */
+    railTop: { x: number; z: number; handrailY: number; midrailY: number; radius: number };
   } {
     const group = new THREE.Group();
     group.position.copy(opts.start);
@@ -809,10 +857,12 @@ export class IndustrialFactorySystemsLibrary {
     const slopeAngle = Math.atan2(opts.totalRise, totalRun + treadRun);
     const vDrop = 0.135 / Math.cos(slopeAngle);
 
+    // Stringer extents, hoisted so the handrail builder can find the stringer's top edge for its brackets.
+    const xStartFoot = -0.14;
+    const xTopEnd = totalRun + 0.04;
+
     const buildMiteredStringerSide = (zSide: number): THREE.Group => {
       const sg = new THREE.Group();
-      const xStartFoot = -0.14;
-      const xTopEnd = totalRun + 0.04;
 
       // Exact 2D XY mitered web polygon: flat on floor y=0, sloped parallel edges, plumb top cut!
       const webShape = new THREE.Shape();
@@ -902,75 +952,197 @@ export class IndustrialFactorySystemsLibrary {
     }
 
     // 3. Continuous Smooth-Bent 1.5" Tubular Handrails + Mid-Rails + Closed 180° Return Loops!
+    //
+    //    Everything here is placed from ONE walk-line, so the posts land on the treads, the ball fittings
+    //    land on the rails, and the rails land on the platform rails. The previous version had three seams:
+    //
+    //      · The stanchions stood on a straight chord drawn across the flight, so the bottom of each post
+    //        hung 17-18 cm in the air below the stringer (the side bracket floated below it too). They now
+    //        run from the tread surface up.
+    //      · The top handrail stopped in mid-air at x = totalRun, 9.5 cm outboard of and 8 cm below the
+    //        platform's own guardrail, and the mid-rail stopped 16 cm short of the platform rim — so the
+    //        flight's rails and the deck's rails were two unrelated runs that merely passed each other.
+    //        The flight's crown is now the deck's rail line exactly, and the handrail is bent down into
+    //        the platform mid-rail the way a real formed rail run terminates.
+    //      · A second mid-rail was sunk inside the top handrail over the last ~70 cm (both ended at the
+    //        top), which reads as a doubled tube. The mid-rail now stays at its own height the whole way.
+    //  OSHA puts a stair handrail at 30-38" above the nosing line but a platform guardrail at 42", so the
+    //  two heights legitimately differ and the flight's handrail has to step down into the deck's mid-rail
+    //  at the top. The MID-rail height is shared, though — that is the one the flight's mid-rail continues
+    //  into, so it must match createGratedPlatformDeck's 0.53 exactly or the two runs miss by 45 mm.
+    const RAIL_STAND = 0.90; // stanchion height above the tread surface it stands on
+    const midH = 0.53; // = PLATFORM_RAIL_H * 0.5 in createGratedPlatformDeck
+    const PLATFORM_RAIL_H = 1.06; // must match addGuardRun() in createGratedPlatformDeck
+
+    //  The nosing line: the straight line through the front edge of every tread top. Every rail height in
+    //  this flight is measured off it (that is what "38 inches above the nosings" means), and a stanchion
+    //  is only standing on something if its foot is on or above this line. Interpolating a *chord* between
+    //  tread centres instead is what left the bottom of each post hanging below the stringer.
+    //  Tread i has its top at i*riserH and its front (nosing) edge at x = (i-1)*treadRun - 0.032, so the
+    //  surface under a post at x is the tread whose footprint contains x — stepped, not a straight ramp.
+    //  Past the top nose the walking surface is the platform itself.
+    const walkLine = (x: number): number => {
+      if (x >= totalRun - 1e-6) return opts.totalRise;
+      const i = Math.floor((x + 0.032) / treadRun) + 1;
+      //  Never below the stringer it stands on: on the upper part of the flight the mitered channel's top
+      //  edge overtakes the tread line, and a shoe that low would be buried in the beam.
+      return Math.max(
+        THREE.MathUtils.clamp(i, 1, numRisers - 1) * riserH,
+        stringerTopEdge(x) - 0.004
+      );
+    };
+
+    // Top edge of the sloped channel stringer, in the same local frame.
+    const stringerTopEdge = (x: number): number => {
+      const x0 = xStartFoot;
+      const y0 = vDrop * 0.85;
+      const x1 = xTopEnd - 0.14;
+      const y1 = opts.totalRise + 0.015;
+      const t = THREE.MathUtils.clamp((x - x0) / (x1 - x0), 0, 1);
+      return y0 + (y1 - y0) * t;
+    };
+
     const buildStairHandrailSide = (zSide: number) => {
-      const rz = zSide * (halfW + 0.048);
+      const rz = zSide * (halfW + 0.04);
       const pipeR = 0.019;
-      const railH = 0.965; // OSHA 38" stair handrail height above tread nosings!
-      const midH = 0.485;
+      const xRailStart = -0.04;
+      const xRailEnd = totalRun;
 
-      // Side-mounted vertical stanchions with 2-bolt web brackets & ball-pattern fittings!
-      const numPosts = Math.max(2, Math.ceil((totalRun + 0.2) / 0.85) + 1);
+      // Stanchion x positions, equally spaced along the flight between the end posts.
+      const numPosts = Math.max(2, Math.round((totalRun + 0.2) / 0.85) + 1);
+      const footX: number[] = [];
+      const footY: number[] = [];
       for (let p = 0; p < numPosts; p++) {
-        const frac = p / (numPosts - 1);
-        const px = THREE.MathUtils.lerp(-0.04, totalRun, frac);
-        const baseSlopeY = THREE.MathUtils.lerp(riserH * 0.45, opts.totalRise, frac);
+        const px =
+          numPosts === 1 ? totalRun : THREE.MathUtils.lerp(xRailStart, totalRun, p / (numPosts - 1));
+        footX.push(px);
+        footY.push(walkLine(px));
+      }
 
+      for (let p = 0; p < numPosts; p++) {
+        const px = footX[p];
+        const walk = footY[p];
+
+        //  Post shoe, welded flat ON the tread surface (its underside is the tread it stands on, so nothing
+        //  is buried in the grating). The bracket below picks up from the stringer.
+        const SHOE_T = 0.016;
+        const shoeBottom = walk;
+        const shoeTop = walk + SHOE_T;
+        const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.085, SHOE_T, 0.078), this.structuralGunmetalMat);
+        shoe.position.set(px, walk + SHOE_T * 0.5, zSide * (halfW - 0.004));
+        group.add(shoe);
+
+        //  Bracket from the stringer's top edge up to the shoe — the part that makes the connection read as
+        //  steel-on-steel instead of a post hanging in the air. Clamped so it never inverts at the foot of
+        //  the flight, where the stringer lies flat on the floor.
+        const steelTop = Math.min(stringerTopEdge(px), shoeBottom);
+        if (shoeBottom - steelTop > 0.004) {
+          const h = shoeBottom - steelTop + 0.012;
+          const bracket = new THREE.Mesh(
+            new THREE.BoxGeometry(0.056, h, 0.05),
+            this.structuralGunmetalMat
+          );
+          bracket.position.set(px, steelTop - 0.006 + h * 0.5, zSide * (halfW + 0.014));
+          group.add(bracket);
+        } else {
+          const bracket = new THREE.Mesh(
+            new THREE.BoxGeometry(0.056, 0.076, 0.05),
+            this.structuralGunmetalMat
+          );
+          bracket.position.set(px, shoeBottom - 0.03, zSide * (halfW + 0.014));
+          group.add(bracket);
+        }
+
+        //  Post: 8 mm into the shoe (never through it), up to the rail line.
+        const postBottom = shoeTop - 0.008;
+        const postTop = walk + RAIL_STAND;
         const post = new THREE.Mesh(
-          new THREE.CylinderGeometry(pipeR, pipeR, railH + 0.12, 12),
+          new THREE.CylinderGeometry(pipeR, pipeR, postTop - postBottom, 12),
           this.safetyYellowRailMat
         );
-        post.position.set(px, baseSlopeY + (railH - 0.12) * 0.5, rz);
+        post.position.set(px, (postBottom + postTop) * 0.5, rz);
         group.add(post);
 
-        for (const fy of [midH, railH]) {
+        //  Ball-pattern fittings ON the post axis, at mid-rail and rail height.
+        for (const fy of [midH, RAIL_STAND]) {
           const ball = new THREE.Mesh(
-            new THREE.SphereGeometry(pipeR * 1.38, 12, 10),
+            new THREE.SphereGeometry(pipeR * 1.34, 12, 10),
             this.safetyYellowRailMat
           );
-          ball.position.set(px, baseSlopeY + fy, rz);
+          ball.position.set(px, walk + fy, rz);
           group.add(ball);
         }
 
-        // Side-mount stanchion bracket bolting cleanly into stringer outer flange/web (ZERO floating!)
-        const sideBracket = new THREE.Mesh(
-          new THREE.BoxGeometry(0.056, 0.088, 0.052),
+        //  Post-to-mid-rail collar, so the stanchion visibly carries the mid-rail.
+        const collar = new THREE.Mesh(
+          new THREE.CylinderGeometry(pipeR * 1.18, pipeR * 1.18, 0.03, 12),
           this.structuralGunmetalMat
         );
-        sideBracket.position.set(px, baseSlopeY - 0.065, zSide * (halfW + 0.025));
-        group.add(sideBracket);
+        collar.position.set(px, walk + midH, rz);
+        group.add(collar);
       }
 
-      // Smooth continuous Top Handrail + OSHA 180° Closed Bottom Return Loop into Mid-Rail!
-      const pBotTop = new THREE.Vector3(-0.04, riserH * 0.45 + railH, rz);
-      const pTopKnee = new THREE.Vector3(totalRun, opts.totalRise + railH, rz);
-      const pTopHoriz = new THREE.Vector3(totalRun + 0.16, opts.totalRise + 1.06, rz);
+      //  Rail runs. The flight ascends to the platform, and its rail line is the platform's rail line raised
+      //  by the stair's rail height. So the handrail bends DOWN into the platform mid-rail at the top (a
+      //  formed gooseneck, which is how these runs terminate), and the return at the bottom closes from
+      //  handrail to mid-rail as before.
+      const platRailY = opts.totalRise + PLATFORM_RAIL_H;
+      const platMidY = opts.totalRise + PLATFORM_RAIL_H * 0.5; // = the flight's own mid-rail height, by design
+      const gooseneckLen = Math.min(0.28, Math.max(0.16, (platRailY - (footY[footY.length - 1] + RAIL_STAND)) * 2.2));
+      const kneeX = xRailEnd - gooseneckLen;
 
-      const pBotMid = new THREE.Vector3(-0.04, riserH * 0.45 + midH, rz);
-      const pTopMid = new THREE.Vector3(totalRun + 0.14, opts.totalRise + 0.53, rz);
+      const pBotMid = new THREE.Vector3(xRailStart, walkLine(xRailStart) + midH, rz);
+      const pBotTop = new THREE.Vector3(xRailStart, walkLine(xRailStart) + RAIL_STAND, rz);
+      const pKnee = new THREE.Vector3(kneeX, walkLine(kneeX) + RAIL_STAND, rz);
+      const pTopMid = new THREE.Vector3(xRailEnd, platMidY, rz);
 
-      // Smooth continuous Catmull-Rom / CurvePath with 180° OSHA safety return loop at bottom!
-      const loopPath = new THREE.CurvePath<THREE.Vector3>();
-      loopPath.add(new THREE.LineCurve3(pTopMid, pBotMid));
-      loopPath.add(
+      // Handrail: lower return loop -> up the flight -> gooseneck down to the platform mid-rail.
+      const handPath = new THREE.CurvePath<THREE.Vector3>();
+      handPath.add(
         new THREE.CubicBezierCurve3(
           pBotMid,
-          new THREE.Vector3(-0.24, riserH * 0.45 + midH - 0.06, rz),
-          new THREE.Vector3(-0.24, riserH * 0.45 + railH - 0.06, rz),
+          new THREE.Vector3(xRailStart - 0.20, pBotMid.y - 0.055, rz),
+          new THREE.Vector3(xRailStart - 0.20, pBotTop.y - 0.055, rz),
           pBotTop
         )
       );
-      loopPath.add(new THREE.LineCurve3(pBotTop, pTopKnee));
-      loopPath.add(new THREE.LineCurve3(pTopKnee, pTopHoriz));
-
-      const continuousRailMesh = new THREE.Mesh(
-        new THREE.TubeGeometry(loopPath, 56, pipeR, 12, false),
-        this.safetyYellowRailMat
+      handPath.add(new THREE.LineCurve3(pBotTop, pKnee));
+      handPath.add(
+        new THREE.CubicBezierCurve3(
+          pKnee,
+          new THREE.Vector3(pKnee.x + gooseneckLen * 0.55, pKnee.y + 0.012, rz),
+          new THREE.Vector3(pTopMid.x - 0.05, pTopMid.y + 0.03, rz),
+          pTopMid
+        )
       );
-      group.add(continuousRailMesh);
+      group.add(
+        new THREE.Mesh(new THREE.TubeGeometry(handPath, 64, pipeR, 12, false), this.safetyYellowRailMat)
+      );
+
+      // Mid-rail: from the platform mid-rail back down to where the return loop closes into it.
+      const midPath = new THREE.LineCurve3(pBotMid, pTopMid);
+      group.add(
+        new THREE.Mesh(
+          new THREE.TubeGeometry(midPath, 8, pipeR * 0.88, 12, false),
+          this.safetyYellowRailMat
+        )
+      );
+
     };
 
     if (opts.railLeft !== false) buildStairHandrailSide(-1);
     if (opts.railRight !== false) buildStairHandrailSide(1);
+
+    //  Rail reporting point, expressed relative to the TOP NOSE (the landing's near edge) so a preset can
+    //  cut a matching opening in the landing's guardrail without repeating any of the rail arithmetic.
+    const railZ = halfW + 0.041;
+    const railTop = {
+      x: 0.06, // 6 cm past the nose, i.e. into the landing
+      z: railZ,
+      handrailY: opts.totalRise + 0.90,
+      midrailY: opts.totalRise + 0.485,
+      radius: 0.019,
+    };
 
     // 4. Optional Integrated Top Grated Platform + Anchored W8 H-Beam Support Columns!
     if (opts.topPlatformLength && opts.topPlatformLength > 0.2) {
@@ -1020,6 +1192,7 @@ export class IndustrialFactorySystemsLibrary {
       topNoseLocal: new THREE.Vector3(totalRun, opts.totalRise, 0),
       totalRun,
       numRisers,
+      railTop,
     };
   }
 
@@ -1695,18 +1868,34 @@ export class IndustrialFactorySystemsLibrary {
     });
     root.add(f1.group);
 
-    // Mid-Elevation 180° Switchback Grated Turn-Landing (+X end)
+    //  Mid-Elevation 180° Switchback Grated Turn-Landing (+X end).
+    //
+    //  A switchback landing has to OVERLAP both flights: the two runs start and end at the same X, and it is
+    //  the landing that joins them. Its near edge therefore sits on the flights' near edge, not 0.53 m
+    //  beyond it — parked a half-metre downstream it floated clear of both flights with a gap of open air
+    //  where the doorways should be, and both flights' handrails ran past its ends into nothing.
+    const landLen = 1.06;
     const landW = flightW * 2 + zGap + 0.12;
-    const midLanding = this.createGratedPlatformDeck(1.06, landW, {
-      northZ: true,
-      southZ: true,
-      eastX: true,
-    });
-    midLanding.position.set(-0.95 + f1.totalRun + 0.53, midY, 0);
+    const midNearX = -0.95 + f1.totalRun; // = f2StartX: both flights meet here
+    const midLanding = this.createGratedPlatformDeck(
+      landLen,
+      landW,
+      { northZ: true, southZ: true, eastX: true, westX: true },
+      {
+        //  Both flights open through the landing's west edge (one arrives, one leaves), so that edge is
+        //  guarded everywhere EXCEPT two doorways the width of a flight. Without this the landing's
+        //  guardrail ran straight across both stair mouths and you could not step off the stairs at all.
+        westX: [
+          [zFlight1 - flightW * 0.5 - 0.02, zFlight1 + flightW * 0.5 + 0.02],
+          [zFlight2 - flightW * 0.5 - 0.02, zFlight2 + flightW * 0.5 + 0.02],
+        ],
+      }
+    );
+    midLanding.position.set(midNearX + landLen * 0.5, midY, 0);
     root.add(midLanding);
 
     // Flight 2: Mid Turn-Landing -> Top Catwalk Deck (ascending -X on +Z half!)
-    const f2StartX = -0.95 + f1.totalRun;
+    const f2StartX = midNearX;
     const f2 = this.generateProceduralStairFlight({
       start: new THREE.Vector3(f2StartX, midY, zFlight2),
       totalRise: 1.48,
@@ -1727,8 +1916,10 @@ export class IndustrialFactorySystemsLibrary {
     topDeck.position.set(f2StartX - f2.totalRun - 0.56, topY, 0);
     root.add(topDeck);
 
-    // 4 Structural W-Beam Tower Columns + Turnbuckle Cross-Bracing!
-    const colXs = [f2StartX - f2.totalRun - 0.98, -0.95 + f1.totalRun + 0.94];
+    //  4 Structural W-Beam Tower Columns + Turnbuckle Cross-Bracing.
+    //  The +X pair stands just inside the mid-landing's far corners: 0.94 m out from the flights (i.e. at
+    //  f1.totalRun + 0.94) put them 0.41 m past a 1.06 m landing, so they hung in space beside the deck.
+    const colXs = [f2StartX - f2.totalRun - 0.98, midNearX + landLen - 0.10];
     const colZs = [-landW * 0.5 + 0.1, landW * 0.5 - 0.1];
     for (const cx of colXs) {
       for (const cz of colZs) {
@@ -1762,8 +1953,10 @@ export class IndustrialFactorySystemsLibrary {
     const bridgeLen = 1.18;
     const bridgeW = 0.94;
 
-    // Central Elevated Grated Crossover Bridge + 4 Support Columns!
-    const centerDeck = this.createGratedPlatformDeck(bridgeLen, bridgeW + 0.08, {
+    //  Central Elevated Grated Crossover Bridge + 4 Support Columns.
+    //  The deck is a flight-platform width (stair width + 0.12), not + 0.08: at + 0.08 its guardrails sat
+    //  20 mm inboard of the two flights' rails, so both landings read as a 2 cm jog in the rail line.
+    const centerDeck = this.createGratedPlatformDeck(bridgeLen, bridgeW + 0.12, {
       northZ: true,
       southZ: true,
     });
