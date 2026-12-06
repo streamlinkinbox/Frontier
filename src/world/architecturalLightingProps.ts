@@ -671,6 +671,10 @@ export class ArchitecturalLightingLibrary {
     const teeth = 24;
 
     // 1. Brushed aluminum angled reflector wings with folded outer drip lips
+    //  The wing is a 3.2 mm sheet, so the outline is the bend line offset to both sides of the gauge. Doing
+    //  the offset by hand (dropping y by t instead) leaves the corners uneven at the fold and the lip, and
+    //  at 0.8 mm bevel that is enough for the two wings' faces to come out coplanar where they cross the
+    //  centre. Mitring the offset at each vertex gives a true constant-thickness band.
     const makeWingShape = (sign: number) => {
       const s = new THREE.Shape();
       const t = 0.0032;
@@ -680,12 +684,29 @@ export class ArchitecturalLightingLibrary {
       const yMid = -0.052;
       const xLip = sign * 0.184;
       const yLip = -0.056;
-      s.moveTo(xTop, yTop);
-      s.lineTo(xMid, yMid);
-      s.lineTo(xLip, yLip);
-      s.lineTo(xLip, yLip - t);
-      s.lineTo(xMid - sign * 0.002, yMid - t);
-      s.lineTo(xTop - sign * t * 0.8, yTop - t * 0.7);
+      // Mitred band: offset the bend line to both sides of the gauge, then walk out and back.
+      const bend = [new THREE.Vector2(xTop, yTop), new THREE.Vector2(xMid, yMid), new THREE.Vector2(xLip, yLip)];
+      const outer: THREE.Vector2[] = [];
+      const inner: THREE.Vector2[] = [];
+      for (let i = 0; i < bend.length; i++) {
+        const prev = bend[Math.max(0, i - 1)];
+        const next = bend[Math.min(bend.length - 1, i + 1)];
+        const dirIn = new THREE.Vector2().subVectors(bend[i], prev);
+        const dirOut = new THREE.Vector2().subVectors(next, bend[i]);
+        if (dirIn.lengthSq() === 0) dirIn.copy(dirOut);
+        if (dirOut.lengthSq() === 0) dirOut.copy(dirIn);
+        dirIn.normalize();
+        dirOut.normalize();
+        const nIn = new THREE.Vector2(-dirIn.y, dirIn.x);
+        const nOut = new THREE.Vector2(-dirOut.y, dirOut.x);
+        const mitre = new THREE.Vector2().addVectors(nIn, nOut).normalize();
+        const scale = t * 0.5 / Math.max(0.35, Math.abs(mitre.dot(nOut)));
+        outer.push(new THREE.Vector2(bend[i].x + mitre.x * scale, bend[i].y + mitre.y * scale));
+        inner.push(new THREE.Vector2(bend[i].x - mitre.x * scale, bend[i].y - mitre.y * scale));
+      }
+      s.moveTo(outer[0].x, outer[0].y);
+      for (let i = 1; i < outer.length; i++) s.lineTo(outer[i].x, outer[i].y);
+      for (let i = inner.length - 1; i >= 0; i--) s.lineTo(inner[i].x, inner[i].y);
       s.closePath();
       return s;
     };
@@ -706,13 +727,24 @@ export class ArchitecturalLightingLibrary {
       const bounceMat = makeEmit(0xf5e5cf, 0xffbe73, 0.55, 0.35, {
         metalness: 0.55,
       });
+      //  Polished bounce strip, laid ON the wing's reflective face. It was a 165 x 930 mm blade stood
+      //  upright at x = +-0.098 and merely yawed 42 deg: a plane cannot be turned to follow a slope that
+      //  way, so it cut straight across the cavity and impaled both LED tubes along its whole length.
+      //  The face it should sit against runs (0.036, 0.095) -> (0.165, -0.052); the strip now takes that
+      //  tangent, its width across the span, and its normal off the face's own inward direction.
+      const faceDir = new THREE.Vector3(sign * 0.129, -0.147, 0).normalize();
+      const faceMid = new THREE.Vector3(sign * 0.1005, 0.0215, 0);
+      const inward = new THREE.Vector3(sign * -0.7516, -0.6595, 0).normalize();
+      const stripUp = new THREE.Vector3(0, 0, 1);
+      const stripNormal = new THREE.Vector3().crossVectors(faceDir, stripUp);
+      if (stripNormal.dot(inward) < 0) stripUp.negate();
+      const stripBasis = new THREE.Matrix4().makeBasis(faceDir, stripUp, inward);
       const bounceStrip = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.165, spanL - 0.03),
+        new THREE.PlaneGeometry(0.150, spanL - 0.03),
         bounceMat
       );
-      bounceStrip.position.set(sign * 0.098, 0.018, 0);
-      bounceStrip.rotation.x = Math.PI * 0.5;
-      bounceStrip.rotation.y = sign * 0.74;
+      bounceStrip.quaternion.setFromRotationMatrix(stripBasis);
+      bounceStrip.position.copy(faceMid).addScaledVector(inward, 0.0008 + 0.0008);
       group.add(bounceStrip);
 
       // 2 stainless button-head bolts + inner hex nuts piercing each wing face (as in photo #01)
@@ -767,13 +799,26 @@ export class ArchitecturalLightingLibrary {
 
     for (const zEnd of [-spanL * 0.5 + 0.036, spanL * 0.5 - 0.036]) {
       for (const sign of [-1, 1]) {
-        const gx = sign * gearPitchR;
-        const gy = 0.068;
+        //  Pitch circles TOUCH, they do not coincide. Both gears were centred on +-gearPitchR with pitch
+        //  radius gearPitchR, so their centres were one radius apart and each stood half its own depth
+        //  inside its partner — the two 24-tooth wheels of every pair were one solid lump.
+        //
+        //  The drive wheels sit ABOVE the wing tops, not inside the V. A 92 mm wheel cannot live in a
+        //  67 mm cavity that closes upwards: centred anywhere in it, the disc cuts clean through a wing on
+        //  both flights — and it also swallowed its own hub, axle bolt and cable gripper, which were all
+        //  placed on the gear's centre point. Above the folded lips (y = 0.097) there is clear air out to
+        //  the ceiling, and a pair of exposed spur wheels there reads as the drive of a kinetic fitting.
+        const gearTipR = 0.0462;
+        const gx = sign * 0.047;
+        const gy = 0.150;
         const gearMesh = new THREE.Mesh(gearGeo, this.satinCharcoalMat);
         gearMesh.position.set(gx, gy, zEnd);
         // Half-pitch offset on +1 gear so teeth mesh cleanly into -1 gear valleys!
         gearMesh.rotation.z = sign > 0 ? Math.PI / teeth : 0;
         group.add(gearMesh);
+
+        // Everything that touches the wheel lives OUTBOARD of its 12 mm face, so nothing is buried in it.
+        const sideZ = zEnd + sign * 0.013;
 
         // Machined silver recessed side hub + center hex cap screw
         const hub = new THREE.Mesh(
@@ -792,22 +837,40 @@ export class ArchitecturalLightingLibrary {
         axleBolt.position.set(gx, gy, zEnd);
         group.add(axleBolt);
 
-        // Angled metal linkage arm connecting gear hub down to tube socket
+        //  V-strut linkage back to the tube socket: a vertical riser in the cavity, then a short link into
+        //  the wheel. A single straight arm from the socket to the hub had to cross the wing to get from
+        //  inside the V up to the top edge, so it is bent at the apex instead.
         const tx = sign * 0.056;
         const ty = -0.022;
-        const dx = tx - gx;
-        const dy = ty - gy;
-        const armLen = Math.hypot(dx, dy);
-        const arm = new THREE.Mesh(
-          new THREE.BoxGeometry(0.011, armLen + 0.016, 0.005),
+        const riserX = sign * 0.026;
+        const riser = new THREE.Mesh(
+          new THREE.BoxGeometry(0.010, gy - ty, 0.005),
           this.brushedAluminumMat
         );
-        arm.position.set((gx + tx) * 0.5, (gy + ty) * 0.5, zEnd + (sign > 0 ? 0.011 : -0.011));
-        arm.rotation.z = Math.atan2(dy, dx) - Math.PI * 0.5;
-        group.add(arm);
+        riser.position.set(riserX, (gy + ty) * 0.5, sideZ);
+        group.add(riser);
+
+        const linkLen = Math.abs(gx - riserX) + 0.010;
+        const link = new THREE.Mesh(new THREE.BoxGeometry(linkLen, 0.010, 0.005), this.brushedAluminumMat);
+        link.position.set((gx + riserX) * 0.5, gy, sideZ);
+        group.add(link);
+
+        //  Suspension: a strap climbs the wheel rim outboard of its face to a barrel gripper clear above the
+        //  tooth tips. Hung from the hub centre the gripper was a 5 mm cylinder embedded in the teeth — and
+        //  the strap ran up its whole length, so the gripper sat inside the strap instead of on top of it.
+        //  The strap now stops at the collar's underside and the gripper's 28 mm body stands clear above.
+        const gripperY = gy + gearTipR + 0.045;
+        const strapBottom = gy + gearTipR - 0.004;
+        const strapTop = gripperY - 0.014; // the gripper's lower collar starts 13 mm below its centre
+        const strap = new THREE.Mesh(
+          new THREE.BoxGeometry(0.009, strapTop - strapBottom, 0.003),
+          this.brushedAluminumMat
+        );
+        strap.position.set(gx, (strapTop + strapBottom) * 0.5, sideZ);
+        group.add(strap);
 
         // Machined barrel cable-gripper + vertical stainless suspension wire
-        this.addCableWithBarrelGripper(group, gx, gy + 0.034, zEnd, dropLen);
+        this.addCableWithBarrelGripper(group, gx, gripperY, sideZ, dropLen);
       }
     }
 
@@ -887,20 +950,42 @@ export class ArchitecturalLightingLibrary {
       const plate = new THREE.Mesh(plateGeo, this.brushedAluminumMat);
       group.add(plate);
 
-      // Soft warm grazing highlight on inner flared skirt
+      // Soft warm grazing highlight on the inner flared skirt.
+      //
+      //    Built from the plate's OWN inner face — it runs (0.034, -0.0205) to (0.118, -0.1238) — and oriented
+      //    off that face's frame rather than by stacking two Euler angles, which is what put a 128 mm panel
+      //    through a 96 mm gap: `rotation.x` then `rotation.y` in XYZ order does not lay a plane on a slope.
+      const innerX0 = 0.034;
+      const innerY0 = yBend - 0.0025;
+      const innerX1 = 0.118;
+      const innerY1 = yBot - 0.0018;
+      const runX = innerX1 - innerX0;
+      const runY = innerY1 - innerY0;
+      const runLen = Math.hypot(runX, runY) || 1;
+      const tangent = new THREE.Vector3(runX / runLen, runY / runLen, 0).multiplyScalar(sign);
+      const across = new THREE.Vector3(0, 0, 1);
+      const normal = new THREE.Vector3().crossVectors(tangent, across).normalize();
       const skirtGlow = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.128, widthZ - 0.012),
+        new THREE.PlaneGeometry(runLen - 0.020, widthZ - 0.030),
         makeEmit(0xfff1dc, 0xffd7a4, 0.7, 0.3, { metalness: 0.5 })
       );
-      skirtGlow.position.set(sign * 0.074, -0.071, 0);
-      skirtGlow.rotation.x = Math.PI * 0.5;
-      skirtGlow.rotation.y = sign * 0.69;
-      group.add(skirtGlow);
+      skirtGlow.quaternion.setFromRotationMatrix(
+        new THREE.Matrix4().makeBasis(tangent, across, normal)
+      );
+      // Centre of the inner face, stepped 1.5 mm along its outward normal so the decal floats off the metal.
+      skirtGlow.position.set(
+        sign * ((innerX0 + innerX1) * 0.5 + normal.x * sign * 0.0015),
+        (innerY0 + innerY1) * 0.5 + normal.y * 0.0015,
+        0
+      );
     }
 
-    // Recessed warm-white frosted PMMA diffuser block sandwiched between plates
+    // Recessed warm-white frosted PMMA diffuser block sandwiched between plates.
+    // The plates' inner faces sit at x = +-0.034 and their bevels bring them in another 0.9 mm, so a 67 mm
+    // block was 0.4 mm too wide and stood 0.4 mm THROUGH both plates for the full depth of the sandwich.
+    const innerFace = 0.034 - 0.0009;
     const coreDiffuser = new THREE.Mesh(
-      new THREE.BoxGeometry(0.067, 0.184, widthZ - 0.016),
+      new THREE.BoxGeometry(2 * innerFace - 0.0016, 0.184, widthZ - 0.016),
       makeEmit(0xfffaf2, 0xffe4bc, 2.25, 0.22)
     );
     coreDiffuser.position.set(0, 0.048, 0);
@@ -917,11 +1002,13 @@ export class ArchitecturalLightingLibrary {
 
     // 4 internal stainless standoff pins + dual braided silver suspension cables
     for (const zOff of [-0.082, 0.082]) {
+      // The block's top face is at y = 0.048 + 0.092 = 0.140. A bushing centred at 0.146 stood 3 mm down
+      // into it; seat it ON the block instead.
       const bushing = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.006, 0.006, 0.018, 16),
+        new THREE.CylinderGeometry(0.006, 0.006, 0.016, 16),
         this.polishedChromeMat
       );
-      bushing.position.set(0, 0.146, zOff);
+      bushing.position.set(0, 0.148, zOff);
       group.add(bushing);
 
       const cable = new THREE.Mesh(
@@ -1505,12 +1592,18 @@ export class ArchitecturalLightingLibrary {
 
       const snootR = 0.033;
       const snootH = 0.205;
-      // Outer cobalt-blue cylindrical barrel
+      // The barrel hangs off the T-neck on a shoulder, so its crown clears the 28 mm webbing column that
+      // carries the whole fitting. Centred at x = -0.048 the tilted crown swings to x = +0.004 and the
+      // top 20 mm of the barrel runs DOWN THE INSIDE of the strap. Offsetting the barrel to clear the
+      // strap's near face (x = -0.014) at full length is the difference between a pendant and a lamp
+      // impaled on its own webbing.
+      const barrelX = -0.048 - 0.030;
+      const barrelY = -0.022;
       const snootOuter = new THREE.Mesh(
         new THREE.CylinderGeometry(snootR, snootR, snootH, 32, 1, true),
         this.cobaltPowderMat
       );
-      snootOuter.position.set(-0.048, -0.022, 0);
+      snootOuter.position.set(barrelX, barrelY, 0);
       bodyPivot.add(snootOuter);
 
       // Top closed cap + rolled bottom snoot lip
@@ -1518,7 +1611,7 @@ export class ArchitecturalLightingLibrary {
         new THREE.CylinderGeometry(snootR, snootR, 0.006, 32),
         this.cobaltPowderMat
       );
-      topCap.position.set(-0.048, snootH * 0.5 - 0.022, 0);
+      topCap.position.set(barrelX, snootH * 0.5 + barrelY, 0);
       bodyPivot.add(topCap);
 
       const botLip = new THREE.Mesh(
@@ -1526,7 +1619,7 @@ export class ArchitecturalLightingLibrary {
         this.cobaltPowderMat
       );
       botLip.rotation.x = Math.PI * 0.5;
-      botLip.position.set(-0.048, -snootH * 0.5 - 0.022, 0);
+      botLip.position.set(barrelX, -snootH * 0.5 + barrelY, 0);
       bodyPivot.add(botLip);
 
       // Deep dark inner baffle + recessed warm COB lens inside bottom snoot
@@ -1534,7 +1627,7 @@ export class ArchitecturalLightingLibrary {
         new THREE.CylinderGeometry(snootR * 0.85, snootR * 0.85, 0.065, 28, 1, true),
         new THREE.MeshStandardMaterial({ color: 0x0d2168, roughness: 0.65, side: THREE.BackSide })
       );
-      innerBaffle.position.set(-0.048, -snootH * 0.5 + 0.011, 0);
+      innerBaffle.position.set(barrelX, -snootH * 0.5 + 0.011 + barrelY, 0);
       bodyPivot.add(innerBaffle);
 
       const emitterDisc = new THREE.Mesh(
@@ -1542,17 +1635,22 @@ export class ArchitecturalLightingLibrary {
         cobLensMat
       );
       emitterDisc.rotation.x = Math.PI * 0.5;
-      emitterDisc.position.set(-0.048, -snootH * 0.5 + 0.038, 0);
+      emitterDisc.position.set(barrelX, -snootH * 0.5 + 0.038 + barrelY, 0);
       bodyPivot.add(emitterDisc);
 
-      // Perpendicular cylindrical T-neck + rear stepped counterweight puck
+      // Perpendicular cylindrical T-neck + rear stepped counterweight puck.
+      //  The neck must actually JOIN the two: it ran from -0.002 to 0.011, a 13 mm stub floating 6 mm off
+      //  the counterweight's face and 10 mm inside the barrel. Now it bites 1 mm into the puck's end face
+      //  and 1 mm into the barrel's shell — deep enough to close the seam, shallow enough to be a weld.
       const neckR = 0.0165;
+      const neckInner = 0.032; // 1 mm inside the puck's inboard face at x = 0.031
+      const neckFar = barrelX + snootR + 0.001; // 1 mm into the barrel's shell
       const neck = new THREE.Mesh(
-        new THREE.CylinderGeometry(neckR, neckR, 0.068, 24),
+        new THREE.CylinderGeometry(neckR, neckR, neckFar - neckInner, 24),
         this.cobaltPowderMat
       );
       neck.rotation.z = Math.PI * 0.5;
-      neck.position.set(0.0, 0.0, 0);
+      neck.position.set((neckInner + neckFar) * 0.5, 0, 0);
       bodyPivot.add(neck);
 
       const rearPuck = new THREE.Mesh(
@@ -1565,50 +1663,86 @@ export class ArchitecturalLightingLibrary {
 
       unit.add(bodyPivot);
 
-      // Woven Cobalt-Blue Nylon Webbing Strap (teardrop loop around neck + stitched collar + vertical flat strap!)
+      //  Woven cobalt webbing: a yoke wrapped around the T-neck, with the flat strap rising from its crown.
+      //
+      //  The loop used to be an open arc centred on x = 0 — the whole point of a strap loop is that it
+      //  encircles the neck it hangs the fitting from, so centred anywhere else the neck passes through the
+      //  webbing wall instead of through its eye. It is now a true eye about the neck's own axis, and the
+      //  flat strap rises from its crown, so the load path is straight up the webbing into the ceiling.
       const strapW = 0.028;
       const strapT = 0.0024;
-      const loopShape = new THREE.Shape();
       const rIn = neckR + 0.0005;
       const rOut = rIn + strapT;
-      loopShape.moveTo(-strapT * 0.5, 0.042);
-      loopShape.absarc(0, 0, rOut, Math.PI * 0.72, -Math.PI * 0.72, true);
-      loopShape.lineTo(strapT * 0.5, 0.042);
-      loopShape.lineTo(strapT * 0.4, 0.042);
-      loopShape.absarc(0, 0, rIn, -Math.PI * 0.72, Math.PI * 0.72, false);
+      //  The eye sits on the mid-neck: clear of the counterweight (a 27 mm disc that would otherwise have
+      //  the strap's 28 mm crown inside its flank) and clear of the barrel's shoulder.
+      const neckX = 0.005;
+
+      //  A webbing sling, not a washer: a circular eye about the neck drawn up into a flat crown above it,
+      //  where the flat strap is sewn on. A plain annulus leaves the strap's plumb bottom edge cutting into
+      //  the shoulder of the tilted neck (7.7 mm of rise across a 28 mm edge at 33 degrees of tilt), so the
+      //  crown rises far enough to clear the neck at its widest point.
+      const halfW = strapW * 0.5;
+      const crown = rIn + halfW * Math.abs(Math.sin(cfg.tiltZ)) + 0.002;
+      const ySide = Math.sqrt(Math.max(1e-6, rOut * rOut - halfW * halfW));
+      const thetaSide = Math.atan2(ySide, halfW);
+      const loopShape = new THREE.Shape();
+      loopShape.moveTo(-halfW, crown);
+      loopShape.lineTo(-halfW, ySide);
+      const sweep = Math.PI + 2 * thetaSide;
+      for (let i = 1; i <= 40; i++) {
+        const a = Math.PI - thetaSide + (sweep * i) / 40;
+        loopShape.lineTo(Math.cos(a) * rOut, Math.sin(a) * rOut);
+      }
+      loopShape.lineTo(halfW, crown);
       loopShape.closePath();
+      const loopEye = new THREE.Path();
+      loopEye.absarc(0, 0, rIn, 0, Math.PI * 2, true);
+      loopShape.holes.push(loopEye);
 
       const loopGeo = new THREE.ExtrudeGeometry(loopShape, {
         depth: strapW,
         bevelEnabled: false,
       });
       loopGeo.rotateY(Math.PI * 0.5);
-      loopGeo.translate(-strapW * 0.5 + 0.003, 0, 0);
+      loopGeo.translate(neckX - strapW * 0.5, 0, 0); // centre the 28 mm band on the neck, don't start it there
       const strapLoop = new THREE.Mesh(loopGeo, this.cobaltWebbingMat);
       strapLoop.rotation.z = cfg.tiltZ;
       unit.add(strapLoop);
 
-      // Stitched bar-tack collar + tall flat vertical woven cobalt strap
-      const stitchBar = new THREE.Mesh(
-        new THREE.BoxGeometry(strapW + 0.002, 0.012, 0.0075),
-        this.cobaltWebbingMat
-      );
-      stitchBar.position.set(0.003, 0.038, 0);
-      unit.add(stitchBar);
-
+      //  Flat strap rising from the crown, sewn to it and hanging plumb to the ceiling. The crown is a
+      //  point in the BODY frame, so it is carried through the body's tilt before the strap is placed —
+      //  put at the untilted crown, the tilted unit's strap stood off the webbing and ran straight
+      //  through the barrel's upper flank.
+      const crownPoint = new THREE.Vector2(neckX, crown).rotateAround(new THREE.Vector2(0, 0), cfg.tiltZ);
       const vertStrap = new THREE.Mesh(
-        new THREE.BoxGeometry(strapW, cfg.strapDrop, strapT * 1.4),
+        new THREE.BoxGeometry(strapW, cfg.strapDrop - crownPoint.y, strapT * 1.4),
         this.cobaltWebbingMat
       );
-      vertStrap.position.set(0.003, 0.042 + cfg.strapDrop * 0.5, 0);
+      vertStrap.position.set(crownPoint.x, (cfg.strapDrop + crownPoint.y) * 0.5, 0);
       unit.add(vertStrap);
 
-      // Sinuous thin white insulated power cord rising gently beside the cobalt strap
+      //  Sinuous thin white insulated power cord rising beside the cobalt strap.
+      //
+      //  It leaves through a brass gland in the rear counterweight and climbs in its own clear channel
+      //  outboard of the webbing (x = 0.070, against the strap column at x = 0.020 and the barrel at
+      //  x = -0.111..-0.045). Anchored on the puck's own frame first, so tilting carries the gland with it.
+      const gland = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.006, 0.006, 0.012, 12),
+        this.brassFerruleMat
+      );
+      gland.rotation.z = Math.PI * 0.5;
+      gland.position.set(0.058, 0.0, 0);
+      bodyPivot.add(gland);
+
+      const glandMouth = new THREE.Vector3(0.064, 0.010, 0.0).applyAxisAngle(
+        new THREE.Vector3(0, 0, 1),
+        cfg.tiltZ
+      );
       const whiteCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-0.022 * Math.cos(cfg.tiltZ), 0.02, 0.006),
-        new THREE.Vector3(-0.036, 0.12, 0.018),
-        new THREE.Vector3(-0.018, 0.32, 0.012),
-        new THREE.Vector3(-0.026, 0.042 + cfg.strapDrop, 0.004),
+        glandMouth,
+        new THREE.Vector3(0.070, 0.075, 0.010),
+        new THREE.Vector3(0.072, 0.32, 0.008),
+        new THREE.Vector3(0.070, 0.042 + cfg.strapDrop, 0.004),
       ]);
       const whiteCord = new THREE.Mesh(
         new THREE.TubeGeometry(whiteCurve, 36, 0.0024, 10, false),
@@ -1632,6 +1766,13 @@ export class ArchitecturalLightingLibrary {
     const barT = 0.0038;
 
     // 1. Continuous bent flat-steel J-stirrup bracket (top cord tab -> vertical spine -> bottom cradle)
+    //
+    //    The strap is a BAND following the bend line, not the loop the bend line bounds. Traced as one
+    //    closed outline — out along the top, down the spine, back along the cradle, then straight back up to
+    //    the start — the shape encloses the whole 68 x 279 mm mouth and the "stirrup" is a solid slab:
+    //    every part of the fitting hangs inside it, so the cup, the grommet and the slack cord all pass
+    //    through solid steel. Offset the bend line by half the strap thickness in both directions and it is
+    //    a strap again, with the opening it is meant to have.
     const bracketPts = [
       new THREE.Vector2(-0.018, 0.165),
       new THREE.Vector2(0.056, 0.165),
@@ -1641,12 +1782,25 @@ export class ArchitecturalLightingLibrary {
       new THREE.Vector2(-0.012, -0.114),
     ];
     const s = new THREE.Shape();
-    s.moveTo(bracketPts[0].x, bracketPts[0].y);
-    for (let i = 1; i < bracketPts.length; i++) s.lineTo(bracketPts[i].x, bracketPts[i].y);
-    s.lineTo(-0.012, -0.114 + barT);
-    s.lineTo(0.064 - barT, -0.114 + barT);
-    s.lineTo(0.064 - barT, 0.165 - barT);
-    s.lineTo(-0.018, 0.165 - barT);
+    const outward: THREE.Vector2[] = [];
+    const inward: THREE.Vector2[] = [];
+    const half = barT * 0.5;
+    for (let i = 0; i < bracketPts.length; i++) {
+      // Mitre the offset at each vertex, the way a folded strap is actually bent.
+      const prev = bracketPts[(i - 1 + bracketPts.length) % bracketPts.length];
+      const next = bracketPts[(i + 1) % bracketPts.length];
+      const dirIn = new THREE.Vector2().subVectors(bracketPts[i], prev).normalize();
+      const dirOut = new THREE.Vector2().subVectors(next, bracketPts[i]).normalize();
+      const normalIn = new THREE.Vector2(-dirIn.y, dirIn.x);
+      const normalOut = new THREE.Vector2(-dirOut.y, dirOut.x);
+      const mitre = new THREE.Vector2().addVectors(normalIn, normalOut).normalize();
+      const scale = half / Math.max(0.35, Math.abs(mitre.dot(normalOut)));
+      outward.push(new THREE.Vector2().addScaledVector(bracketPts[i], 1).addScaledVector(mitre, scale));
+      inward.push(new THREE.Vector2().addScaledVector(bracketPts[i], 1).addScaledVector(mitre, -scale));
+    }
+    s.moveTo(outward[0].x, outward[0].y);
+    for (let i = 1; i < outward.length; i++) s.lineTo(outward[i].x, outward[i].y);
+    for (let i = inward.length - 1; i >= 0; i--) s.lineTo(inward[i].x, inward[i].y);
     s.closePath();
 
     const bracketGeo = new THREE.ExtrudeGeometry(s, {
@@ -1660,17 +1814,21 @@ export class ArchitecturalLightingLibrary {
     const bracket = new THREE.Mesh(bracketGeo, this.matteBlackAnodizedMat);
     group.add(bracket);
 
-    // Top cord-pass strain grommet in top horizontal tab
+    //  Top cord-pass strain grommet in the top horizontal tab. A grommet is a collar seated in the metal
+    //  with a lip proud of each face — 3.8 mm of strap plus its lips, not a 12 mm barrel standing in it.
     const topGrommet = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.0068, 0.0068, 0.012, 16),
+      new THREE.CylinderGeometry(0.0068, 0.0068, barT + 0.0032, 16),
       this.satinCharcoalMat
     );
     topGrommet.position.set(0.002, 0.165, 0);
     group.add(topGrommet);
 
     // 2. Tilted 28° Flanged Matte-Black Cylindrical Spotlight Cup + Recessed Frosted COB Lens
+    //  The can sits IN the cradle, not through it. Hung from -0.072 its 78 mm shell reached y = -0.129,
+    //  a full 24 mm below the strap's own bottom face, so the lower half of the cup passed through the
+    //  steel it is supposed to be carried by. Raised until the shell rests on the cradle's inner face.
     const canPivot = new THREE.Group();
-    canPivot.position.set(-0.018, -0.072, 0);
+    canPivot.position.set(-0.018, -0.046, 0);
     canPivot.rotation.z = -0.5; // Aimed down-left as in photo #10
 
     const cupR = 0.039;
@@ -1731,16 +1889,26 @@ export class ArchitecturalLightingLibrary {
     upperCord.position.set(0.002, 0.165 + dropLen * 0.5, 0);
     group.add(upperCord);
 
+    // The slack loop lives INSIDE the stirrup, clear of the strap it hangs in. At z = 0.008 it grazed the
+    // strap's inner face (which sits at 0.0077) and was drawn through it over the whole of the loop's belly.
+    //  The cord lands on the rear flange's face, derived from the can's own pivot — it was still written
+    //  against the old, 26 mm lower cup and finished inside the flange instead of on it.
+    const canAxis = new THREE.Vector2(Math.sin(0.5), Math.cos(0.5));
+    const flangeRearY = cupH * 0.5 - 0.005 + 0.007; // rear face of the collar
+    const cupRear = new THREE.Vector2(
+      canPivot.position.x + canAxis.x * flangeRearY,
+      canPivot.position.y + canAxis.y * flangeRearY
+    );
+    //  Enter the fitting along the can's own axis, as a cable gland does. Diving at it from the side left
+    //  the cord lying in the flange.
+    const alongAxis = (d: number) => new THREE.Vector3(cupRear.x + canAxis.x * d, cupRear.y + canAxis.y * d, 0);
     const slackCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.002, 0.162, 0),
-      new THREE.Vector3(0.004, 0.095, 0.004),
-      new THREE.Vector3(0.026, 0.032, 0.008),
-      new THREE.Vector3(0.018, -0.016, 0.004),
-      new THREE.Vector3(
-        -0.018 + Math.sin(0.5) * (cupH * 0.5 + 0.006),
-        -0.072 + Math.cos(0.5) * (cupH * 0.5 + 0.006),
-        0
-      ),
+      //  Starts above the tab so the cord is seen to come down THROUGH the grommet, not to stop short of it.
+      new THREE.Vector3(0.002, 0.172, 0),
+      new THREE.Vector3(0.010, 0.100, 0.0025),
+      new THREE.Vector3(0.022, 0.045, 0.004),
+      alongAxis(0.030),
+      alongAxis(0.0012),
     ]);
     const slackCord = new THREE.Mesh(
       new THREE.TubeGeometry(slackCurve, 40, 0.0039, 12, false),
