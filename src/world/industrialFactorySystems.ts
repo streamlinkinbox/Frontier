@@ -697,129 +697,184 @@ export class IndustrialFactorySystemsLibrary {
     }
 
     // Helper to build a single OSHA Guardrail + 4" Toe-Kickboard run between two deck edge points!
-    const addGuardRun = (p0: THREE.Vector3, p1: THREE.Vector3) => {
-      const d = p1.clone().sub(p0);
-      const runLen = d.length();
-      if (runLen < 0.08) return;
-      const dir = d.clone().normalize();
-      const mid = p0.clone().addScaledVector(d, 0.5);
-      const yaw = Math.atan2(-dir.z, dir.x);
+    //  Guardrail geometry.
+    //
+    //  Rails are continuous runs with a swept elbow wherever the line turns, and nothing else. The old
+    //  builder gave every run its own closed 180° return loop, so wherever two guarded edges met at a
+    //  corner the two loops sat side by side in the same plane half a post apart and read as a pair of
+    //  flattened ellipses hanging off the stanchion — a curve in a place that should just be a bend.
+    const RAIL_H = 1.06; // OSHA 42" guardrail
+    const MID_H = 0.53; // OSHA 21" mid-rail
+    const PIPE_R = 0.019;
+    const BEND_R = 0.08; // swept elbow radius at a corner
 
-      const railH = 1.06; // OSHA 42" guardrail!
-      const midH = 0.53;  // OSHA 21" mid-rail!
-      const pipeR = 0.019;
+    /**
+     * Sweeps a polyline of waypoints into one tube, with a quadratic elbow at each interior corner. The
+     * elbow is tangent to both legs, so the run reads as a formed pipe rather than two pipes mitred.
+     */
+    const sweptRail = (pts: THREE.Vector3[], height: number, radius: number): THREE.Mesh | null => {
+      const way = pts.map((p) => new THREE.Vector3(p.x, height, p.z));
+      // Drop consecutive duplicates.
+      const clean = way.filter((p, i) => i === 0 || p.distanceTo(way[i - 1]) > 1e-4);
+      if (clean.length < 2) return null;
 
-      // 4" (0.102m) Safety-Yellow Steel Toe-Kickboard along deck edge!
-      const kickPlate = new THREE.Mesh(
-        new THREE.BoxGeometry(runLen, 0.102, 0.01),
-        this.safetyYellowRailMat
-      );
-      kickPlate.position.set(mid.x, 0.055, mid.z);
-      kickPlate.rotation.y = yaw;
-      g.add(kickPlate);
+      const path = new THREE.CurvePath<THREE.Vector3>();
+      let cursor = clean[0].clone();
 
-      // Stanchion posts with spherical ball-pattern fittings & side-mount deck brackets
-      const postCount = Math.max(2, Math.ceil(runLen / 0.95) + 1);
-      for (let i = 0; i < postCount; i++) {
-        const t = i / (postCount - 1);
-        const px = THREE.MathUtils.lerp(p0.x, p1.x, t);
-        const pz = THREE.MathUtils.lerp(p0.z, p1.z, t);
+      for (let i = 1; i < clean.length; i++) {
+        const legEnd = clean[i];
+        const dir = legEnd.clone().sub(cursor).normalize();
+        const legLen = cursor.distanceTo(legEnd);
+        const nextPt = i + 1 < clean.length ? clean[i + 1] : null;
 
-        const post = new THREE.Mesh(
-          new THREE.CylinderGeometry(pipeR, pipeR, railH + 0.09, 12),
-          this.safetyYellowRailMat
-        );
-        post.position.set(px, (railH - 0.09) * 0.5, pz);
-        g.add(post);
-
-        // Cast-malleable spherical ball-rail fittings at top & mid-rail intersections!
-        for (const fy of [midH, railH]) {
-          const ball = new THREE.Mesh(
-            new THREE.SphereGeometry(pipeR * 1.42, 12, 10),
-            this.safetyYellowRailMat
-          );
-          ball.position.set(px, fy, pz);
-          g.add(ball);
+        if (!nextPt) {
+          path.add(new THREE.LineCurve3(cursor, legEnd));
+          break;
         }
 
-        // Bolted stanchion base socket clamping to rim girder
-        const socket = new THREE.Mesh(
-          new THREE.BoxGeometry(0.068, 0.085, 0.068),
-          this.structuralGunmetalMat
-        );
-        socket.position.set(px, -0.05, pz);
-        g.add(socket);
+        const nextDir = nextPt.clone().sub(legEnd).normalize();
+        const trim = Math.min(BEND_R, legLen * 0.45, legEnd.distanceTo(nextPt) * 0.45);
+        const elbowStart = legEnd.clone().addScaledVector(dir, -trim);
+        const elbowEnd = legEnd.clone().addScaledVector(nextDir, trim);
+
+        if (elbowStart.distanceTo(cursor) > 1e-5) {
+          path.add(new THREE.LineCurve3(cursor, elbowStart));
+        }
+        // Tangent to both legs: control point is the corner itself.
+        path.add(new THREE.QuadraticBezierCurve3(elbowStart, legEnd.clone(), elbowEnd));
+        cursor = elbowEnd;
       }
 
-      // Continuous Top Rail + Mid Rail + Closed End Return Loops if freestanding!
-      const topCurve = new THREE.LineCurve3(
-        new THREE.Vector3(p0.x, railH, p0.z),
-        new THREE.Vector3(p1.x, railH, p1.z)
-      );
-      const midCurve = new THREE.LineCurve3(
-        new THREE.Vector3(p0.x, midH, p0.z),
-        new THREE.Vector3(p1.x, midH, p1.z)
-      );
-      g.add(
-        new THREE.Mesh(
-          new THREE.TubeGeometry(topCurve, 8, pipeR, 12, false),
-          this.safetyYellowRailMat
-        ),
-        new THREE.Mesh(
-          new THREE.TubeGeometry(midCurve, 8, pipeR * 0.88, 12, false),
-          this.safetyYellowRailMat
-        )
+      return new THREE.Mesh(
+        new THREE.TubeGeometry(path, Math.max(24, clean.length * 24), radius, 12, false),
+        this.safetyYellowRailMat
       );
     };
 
+    //  Guarded edges, walking the perimeter anticlockwise from the north-west corner. Each edge is clipped to
+    //  the spans left over between its openings, and adjacent spans that touch at a corner are joined into
+    //  one continuous run so the corners get swept elbows instead of two capped ends meeting.
     const hx = lengthX * 0.5 - 0.02;
     const hz = widthZ * 0.5 - 0.02;
+    const corner = {
+      nw: new THREE.Vector3(-hx, 0, -hz),
+      ne: new THREE.Vector3(hx, 0, -hz),
+      se: new THREE.Vector3(hx, 0, hz),
+      sw: new THREE.Vector3(-hx, 0, hz),
+    };
+    const edgeSpecs: Array<{
+      from: THREE.Vector3;
+      to: THREE.Vector3;
+      guarded: boolean | undefined;
+      cuts: Array<[number, number]> | undefined;
+    }> = [
+      { from: corner.nw, to: corner.ne, guarded: guards.northZ, cuts: openings?.northZ },
+      { from: corner.ne, to: corner.se, guarded: guards.eastX, cuts: openings?.eastX },
+      { from: corner.se, to: corner.sw, guarded: guards.southZ, cuts: openings?.southZ },
+      { from: corner.sw, to: corner.nw, guarded: guards.westX, cuts: openings?.westX },
+    ];
 
-    /** A guarded edge, broken into the spans left over between its openings. */
-    const addGuardedEdge = (
-      from: THREE.Vector3,
-      to: THREE.Vector3,
-      cuts: Array<[number, number]> | undefined
-    ) => {
-      const along = to.clone().sub(from);
+    /** The guarded spans along one edge, each as a pair of waypoints in world space. */
+    const edgeSpans: Array<{ from: THREE.Vector3; to: THREE.Vector3 }> = [];
+    for (const edge of edgeSpecs) {
+      if (!edge.guarded) {
+        // An open (unguarded) edge still breaks continuity: no run may jump across it.
+        edgeSpans.push({ from: edge.from, to: edge.from });
+        continue;
+      }
+      const along = edge.to.clone().sub(edge.from);
       const len = along.length();
-      if (len < 1e-6) return;
       const dir = along.clone().normalize();
-      // -h..+h along the edge, in the caller's range units.
       const lo = -len * 0.5;
       const hi = len * 0.5;
-      const sorted = (cuts ?? [])
+      const sorted = (edge.cuts ?? [])
         .map(([a, b]) => [Math.min(a, b), Math.max(a, b)] as [number, number])
         .sort((p, q) => p[0] - q[0]);
       let cursor = lo;
+      const at = (u: number) => edge.from.clone().addScaledVector(dir, u + len * 0.5);
       for (const [a, b] of sorted) {
         const cutFrom = Math.max(lo, a);
         const cutTo = Math.min(hi, b);
         if (cutTo <= cursor) continue;
-        if (cutFrom > cursor) {
-          addGuardRun(
-            from.clone().addScaledVector(dir, cursor + len * 0.5),
-            from.clone().addScaledVector(dir, Math.min(cutFrom, hi) + len * 0.5)
-          );
-        }
+        if (cutFrom > cursor) edgeSpans.push({ from: at(cursor), to: at(Math.min(cutFrom, hi)) });
         cursor = Math.max(cursor, cutTo);
       }
-      if (cursor < hi) {
-        addGuardRun(from.clone().addScaledVector(dir, cursor + len * 0.5), to.clone());
-      }
-    };
+      if (cursor < hi) edgeSpans.push({ from: at(cursor), to: edge.to.clone() });
+    }
 
-    if (guards.northZ) {
-      addGuardedEdge(new THREE.Vector3(-hx, 0, -hz), new THREE.Vector3(hx, 0, -hz), openings?.northZ);
+    //  Chain the spans: two spans join when one ends exactly where the other begins (a corner).
+    const chains: THREE.Vector3[][] = [];
+    let current: THREE.Vector3[] = [];
+    for (const span of edgeSpans) {
+      if (span.from.distanceTo(span.to) < 1e-6) {
+        // Open edge: flush whatever run we were building.
+        if (current.length > 1) chains.push(current);
+        current = [];
+        continue;
+      }
+      if (current.length === 0) current = [span.from.clone(), span.to.clone()];
+      else if (current[current.length - 1].distanceTo(span.from) < 1e-4) current.push(span.to.clone());
+      else {
+        chains.push(current);
+        current = [span.from.clone(), span.to.clone()];
+      }
     }
-    if (guards.southZ) {
-      addGuardedEdge(new THREE.Vector3(-hx, 0, hz), new THREE.Vector3(hx, 0, hz), openings?.southZ);
+    if (current.length > 1) chains.push(current);
+
+    //  Toe-kick plates along every guarded span (they follow the deck edge, not the rail runs).
+    for (const span of edgeSpans) {
+      const d = span.to.clone().sub(span.from);
+      const runLen = d.length();
+      if (runLen < 0.08) continue;
+      const yaw = Math.atan2(-d.z, d.x);
+      const kickPlate = new THREE.Mesh(new THREE.BoxGeometry(runLen, 0.102, 0.01), this.safetyYellowRailMat);
+      kickPlate.position.set((span.from.x + span.to.x) * 0.5, 0.055, (span.from.z + span.to.z) * 0.5);
+      kickPlate.rotation.y = yaw;
+      g.add(kickPlate);
     }
-    if (guards.eastX) {
-      addGuardedEdge(new THREE.Vector3(hx, 0, -hz), new THREE.Vector3(hx, 0, hz), openings?.eastX);
+
+    //  Stanchions: one at every rail-run end and one every ~0.95 m along each run, de-duplicated, so a post
+    //  always lands in the corner elbow rather than beside it.
+    const postSpots: THREE.Vector3[] = [];
+    const addSpot = (p: THREE.Vector3) => {
+      if (!postSpots.some((q) => q.distanceTo(p) < 0.05)) postSpots.push(p.clone());
+    };
+    for (const chain of chains) {
+      for (let i = 0; i < chain.length; i++) {
+        addSpot(chain[i]);
+        if (i + 1 >= chain.length) continue;
+        const a = chain[i];
+        const b = chain[i + 1];
+        const legLen = a.distanceTo(b);
+        const n = Math.max(1, Math.round(legLen / 0.95));
+        for (let k = 1; k < n; k++) addSpot(a.clone().lerp(b, k / n));
+      }
     }
-    if (guards.westX) {
-      addGuardedEdge(new THREE.Vector3(-hx, 0, -hz), new THREE.Vector3(-hx, 0, hz), openings?.westX);
+    for (const p of postSpots) {
+      const post = new THREE.Mesh(
+        new THREE.CylinderGeometry(PIPE_R, PIPE_R, RAIL_H + 0.09, 12),
+        this.safetyYellowRailMat
+      );
+      post.position.set(p.x, (RAIL_H - 0.09) * 0.5, p.z);
+      g.add(post);
+
+      for (const fy of [MID_H, RAIL_H]) {
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(PIPE_R * 1.42, 12, 10), this.safetyYellowRailMat);
+        ball.position.set(p.x, fy, p.z);
+        g.add(ball);
+      }
+
+      const socket = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.085, 0.068), this.structuralGunmetalMat);
+      socket.position.set(p.x, -0.05, p.z);
+      g.add(socket);
+    }
+
+    //  The rail runs themselves — one tube per chain, each with swept corners and nothing else.
+    for (const chain of chains) {
+      const top = sweptRail(chain, RAIL_H, PIPE_R);
+      if (top) g.add(top);
+      const mid = sweptRail(chain, MID_H, PIPE_R * 0.88);
+      if (mid) g.add(mid);
     }
 
     return g;
@@ -1002,6 +1057,10 @@ export class IndustrialFactorySystemsLibrary {
       return y0 + (y1 - y0) * t;
     };
 
+    //  Whether this flight lands on a platform of its own (as opposed to a turn-landing), which decides how
+    //  its handrail finishes at the head.
+    const hasPlatform = !!opts.topPlatformLength && opts.topPlatformLength > 0.2;
+
     const buildStairHandrailSide = (zSide: number) => {
       const rz = zSide * (halfW + 0.04);
       const pipeR = 0.019;
@@ -1053,9 +1112,11 @@ export class IndustrialFactorySystemsLibrary {
           group.add(bracket);
         }
 
-        //  Post: 8 mm into the shoe (never through it), up to the rail line.
+        //  Post: 8 mm into the shoe (never through it), up to the rail line. The head post runs all the way
+        //  to the platform guardrail height so the swept handrail lands on it rather than in mid-air.
+        const isHead = p === numPosts - 1;
         const postBottom = shoeTop - 0.008;
-        const postTop = walk + RAIL_STAND;
+        const postTop = isHead ? (hasPlatform ? opts.totalRise + PLATFORM_RAIL_H : walk + RAIL_STAND) : walk + RAIL_STAND;
         const post = new THREE.Mesh(
           new THREE.CylinderGeometry(pipeR, pipeR, postTop - postBottom, 12),
           this.safetyYellowRailMat
@@ -1063,8 +1124,9 @@ export class IndustrialFactorySystemsLibrary {
         post.position.set(px, (postBottom + postTop) * 0.5, rz);
         group.add(post);
 
-        //  Ball-pattern fittings ON the post axis, at mid-rail and rail height.
-        for (const fy of [midH, RAIL_STAND]) {
+        //  Ball-pattern fittings ON the post axis, at mid-rail and at this post's own head height.
+        const headRel = hasPlatform && p === numPosts - 1 ? opts.totalRise + PLATFORM_RAIL_H - walk : RAIL_STAND;
+        for (const fy of [midH, headRel]) {
           const ball = new THREE.Mesh(
             new THREE.SphereGeometry(pipeR * 1.34, 12, 10),
             this.safetyYellowRailMat
@@ -1082,51 +1144,50 @@ export class IndustrialFactorySystemsLibrary {
         group.add(collar);
       }
 
-      //  Rail runs. The flight ascends to the platform, and its rail line is the platform's rail line raised
-      //  by the stair's rail height. So the handrail bends DOWN into the platform mid-rail at the top (a
-      //  formed gooseneck, which is how these runs terminate), and the return at the bottom closes from
-      //  handrail to mid-rail as before.
+      //  Rail runs. A stair guardrail is two straight runs that go round the bends of the stair — that is
+      //  all. It is NOT a return loop: the old builder bent the handrail through 180° down to the mid-rail
+      //  at the foot of the flight, which is a flattened ellipse hanging in mid-air beside the bottom post
+      //  and reads as a curl of pipe rather than a handrail. Both ends now finish how a formed rail actually
+      //  finishes: the foot flat down onto the newel post, the head swept round and into the platform's own
+      //  guardrail run.
       const platRailY = opts.totalRise + PLATFORM_RAIL_H;
       const platMidY = opts.totalRise + PLATFORM_RAIL_H * 0.5; // = the flight's own mid-rail height, by design
-      const gooseneckLen = Math.min(0.28, Math.max(0.16, (platRailY - (footY[footY.length - 1] + RAIL_STAND)) * 2.2));
-      const kneeX = xRailEnd - gooseneckLen;
+      const bend = 0.16; // elbow run-out at the head
 
-      const pBotMid = new THREE.Vector3(xRailStart, walkLine(xRailStart) + midH, rz);
+      //  Foot: one elbow down onto the bottom newel. The post has to reach the top of that elbow.
       const pBotTop = new THREE.Vector3(xRailStart, walkLine(xRailStart) + RAIL_STAND, rz);
-      const pKnee = new THREE.Vector3(kneeX, walkLine(kneeX) + RAIL_STAND, rz);
-      const pTopMid = new THREE.Vector3(xRailEnd, platMidY, rz);
+      const pBotDrop = new THREE.Vector3(xRailStart + 0.045, footY[0] + 0.055, rz);
+      const pBotMid = new THREE.Vector3(xRailStart + 0.045, walkLine(xRailStart) + midH, rz);
 
-      // Handrail: lower return loop -> up the flight -> gooseneck down to the platform mid-rail.
+      //  Head: run out along the flight. When this flight lands on a platform, sweep through ~90° into that
+      //  platform's rail line — the handrail is 90 cm above the stair's tread line and the platform
+      //  guardrail is 106 cm above the deck, so the two lines are 16 cm apart at the top and one swept
+      //  elbow takes the handrail across that rather than it stopping in space beside the deck rail.
+      //
+      //  A flight with no platform (both switchback flights, which land on a turn-landing) must NOT be swept
+      //  upward: there is nothing up there, and the rail would climb 16 cm into open air. It ends flat on
+      //  its own head post, which is where a stair rail actually finishes.
+      const headY = hasPlatform ? platRailY : walkLine(xRailEnd) + RAIL_STAND;
+      const pKnee = new THREE.Vector3(xRailEnd - bend, headY, rz);
+      const pTopEnd = new THREE.Vector3(xRailEnd, headY, rz);
+
       const handPath = new THREE.CurvePath<THREE.Vector3>();
-      handPath.add(
-        new THREE.CubicBezierCurve3(
-          pBotMid,
-          new THREE.Vector3(xRailStart - 0.20, pBotMid.y - 0.055, rz),
-          new THREE.Vector3(xRailStart - 0.20, pBotTop.y - 0.055, rz),
-          pBotTop
-        )
-      );
-      handPath.add(new THREE.LineCurve3(pBotTop, pKnee));
-      handPath.add(
-        new THREE.CubicBezierCurve3(
-          pKnee,
-          new THREE.Vector3(pKnee.x + gooseneckLen * 0.55, pKnee.y + 0.012, rz),
-          new THREE.Vector3(pTopMid.x - 0.05, pTopMid.y + 0.03, rz),
-          pTopMid
-        )
-      );
-      group.add(
-        new THREE.Mesh(new THREE.TubeGeometry(handPath, 64, pipeR, 12, false), this.safetyYellowRailMat)
-      );
+      // down-elbow at the foot
+      handPath.add(new THREE.QuadraticBezierCurve3(pBotDrop, pBotTop, pBotTop.clone().add(new THREE.Vector3(0, 0.16, 0))));
+      handPath.add(new THREE.LineCurve3(pBotTop.clone().add(new THREE.Vector3(0, 0.16, 0)), pKnee));
+      if (hasPlatform) {
+        // swept head, arriving tangent to the platform rail
+        handPath.add(new THREE.QuadraticBezierCurve3(pKnee, new THREE.Vector3(xRailEnd + 0.02, pKnee.y, rz), pTopEnd));
+      } else {
+        handPath.add(new THREE.LineCurve3(pKnee, pTopEnd));
+      }
+      group.add(new THREE.Mesh(new THREE.TubeGeometry(handPath, 64, pipeR, 12, false), this.safetyYellowRailMat));
 
-      // Mid-rail: from the platform mid-rail back down to where the return loop closes into it.
-      const midPath = new THREE.LineCurve3(pBotMid, pTopMid);
-      group.add(
-        new THREE.Mesh(
-          new THREE.TubeGeometry(midPath, 8, pipeR * 0.88, 12, false),
-          this.safetyYellowRailMat
-        )
-      );
+      //  Mid-rail: straight, from the platform mid-rail down to its own foot elbow.
+      const midPath = new THREE.CurvePath<THREE.Vector3>();
+      midPath.add(new THREE.QuadraticBezierCurve3(pBotMid, new THREE.Vector3(xRailStart, walkLine(xRailStart) + midH, rz), new THREE.Vector3(xRailStart + 0.16, walkLine(xRailStart) + midH, rz)));
+      midPath.add(new THREE.LineCurve3(new THREE.Vector3(xRailStart + 0.16, walkLine(xRailStart) + midH, rz), new THREE.Vector3(xRailEnd, platMidY, rz)));
+      group.add(new THREE.Mesh(new THREE.TubeGeometry(midPath, 32, pipeR * 0.88, 12, false), this.safetyYellowRailMat));
 
     };
 
