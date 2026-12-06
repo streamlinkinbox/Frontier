@@ -992,7 +992,8 @@ class FrontierSimulationApp {
         this.lightingShowcase.toggle('FACTORY');
         return;
       }
-      if (code === 'KeyC') {
+      if (code === 'KeyX') {
+        // C is the free-camera descend key, so the container park sits on X.
         this.lightingShowcase.toggle('CONTAINERS');
         return;
       }
