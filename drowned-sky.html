@@ -284,6 +284,22 @@
         opacity: 0.5;
       }
 
+      .quality-row {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+      }
+
+      .quality-row button {
+        text-align: center;
+      }
+
+      .quality-row button.active {
+        border-color: var(--gold);
+        background: rgba(255, 217, 138, 0.16);
+        color: var(--gold);
+      }
+
       .controls {
         padding: 12px 14px;
         font-size: 10.5px;
@@ -426,6 +442,14 @@
             <button data-viewpoint="1">Reef shelf<kbd>2</kbd></button>
             <button data-viewpoint="2">Under the windows<kbd>3</kbd></button>
             <button data-viewpoint="3">Gorge mouth<kbd>4</kbd></button>
+          </div>
+        </div>
+        <div class="views glass">
+          <div class="panel-title">Quality</div>
+          <div class="quality-row">
+            <button data-quality="low">Low</button>
+            <button data-quality="balanced">Balanced</button>
+            <button data-quality="high">High</button>
           </div>
         </div>
         <div class="controls glass">

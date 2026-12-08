@@ -187,7 +187,19 @@ if (steepCells / cells > 0.12) {
 notes.push(`staging ground: max slope ${((maxSlope * 180) / Math.PI).toFixed(0)} deg`);
 
 // ---------------------------------------------------------------------------------------------
-// 6. Content counts the HUD advertises
+// 6. Quality tiers still produce a level
+// ---------------------------------------------------------------------------------------------
+for (const [tier, density] of [
+  ['low', 0.45],
+  ['balanced', 0.72],
+] as Array<[string, number]>) {
+  const tierReef = new AbyssReef(terrain, 918273, density);
+  if (tierReef.count < 900) fail('quality', `${tier} quality leaves only ${tierReef.count} growths`);
+  notes.push(`${tier} quality: ${tierReef.count} growths`);
+}
+
+// ---------------------------------------------------------------------------------------------
+// 7. Content counts the HUD advertises
 // ---------------------------------------------------------------------------------------------
 const growths = reef.count;
 const fish = fauna.schools.reduce((n, s) => n + s.count, 0);
@@ -210,7 +222,7 @@ if (highestGround > CEILING_Y - 3) {
 notes.push(`highest ground: ${highestGround.toFixed(1)} m; water ceiling: ${CEILING_Y} m; slab floor: ${slabBottom} m`);
 
 // ---------------------------------------------------------------------------------------------
-// 7. Sun and shadow framing
+// 8. Sun and shadow framing
 // ---------------------------------------------------------------------------------------------
 if (atmosphere.sun.castShadow === false) fail('lighting', 'sun casts no shadows');
 if (atmosphere.sun.shadow.mapSize.x < 1024) fail('lighting', 'shadow map too small for the reef');

@@ -100,13 +100,14 @@ export class AbyssPost {
   constructor(
     renderer: THREE.WebGLRenderer,
     private readonly scene: THREE.Scene,
-    private readonly camera: THREE.PerspectiveCamera
+    private readonly camera: THREE.PerspectiveCamera,
+    withBloom = true
   ) {
     this.composer = new EffectComposer(renderer);
     this.composer.addPass(new RenderPass(scene, camera));
 
     this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.52, 0.72, 0.82);
-    this.composer.addPass(this.bloom);
+    if (withBloom) this.composer.addPass(this.bloom);
 
     this.godRay = new ShaderPass(GodRayShader);
     this.composer.addPass(this.godRay);

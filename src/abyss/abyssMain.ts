@@ -17,6 +17,30 @@ import { AbyssAudio } from './abyssAudio';
  * slab under it. Light comes through the interface as shafts and lands as caustics.
  */
 
+/**
+ * Quality tiers. The level is heavy by default (3 M triangles); on a small or slow display it steps
+ * down instead of dropping frames, and the reef respect the cap when scatters are generated.
+ */
+export type QualityTier = 'high' | 'balanced' | 'low';
+
+export function detectQuality(): QualityTier {
+  const params = new URLSearchParams(window.location.search);
+  const forced = params.get('quality');
+  if (forced === 'high' || forced === 'balanced' || forced === 'low') return forced;
+  const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  const small = Math.min(window.innerWidth, window.innerHeight) < 620;
+  const cores = navigator.hardwareConcurrency ?? 8;
+  if (coarse || cores <= 4) return 'low';
+  if (small || cores <= 6) return 'balanced';
+  return 'high';
+}
+
+const QUALITY: Record<QualityTier, { reefScale: number; shadowMap: number; pixelRatio: number; bloom: boolean }> = {
+  high: { reefScale: 1.0, shadowMap: 2048, pixelRatio: 1.75, bloom: true },
+  balanced: { reefScale: 0.72, shadowMap: 1536, pixelRatio: 1.4, bloom: true },
+  low: { reefScale: 0.45, shadowMap: 1024, pixelRatio: 1.0, bloom: false },
+};
+
 const FLOOR_MIN = 0;
 const CEILING_MAX = CEILING_Y - 2.5;
 const BOUNDS_RADIUS = 250;
@@ -50,10 +74,20 @@ class DrownedSkyLevel {
   private frames = 0;
   private fpsAccum = 0;
   private fps = 0;
+  private lastFrame = { mean: 0, spread: 0, saturated: 0 };
+  private frameSampleCounter = 0;
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly quality: QualityTier = 'high'
+  ) {
+    const q = QUALITY[quality];
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: quality !== 'low',
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
@@ -68,7 +102,8 @@ class DrownedSkyLevel {
 
     this.terrain = new AbyssTerrain();
     this.atmosphere = new AbyssAtmosphere();
-    this.reef = new AbyssReef(this.terrain);
+    this.atmosphere.sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
+    this.reef = new AbyssReef(this.terrain, 918273, q.reefScale);
     this.landmarks = new AbyssLandmarks(this.terrain, CEILING_Y);
     this.fauna = new AbyssFauna({ radius: BOUNDS_RADIUS, floorMin: FLOOR_MIN, ceilingMax: CEILING_MAX });
     this.water = new AbyssWaterColumn(CEILING_Y - 2.0, CEILING_Y - 13.5, 520);
@@ -80,7 +115,7 @@ class DrownedSkyLevel {
     this.scene.add(this.fauna.group);
     this.scene.add(this.water.group);
 
-    this.post = new AbyssPost(this.renderer, this.scene, this.camera);
+    this.post = new AbyssPost(this.renderer, this.scene, this.camera, q.bloom);
     this.post.setSize(window.innerWidth, window.innerHeight);
 
     this.eye.set(0, this.terrain.heightAt(0, 0) + 1.72, 0);
@@ -100,9 +135,10 @@ class DrownedSkyLevel {
       eels: this.fauna.eels.length,
       colliders: this.landmarks.colliders.length,
       ceilingY: CEILING_Y,
+      quality: this.quality,
       drawCalls: this.renderer.info.render.calls,
       triangles: this.renderer.info.render.triangles,
-      frame: this.frameStats(),
+      frame: this.lastFrame,
     });
     (window as unknown as { drownedSkyAudio?: AbyssAudio }).drownedSkyAudio = this.audio;
     this.renderer.setAnimationLoop(() => this.tick());
@@ -175,6 +211,23 @@ class DrownedSkyLevel {
     });
     document.getElementById('btn-respawn')?.addEventListener('click', () => this.respawn());
     document.getElementById('btn-shots')?.addEventListener('click', () => this.screenshot());
+    document.querySelectorAll<HTMLElement>('[data-quality]').forEach((el) => {
+      el.addEventListener('click', () => this.applyQuality(el.dataset.quality as QualityTier));
+      el.classList.toggle('active', el.dataset.quality === this.quality);
+    });
+  }
+
+  /**
+   * Change quality. Density is baked into the scatter, so the reef is rebuilt rather than patched; the
+   * rest is one-time state and applies immediately.
+   */
+  private applyQuality(tier: QualityTier): void {
+    const url = new URL(window.location.href);
+    url.searchParams.set('quality', tier);
+    window.history.replaceState({}, '', url);
+    if (tier === this.quality) return;
+    this.toast(`Quality: ${tier} — reloading the reef`);
+    window.setTimeout(() => window.location.reload(), 350);
   }
 
   private toggleFly(): void {
@@ -376,6 +429,8 @@ class DrownedSkyLevel {
     this.post.update(this.elapsed, SUN_DIR, CEILING_Y);
     void abyssUniforms;
     this.post.composer.render();
+    // Sample every few frames, immediately after drawing, so the readback is valid.
+    if (this.frameSampleCounter++ % 20 === 0) this.lastFrame = this.frameStats();
 
     // Whale calls follow whichever animal is closest.
     let nearest = 999;
@@ -414,7 +469,9 @@ function boot(): void {
   const start = () => {
     try {
       setStep('carving the valley floor');
-      const level = new DrownedSkyLevel(canvas);
+      const quality = detectQuality();
+      setStep(`building the reef (${quality} quality)`);
+      const level = new DrownedSkyLevel(canvas, quality);
       (window as unknown as { __level?: DrownedSkyLevel }).__level = level;
     } catch (err) {
       // A shader or context failure must not leave the player staring at a spinner.

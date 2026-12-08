@@ -427,9 +427,15 @@ const PALETTE = {
 export class AbyssReef {
   public readonly group = new THREE.Group();
   public readonly colliders: THREE.Vector3[] = [];
-  public readonly count: number;
+  /** Instances actually built, after the density multiplier — what the HUD reports. */
+  public count = 0;
 
-  constructor(private readonly terrain: AbyssTerrain, seed = 918273) {
+  constructor(
+    private readonly terrain: AbyssTerrain,
+    seed = 918273,
+    /** Multiplier on every species' instance count, so a slower machine still gets the same layout. */
+    private readonly density = 1
+  ) {
     this.group.name = 'abyss-reef';
     const rng = mulberry32(seed);
 
@@ -510,7 +516,8 @@ export class AbyssReef {
       }, rng, 'kelp'),
     ];
 
-    this.count = species.reduce((n, s) => n + s.count, 0);
+    this.count = this.group.children.reduce((n, c) => n + ((c as THREE.InstancedMesh).count ?? 0), 0);
+    void species;
   }
 
   private species(
@@ -556,7 +563,7 @@ export class AbyssReef {
     const colours: THREE.Color[] = [];
     const support: number[] = [];
     let guard = 0;
-    const target = opts.count;
+    const target = Math.max(8, Math.round(opts.count * this.density));
     while (inst.length < target && guard++ < target * 60) {
       const angle = rng() * Math.PI * 2;
       // Weighted towards the middle: the reef is dense where the player walks and thins out with
