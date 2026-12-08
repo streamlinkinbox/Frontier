@@ -37,6 +37,6 @@ export const CFG = {
     walkSpeed: 4.4,
     runSpeed: 7.6,
     jump: 5.0,
-    start: [-62, 2.6, 0],
+    start: [-62, 1.4, 0],
   },
 };

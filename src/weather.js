@@ -187,7 +187,7 @@ export class SeaSpray {
 // Big wall-of-water hits: a GPU particle column that erupts over a deck area,
 // plus a translucent sheet that washes across the deck and drains away.
 export class SplashSystem {
-  constructor(scene, count = 9000) {
+  constructor(scene, count = 7000) {
     this.count = count;
     this.scene = scene;
 
@@ -411,12 +411,14 @@ export class SplashSystem {
   }
 
   update(dt, t, flash) {
-    // droplets
+    // droplets — track the live band so an idle deck costs nothing
     const p = this.positions, v = this.vel, l = this.life;
     let any = false;
+    let live = 0;
     for (let i = 0; i < this.count; i++) {
       if (l[i] <= 0) continue;
       any = true;
+      live++;
       l[i] -= dt * 0.85;
       v[i * 3 + 1] -= 9.81 * dt * 0.9;
       p[i * 3] += v[i * 3] * dt;
@@ -428,6 +430,7 @@ export class SplashSystem {
       this.geo.attributes.position.needsUpdate = true;
       this.geo.attributes.aLife.needsUpdate = true;
     }
+    this.liveCount = live;
     this.uniforms.uFlash.value = flash;
 
     // curtains

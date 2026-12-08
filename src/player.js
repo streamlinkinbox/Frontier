@@ -153,8 +153,11 @@ export class Player {
     const nx = dLen > 0.001 ? dirX / dLen : 0;
     const nz = dLen > 0.001 ? dirZ / dLen : 0;
 
-    this.onGround = this.physics.groundCheck(this.body, 0.9);
+    this.onGround = this.physics.groundCheck(this.body, 0.35);
     const v = this.body.velocity;
+    // while standing, bleed off the downward velocity that gravity keeps
+    // feeding in, otherwise the capsule slowly buries itself in the plating
+    if (this.onGround && v.y < 0) v.y = 0;
     const accel = this.onGround ? 34 : 6;
     const ctl = this.onGround ? 1 : 0.35;
     const tvx = dLen > 0.001 ? nx * speed : 0;
@@ -180,9 +183,12 @@ export class Player {
 
   applyCamera(pos, bobY) {
     const cam = this.camera;
+    // body centre sits feetOffset above the soles; add the remaining eye height
+    const feet = this.physics.constructor.feetOffset;
+    const eyeAboveCentre = this.eye - feet;   // 1.68 - 0.89 = 0.79
     cam.position.set(
       pos.x + this.camShake.x,
-      pos.y + this.eye * 0.5 + bobY + this.camShake.y,
+      pos.y + eyeAboveCentre + bobY + this.camShake.y,
       pos.z + this.camShake.z
     );
     cam.rotation.order = 'YXZ';

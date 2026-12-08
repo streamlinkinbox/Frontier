@@ -26,7 +26,7 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: 'high-performance',
   stencil: false,
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -54,9 +54,9 @@ const cargo = new Cargo(physics, scene);
 const motion = new ShipMotion(ocean);
 
 // ---------------------------------------------------------------- weather ---
-const rain = new Rain(scene, 26000, 38);
+const rain = new Rain(scene, 20000, 36);
 const spray = new SeaSpray(scene, 1400);
-const splash = new SplashSystem(scene, 14000);
+const splash = new SplashSystem(scene, 7000);
 const lightning = new Lightning(scene);
 const bolt = new LightningBolt(scene);
 const smoke = new FunnelSmoke(scene, new THREE.Vector3(-72, 20.0, 0), 460);
@@ -232,14 +232,65 @@ function onResize() {
 }
 window.addEventListener('resize', onResize);
 
+/* ------------------------------------------------------- adaptive quality -- */
+// We can't know the player's GPU, so watch real frame time and step the
+// renderer down until it is smooth. Movement is frame-rate coupled at the
+// dt clamp, so a steady frame rate matters for feel, not just looks.
+const QUALITY = {
+  level: 0,
+  avgMs: 16,
+  samples: 0,
+  cooldown: 4.0,
+  applied: -1,
+};
+function applyQuality(level) {
+  if (QUALITY.applied === level) return;
+  QUALITY.applied = level;
+  ocean.setResolution(level);
+  if (level === 0) {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.shadowMap.enabled = true;
+    post.bloom.enabled = true;
+    scene.environmentIntensity = 1.45;
+  } else if (level === 1) {
+    renderer.setPixelRatio(1.0);
+    renderer.shadowMap.enabled = true;
+    post.bloom.enabled = true;
+  } else if (level === 2) {
+    renderer.setPixelRatio(0.85);
+    renderer.shadowMap.enabled = true;
+    post.bloom.enabled = false;
+  } else {
+    renderer.setPixelRatio(0.7);
+    renderer.shadowMap.enabled = false;
+    post.bloom.enabled = false;
+    overcast.castShadow = false;
+  }
+  // shadow map toggling needs every material to recompile
+  scene.traverse((o) => {
+    if (o.isMesh) o.material && (o.material.needsUpdate = true);
+  });
+  onResize();
+}
+function updateQuality(dt) {
+  QUALITY.cooldown -= dt;
+  QUALITY.avgMs += (dt * 1000 - QUALITY.avgMs) * 0.06;
+  if (QUALITY.cooldown > 0) return;
+  if (QUALITY.avgMs > 52 && QUALITY.level < 3) {
+    QUALITY.level++;
+    QUALITY.cooldown = 3.0;
+    applyQuality(QUALITY.level);
+  }
+}
+
 /* -------------------------------------------------------------------- loop -- */
-let fpsAcc = 0, fpsCount = 0;
 window.__fps = 60;
+window.__realFps = 60;
 let started = false;
 
 function frame() {
   requestAnimationFrame(frame);
-  const dt = Math.min(clock.getDelta(), 1 / 20);
+  const dt = Math.min(clock.getDelta(), 1 / 9);
   elapsed += dt;
 
   // ---------------- storm envelope ----------------------------------------
@@ -395,8 +446,12 @@ function frame() {
 
   post.composer.render(dt);
 
-  fpsAcc += dt; fpsCount++;
-  if (fpsAcc > 0.5) { window.__fps = Math.round(fpsCount / fpsAcc); fpsAcc = 0; fpsCount = 0; }
+  updateQuality(dt);
+  if (QUALITY.samples % 15 === 0) {
+    window.__realFps = Math.round(1000 / Math.max(QUALITY.avgMs, 1));
+    window.__fps = window.__realFps;
+  }
+  QUALITY.samples++;
 
   if (!started) {
     started = true;

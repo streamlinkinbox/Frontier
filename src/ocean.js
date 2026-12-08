@@ -144,12 +144,12 @@ export class Ocean {
       uFoamAmount: { value: 1.0 },
     };
 
-    const geo = buildRadialGrid(9000, 300, 200);
+    const geo = buildRadialGrid(9000, 220, 168);
     this.geometry = geo;
 
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
       vertexShader: /* glsl */ `
         precision highp float;
         ${waveGLSL}
@@ -202,6 +202,12 @@ export class Ocean {
           for(int i=0;i<5;i++){ s+=vnoise(p)*a; p*=2.03; a*=0.5; }
           return s;
         }
+        // cheaper variant for detail that is only used as a normal perturbation
+        float fbm3(vec2 p){
+          float s=0.0,a=0.55;
+          for(int i=0;i<3;i++){ s+=vnoise(p)*a; p*=2.07; a*=0.5; }
+          return s;
+        }
 
         void main(){
           vec3 N = normalize(vNormalW);
@@ -213,8 +219,9 @@ export class Ocean {
           vec2 uvA = vWorld.xz * 0.085 + vec2(uTime*0.05, uTime*0.03);
           vec2 uvB = vWorld.xz * 0.34  - vec2(uTime*0.11, -uTime*0.07);
           float e = 0.4;
-          float hA = fbm(uvA), hAx = fbm(uvA+vec2(e,0.0)), hAz = fbm(uvA+vec2(0.0,e));
-          float hB = fbm(uvB), hBx = fbm(uvB+vec2(e,0.0)), hBz = fbm(uvB+vec2(0.0,e));
+          vec2 uvAe = uvA + vec2(e, 0.0), uvAz = uvA + vec2(0.0, e);
+          float hA = fbm3(uvA), hAx = fbm3(uvAe), hAz = fbm3(uvAz);
+          float hB = fbm3(uvB), hBx = fbm3(uvB + vec2(e, 0.0)), hBz = fbm3(uvB + vec2(0.0, e));
           vec3 detail = vec3(-(hAx-hA)*0.45 - (hBx-hB)*0.22, 0.0, -(hAz-hA)*0.45 - (hBz-hB)*0.22);
           detail *= mix(0.30, 1.0, uStorm) * detailFade;
           N = normalize(N + detail);
@@ -235,7 +242,7 @@ export class Ocean {
           vec3 R = reflect(-V, N);
           float upness = clamp(R.y, 0.0, 1.0);
           vec3 sky = mix(vec3(0.155,0.185,0.205), vec3(0.030,0.042,0.055), smoothstep(0.0,0.65,upness));
-          float cl = fbm(R.xz*2.2 + vec2(uTime*0.004, 0.0));
+          float cl = vnoise(R.xz*2.2 + vec2(uTime*0.004, 0.0))*0.6 + vnoise(R.xz*5.3)*0.4;
           sky *= mix(0.55, 1.45, cl);
           float spec  = pow(max(dot(R, L), 0.0), 420.0);
           float spec2 = pow(max(dot(R, L), 0.0), 60.0)*0.05;
@@ -248,10 +255,9 @@ export class Ocean {
           // crest pinching: where the displaced surface compresses, water tears
           float pinch = smoothstep(0.52, 0.10, vJac);
           vec2 fuv = vWorld.xz * 0.11;
-          float f1 = fbm(fuv + vec2(uTime*0.013,uTime*0.021));
-          float f2 = fbm(fuv*2.7 - vec2(uTime*0.05,0.0));
-          float f3 = fbm(fuv*6.1 + vec2(uTime*0.09, uTime*0.05));
-          float lace = f1*0.46 + f2*0.34 + f3*0.24;
+          float f1 = fbm3(fuv + vec2(uTime*0.013,uTime*0.021));
+          float f2 = fbm3(fuv*3.4 - vec2(uTime*0.05,0.0));
+          float lace = f1*0.62 + f2*0.42;
           lace = smoothstep(0.18, 0.92, lace);
           float caps = smoothstep(0.68, 0.95, lace + pinch*0.22) * smoothstep(0.25,0.8,uStorm);
           caps *= smoothstep(0.10, 0.55, pinch*0.55 + vSteep*0.35 + 0.02);
@@ -299,6 +305,16 @@ export class Ocean {
     this.mesh.renderOrder = -10;
     scene.add(this.mesh);
     this.material = mat;
+  }
+
+  /** Swap to a cheaper mesh when the renderer is struggling. */
+  setResolution(level) {
+    const [rings, segs] = level >= 2 ? [120, 104] : level === 1 ? [168, 132] : [220, 168];
+    if (this._res === rings) return;
+    this._res = rings;
+    const old = this.mesh.geometry;
+    this.mesh.geometry = buildRadialGrid(9000, rings, segs);
+    old.dispose();
   }
 
   update(t, shipWorld, shipDir, flash) {

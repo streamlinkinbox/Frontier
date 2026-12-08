@@ -33,6 +33,14 @@ npm run build && npm run preview
 | Wheel | Fly speed (in fly mode) |
 | `R` | Respawn on deck |
 
+If the mouse doesn't turn the view, **click once on the canvas** to capture the
+pointer (the browser requires a click before it grants pointer lock). Movement
+works without clicking; only mouse-look needs it.
+
+The renderer watches its own frame time and steps quality down automatically
+(pixel ratio → bloom → shadows → ocean grid) so the walk stays responsive on
+weaker GPUs instead of the controls feeling heavy.
+
 ## What's simulated
 
 **Ocean** — Six Gerstner waves summed with analytic normals, evaluated by the same

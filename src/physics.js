@@ -17,7 +17,9 @@ export const GROUP = { DECK: 1, CARGO: 2, PLAYER: 4, WALL: 8, STATIC_CARGO: 16 }
 export class Physics {
   constructor(shipColliders) {
     const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.81, 0) });
-    world.broadphase = new CANNON.SAPBroadphase(world);
+    // NaiveBroadphase: ~280 bodies, and SAP misses contacts against these
+    // static deck bodies. Correctness over micro-optimisation.
+    world.broadphase = new CANNON.NaiveBroadphase();
     world.allowSleep = true;
     world.solver.iterations = 12;
     world.solver.tolerance = 0.002;
@@ -103,6 +105,8 @@ export class Physics {
       allowSleep: false,
     });
     // capsule approximated by two spheres + cylinder: use a sphere for stability
+    // Capsule standing height: bottom sphere 0.55 - r below the body centre.
+    // The eye then sits EYE_ABOVE_FEET above the feet, not above the centre.
     const r = CFG.player.radius;
     body.addShape(new CANNON.Sphere(r), new CANNON.Vec3(0, -0.55, 0));
     body.addShape(new CANNON.Sphere(r), new CANNON.Vec3(0, 0.55, 0));
@@ -114,9 +118,16 @@ export class Physics {
   }
 
   /** Ground check via short ray down in local space. */
-  groundCheck(body, maxDist = 0.78) {
-    const from = new CANNON.Vec3(body.position.x, body.position.y - 1.1, body.position.z);
-    const to = new CANNON.Vec3(body.position.x, body.position.y - 1.1 - maxDist, body.position.z);
+  /** Distance from the body centre down to the soles of the capsule. */
+  static get feetOffset() { return 0.55 + CFG.player.radius; }
+
+  groundCheck(body, maxDist = 0.35) {
+    // player capsule: two r=0.34 spheres at +/-0.55 -> feet at centre - 0.89.
+    // Cast from the body centre down past the feet so the ray never starts
+    // inside the deck box (which would make it skip the entry face).
+    const from = new CANNON.Vec3(body.position.x, body.position.y, body.position.z);
+    const feet = this.constructor.feetOffset;
+    const to = new CANNON.Vec3(body.position.x, body.position.y - (feet + maxDist), body.position.z);
     const res = new CANNON.RaycastResult();
     res.reset();
     this.world.raycastClosest(from, to, {
@@ -141,7 +152,9 @@ export class Physics {
   }
 
   step(dt) {
-    this.world.step(1 / 120, dt, 4);
+    // fixed 1/60 base step, generous substep budget: a 20 fps frame must still
+    // simulate 50 ms of physics, otherwise the world runs in slow motion.
+    this.world.step(1 / 60, Math.min(dt, 1 / 9), 30);
   }
 }
 
