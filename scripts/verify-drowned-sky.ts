@@ -2,12 +2,18 @@
  * Verification for the Drowned Sky level.
  *
  * Checks the things that can be checked without a browser: that the page and the build entry exist,
- * that the level's own shaders parse, that the scene actually contains what the HUD claims, and that
+ * that the level's shaders compile, that the scene actually contains what the HUD claims, and that
  * the people, growth and terrain agree with each other (nothing buried, nothing floating, nothing
  * swimming outside the water).
  *
- * It also prints a live-page checklist, because the one thing this sandbox cannot do is draw the
- * scene in a browser.
+ * Shaders are checked in two passes, because they fail in two different ways. The shader harness runs
+ * every `onBeforeCompile`, verifies the injection landed, and parses the snippets against a shim. Then
+ * every unique program in the level is assembled exactly as `WebGLProgram` assembles it and compiled
+ * and linked by Khronos glslang in WebAssembly — which is the only pass that catches an undeclared
+ * identifier, a reserved word, or a define that never made it into the source.
+ *
+ * What it still cannot do is draw the scene, so it prints the live-page checklist for the things only
+ * a browser can confirm.
  *
  *   npx tsx scripts/verify-drowned-sky.ts
  */
