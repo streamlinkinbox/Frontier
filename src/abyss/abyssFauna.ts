@@ -218,7 +218,15 @@ export class BoidSchool {
       {
         caustic: 0.8,
         cacheKey: `boid-${label}`,
-        defines: { ABYSS_STRIPE: options.stripes ? '1.0' : '0.0' },
+        // UNDULATE_VERTEX is shared with the big animals and reads these two defines, so a school that
+        // omits them leaves `float( ABYSS_UNDULATE_AMPLITUDE )` undeclared and the vertex shader fails
+        // to compile on the driver — which is what a real GLSL compiler reports here and the GLSL
+        // grammar did not. The amplitude scales with body length so small fish beat faster and shorter.
+        defines: {
+          ABYSS_STRIPE: options.stripes ? '1.0' : '0.0',
+          ABYSS_UNDULATE_AMPLITUDE: (options.length * 0.22).toFixed(4),
+          ABYSS_UNDULATE_SPEED: '3.4',
+        },
         sway: { amount: 0, speed: 1, start: 0, height: 1 },
         vertexCode: UNDULATE_VERTEX,
         fragmentPars: undefined,
@@ -933,6 +941,12 @@ export class ElectricEel {
 uniform float uArc;
 uniform float uEelPhase;
 uniform float uEelLength;
+`,
+        // The emissive discharge samples uArc in the *fragment* stage, and uniforms are per stage: the
+        // declaration in vertexPars above does not exist there. Without this the eel — the one creature
+        // the level was asked for by name — fails to compile with "undeclared identifier uArc".
+        fragmentPars: /* glsl */ `
+uniform float uArc;
 `,
         vertexCode: /* glsl */ `
   {

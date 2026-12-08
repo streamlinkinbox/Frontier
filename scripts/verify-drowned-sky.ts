@@ -29,6 +29,7 @@ const ctxStub: any = new Proxy(
 (globalThis as any).document = { createElement: () => ({ width: 1, height: 1, getContext: () => ctxStub, style: {} }) };
 
 import { checkScene, checkRegisteredSnippets, reportShaders } from './shaderHarness';
+import { assembleMaterial, compileProgram, explainFailure } from './glslProgram';
 import { abyssSnippets } from '../src/abyss/abyssShading';
 import { AbyssTerrain, VALLEY_RADIUS } from '../src/abyss/abyssTerrain';
 import { AbyssAtmosphere, CEILING_Y, SUN_DIR } from '../src/abyss/abyssAtmosphere';
@@ -36,6 +37,7 @@ import { AbyssReef } from '../src/abyss/abyssCoral';
 import { AbyssLandmarks } from '../src/abyss/abyssLandmarks';
 import { AbyssFauna } from '../src/abyss/abyssFauna';
 import { AbyssWaterColumn } from '../src/abyss/abyssWaterColumn';
+import { GodRayShader } from '../src/abyss/abyssPost';
 
 interface Fault {
   check: string;
@@ -89,6 +91,74 @@ checkScene(scene, 'drowned-sky');
 // first, so it is checked explicitly rather than only through the materials.
 checkRegisteredSnippets(abyssSnippets);
 reportShaders();
+
+/** Every distinct material in the graph, in a stable order. */
+function collectMaterials(root: THREE.Object3D): THREE.Material[] {
+  const seen = new Set<THREE.Material>();
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh && !(o as THREE.Points).isPoints) return;
+    const raw = mesh.material as THREE.Material | THREE.Material[];
+    for (const m of Array.isArray(raw) ? raw : [raw]) if (m) seen.add(m);
+  });
+  return [...seen];
+}
+
+/** Materials that are drawn with USE_INSTANCING, i.e. every material on an InstancedMesh. */
+function instancedOwners(root: THREE.Object3D): Set<THREE.Material> {
+  const out = new Set<THREE.Material>();
+  root.traverse((o) => {
+    if (!(o as THREE.InstancedMesh).isInstancedMesh) return;
+    const raw = (o as THREE.Mesh).material as THREE.Material | THREE.Material[];
+    for (const m of Array.isArray(raw) ? raw : [raw]) if (m) out.add(m);
+  });
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// 3b. Compile what the scene really runs, with Khronos glslang (WebAssembly), not a grammar.
+//
+// Parsing says the text is well formed; only a compiler says the *program* is. Every unique material
+// in the level is assembled the way WebGLProgram assembles it (prefix, chunks, defines, our
+// injections) and compiled + linked as GLSL ES 3.00. This is the check that reproduces the browser's
+// own error messages — "undeclared identifier", "extension directive must occur before ...", a define
+// that never landed — without a browser.
+// ---------------------------------------------------------------------------------------------
+const compiled: string[] = [];
+const compileFailures: string[] = [];
+const instancedMaterials = instancedOwners(scene);
+let programmeIndex = 0;
+
+for (const material of collectMaterials(scene)) {
+  const instanced = instancedMaterials.has(material);
+  const label = `m${++programmeIndex} ${material.type}${instanced ? ' (instanced)' : ''}`;
+  const assembled = assembleMaterial(material, label, { instanced });
+  const result = await compileProgram(assembled);
+  if (result.ok) {
+    compiled.push(label);
+  } else {
+    compileFailures.push(label);
+    fail('glsl', `program ${label} does not compile\n${explainFailure(assembled, result)}`);
+  }
+}
+// The post chain is not a scene graph material, and it is the one full-screen program that can ruin a
+// frame on its own, so it is compiled too.
+{
+  const postShader = new THREE.ShaderMaterial({
+    uniforms: GodRayShader.uniforms,
+    vertexShader: GodRayShader.vertexShader,
+    fragmentShader: GodRayShader.fragmentShader,
+  });
+  const assembled = assembleMaterial(postShader, 'post god-ray');
+  const result = await compileProgram(assembled);
+  if (result.ok) compiled.push('post god-ray');
+  else {
+    compileFailures.push('post god-ray');
+    fail('glsl', `post god-ray does not compile\n${explainFailure(assembled, result)}`);
+  }
+}
+
+notes.push(`glslang: ${compiled.length} program(s) compiled and linked for WebGL 2`);
 
 // The post chain and the water slab are not in the graph above in a form checkScene can see, so
 // assert the post shader fields by reading the module's source for the uniforms it must set.

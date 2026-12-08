@@ -14,6 +14,7 @@
     "three": "^0.174.0"
   },
   "devDependencies": {
+    "@moreplease/glslang": "^16.6.0-1",
     "@shaderfrog/glsl-parser": "^7.0.1",
     "@types/three": "^0.174.0",
     "typescript": "^5.7.3",

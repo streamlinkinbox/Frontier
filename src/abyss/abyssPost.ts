@@ -13,7 +13,11 @@ import { abyssUniforms } from './abyssShading';
  * the corners, and a final grade that lifts the teal in the shadows and warms the highlights.
  */
 
-const GodRayShader = {
+export const GodRayShader: {
+  uniforms: Record<string, THREE.IUniform>;
+  vertexShader: string;
+  fragmentShader: string;
+} = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     uSunScreen: { value: new THREE.Vector2(0.5, 0.85) },
