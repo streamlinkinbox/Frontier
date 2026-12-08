@@ -45,6 +45,73 @@ const FLOOR_MIN = 0;
 const CEILING_MAX = CEILING_Y - 2.5;
 const BOUNDS_RADIUS = 250;
 
+/**
+ * Collect every shader that fails to link, and show it in the page.
+ *
+ * There is no GPU in the build environment, so the only place a real GLSL error ever surfaces is the
+ * player's browser — and "check the console" is a poor way to report that. This installs three's own
+ * `onShaderError` hook (called on the first use of a program, with the full source of both stages) and
+ * lets the level tell on itself: the level status line, the toast, and `drownedSkyStats().shaderErrors`
+ * all report it. The message is kept short on screen and complete in the returned object.
+ */
+interface ShaderFailure {
+  message: string;
+  stage: 'vertex' | 'fragment' | 'link';
+  line: number | null;
+  source: string;
+}
+
+const shaderFailures: ShaderFailure[] = [];
+
+function shaderErrorReport(): ShaderFailure[] {
+  return shaderFailures.map((f) => ({ ...f }));
+}
+
+function installShaderErrorReport(renderer: THREE.WebGLRenderer): void {
+  renderer.debug.onShaderError = (gl, program, vertexShader, fragmentShader) => {
+    const stages: Array<[ShaderFailure['stage'], WebGLShader]> = [
+      ['vertex', vertexShader],
+      ['fragment', fragmentShader],
+    ];
+    const parts: string[] = [];
+
+    for (const [stage, shader] of stages) {
+      const log = (gl.getShaderInfoLog(shader) ?? '').trim();
+      if (!log) continue;
+      const source = gl.getShaderSource(shader) ?? '';
+      // Keep the whole log; slice only what is displayed. The failing line gets context around it.
+      const lineMatch = /(?:ERROR|WARNING):\s*\d+:(\d+)/.exec(log);
+      const line = lineMatch ? parseInt(lineMatch[1], 10) : null;
+      const lines = source.split('\n');
+      const context =
+        line === null
+          ? ''
+          : lines
+              .slice(Math.max(0, line - 3), line + 2)
+              .map((l, i) => `${Math.max(1, line - 2) + i === line ? '>>' : '  '} ${l.trim()}`)
+              .join('\n');
+      shaderFailures.push({ message: log, stage, line, source });
+      parts.push(`[${stage}${line === null ? '' : ` line ${line}`}] ${log.split('\n')[0]}${context ? `\n${context}` : ''}`);
+    }
+
+    if (!parts.length) {
+      const log = (gl.getProgramInfoLog(program) ?? '').trim();
+      shaderFailures.push({ message: log || 'program failed to link', stage: 'link', line: null, source: '' });
+      parts.push(`[link] ${log || 'program failed to link'}`);
+    }
+
+    // Console keeps the fully-formatted form for copy/paste; the HUD gets a one-line summary.
+    console.error('Drowned Sky: shader failed to compile\n' + parts.join('\n\n'));
+
+    const status = document.getElementById('load-step');
+    if (status) status.textContent = `shader error — ${parts[0].split('\n')[0].slice(0, 140)}`;
+    const loading = document.getElementById('loading');
+    loading?.classList.remove('done');
+    const toast = document.getElementById('toast');
+    if (toast) toast.textContent = `SHADER ERROR: ${shaderFailures[0].message.split('\n')[0].slice(0, 90)}`;
+  };
+}
+
 class DrownedSkyLevel {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -94,6 +161,7 @@ class DrownedSkyLevel {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    installShaderErrorReport(this.renderer);
 
     this.scene.fog = new THREE.FogExp2(0x1b5567, 0.0046);
 
@@ -139,6 +207,7 @@ class DrownedSkyLevel {
       drawCalls: this.renderer.info.render.calls,
       triangles: this.renderer.info.render.triangles,
       frame: this.lastFrame,
+      shaderErrors: shaderErrorReport(),
     });
     (window as unknown as { drownedSkyAudio?: AbyssAudio }).drownedSkyAudio = this.audio;
     this.renderer.setAnimationLoop(() => this.tick());

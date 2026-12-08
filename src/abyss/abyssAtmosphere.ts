@@ -17,22 +17,28 @@ export const CEILING_Y = 26.0;
 export const SUN_DIR = new THREE.Vector3(0.36, 0.9, 0.24).normalize();
 
 /**
- * Shared head of every hand-written fragment shader. The preamble declares the colour output and turns
- * on derivatives, so the shaders can be written as GLSL1 and still compile as ES 3.0.
+ * Shared head of every hand-written shader.
+ *
+ * There is deliberately **no** `#extension` line here. three.js builds its program source as
+ *
+ *   #version 300 es  +  prefixVertex/prefixFragment  +  our vertexShader / fragmentShader
+ *
+ * and the prefix already contains `precision`, `layout(location = 0) out vec4 pc_fragColor` and the
+ * `#define gl_FragColor` aliases. So a directive placed at the top of *our* string is still not the
+ * first token of the real shader, and the driver rejects it with "extension directive must occur
+ * before any non-preprocessor tokens" — which is exactly what it did, twice: once behind an
+ * `#ifdef`, and once at the top of the string.
+ *
+ * Nothing in the level needs it anyway: derivatives (`dFdx`, `fwidth`) are core in GLSL ES 3.00,
+ * which is what three targets on WebGL2, and three's own chunks rely on that rather than an
+ * extension. Only `precision` is left, as a safety net for stages that reach us without a prefix.
  */
-export const ABYSS_FRAGMENT_HEAD = /* glsl */ `
-// The colour output is declared per stage, because a ShaderMaterial shares one preamble text between
-// the vertex and fragment shaders and only the fragment stage may write a fragment output.
-#ifdef ABYSS_FRAGMENT_STAGE
-#extension GL_OES_standard_derivatives : enable
-out highp vec4 abyssFragColor;
-#define gl_FragColor abyssFragColor
-#endif
-precision highp float;
+export const ABYSS_FRAGMENT_HEAD = /* glsl */ `precision highp float;
 `;
 
-// Note: uTime, uSunColor and uSunDir come in from ABYSS_FRAGMENT_PARS; declaring them again here
-// would be a duplicate declaration and fail to compile.
+/** The level's shared uniforms and helper functions, stage-agnostic. */
+export const ABYSS_COMMON_PARS = ABYSS_FRAGMENT_PARS;
+
 const VERT_MEMBRANE = /* glsl */ `
 uniform float uCeiling;
 uniform float uSwell;
@@ -357,11 +363,10 @@ export function makeShader(
   params: THREE.ShaderMaterialParameters = {}
 ): THREE.ShaderMaterial {
   const material = new THREE.ShaderMaterial({
-    vertexShader: ABYSS_FRAGMENT_HEAD + ABYSS_FRAGMENT_PARS + vertexShader,
-    fragmentShader: ABYSS_FRAGMENT_HEAD + ABYSS_FRAGMENT_PARS + fragmentShader,
+    vertexShader: ABYSS_COMMON_PARS + vertexShader,
+    fragmentShader: ABYSS_FRAGMENT_HEAD + ABYSS_COMMON_PARS + fragmentShader,
     uniforms: { ...abyssUniforms, ...uniforms },
     ...params,
-    defines: { ABYSS_FRAGMENT_STAGE: 1, ...(params.defines ?? {}) },
   });
   material.customProgramCacheKey = () => `abyss-shader:${vertexShader.length}:${fragmentShader.length}:${params.transparent ? 1 : 0}`;
   return material;

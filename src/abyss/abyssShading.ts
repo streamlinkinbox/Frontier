@@ -191,6 +191,10 @@ export function patchAbyss<T extends THREE.Material>(material: T, opts: AbyssPat
     defines.ABYSS_SWAY_HEIGHT = (opts.sway.height ?? 1).toFixed(4);
     defines.ABYSS_SWAY_PHASE = (opts.sway.phase ?? 0).toFixed(4);
   }
+  // MeshStandardMaterial does not accept `defines` in its parameters, so they are attached here and
+  // handed to the shader explicitly: WebGLPrograms reads `material.defines` when the program is
+  // compiled, and a define that only exists on the object after that point silently never lands.
+  // (That is what produced "undeclared identifier ABYSS_UNDULATE_AMPLITUDE" in the browser.)
   material.defines = { ...(material.defines ?? {}), ...defines };
 
   const snippetDefines = Object.entries(defines)
@@ -245,6 +249,9 @@ export function patchAbyss<T extends THREE.Material>(material: T, opts: AbyssPat
   const previous = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     previous?.call(material, shader, renderer);
+    // Belt and braces: the generated shader object gets the defines too, so they are present even if
+    // the material is recompiled from a cached program description.
+    shader.defines = { ...(shader.defines ?? {}), ...defines };
     for (const [key, uniform] of Object.entries(abyssUniforms)) {
       if (!(key in shader.uniforms)) shader.uniforms[key] = uniform;
     }
@@ -254,7 +261,6 @@ export function patchAbyss<T extends THREE.Material>(material: T, opts: AbyssPat
 
     // The sway block is injected from the SWAY_BLOCK literal, so the harness compiles the same text.
 
-    shader.vertexShader = shader.vertexShader
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -278,9 +284,11 @@ vAbyssWorld = abyssWorldFromLocal( transformed );
 
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${ABYSS_FRAGMENT_PARS}\n${opts.fragmentPars ?? ''}`)
+      // Injected verbatim: rewriting identifiers here used to mangle three's own `USE_NORMALMAP`
+      // tokens into `UsEnormalmap`-style garbage whenever a snippet was added.
       .replace(
         '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>\n#ifdef ABYSS_NORMAL_CODE\n#endif\n${opts.normalCode ? opts.normalCode.split('NORMAL').join('normal') : ''}`
+        `#include <normal_fragment_maps>\n${opts.normalCode ?? ''}`
       )
       .replace(
         '#include <lights_fragment_end>',

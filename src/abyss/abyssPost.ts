@@ -86,7 +86,6 @@ const GodRayShader = {
       col += vec3( 0.012, 0.03, 0.04 ) * ( 1.0 - luma );
 
       gl_FragColor = vec4( col, base.a );
-      void( uAspect );
     }
   `,
 };

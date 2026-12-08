@@ -226,10 +226,10 @@ export class BoidSchool {
   {
     float up = clamp( normal.y * 0.5 + 0.5, 0.0, 1.0 );
     diffuseColor.rgb *= mix( 0.7, 1.16, up );
-    #if ABYSS_STRIPE > 0.5
-      float bars = smoothstep( 0.35, 0.65, sin( vAbyssWorld.x * 34.0 ) * 0.5 + 0.5 );
-      diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.06, 0.07, 0.09 ), bars * 0.55 );
-    #endif
+    // Stripes are switched on by defining the material's stripe strength as 1 rather than 0. This must
+    // not be a preprocessor conditional: the value is a float literal, so '#if' cannot evaluate it.
+    float bars = smoothstep( 0.35, 0.65, sin( vAbyssWorld.x * 34.0 ) * 0.5 + 0.5 );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.06, 0.07, 0.09 ), bars * 0.55 * float( ABYSS_STRIPE ) );
     // Iridescent flank: a thin sheen along the side of the body.
     float sheen = pow( clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ), 3.0 );
     reflectedLight.directSpecular += uSunColor * sheen * 0.06;
@@ -828,8 +828,8 @@ export class AbyssFauna {
         fragmentCode: /* glsl */ `
   {
     // Pale patches on the wing shoulders, dark everywhere else.
-    float patch = smoothstep( 0.4, 0.8, abyssFbm( vAbyssWorld.xz * 0.9 + 3.0 ) );
-    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.55, 0.6, 0.62 ), patch * 0.35 );
+    float palePatch = smoothstep( 0.4, 0.8, abyssFbm( vAbyssWorld.xz * 0.9 + 3.0 ) );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.55, 0.6, 0.62 ), palePatch * 0.35 );
   }
 `,
       }
@@ -945,13 +945,11 @@ uniform float uEelLength;
 `,
         fragmentCode: /* glsl */ `
   {
-    float t = clamp( ( vAbyssWorld.x - 0.0 ) * 0.0 + 0.5, 0.0, 1.0 );
     // Dark olive back, yellow belly, with the lateral line picked out.
     float up = clamp( normal.y * 0.5 + 0.5, 0.0, 1.0 );
     diffuseColor.rgb *= mix( 0.75, 1.2, up );
     float line = smoothstep( 0.94, 1.0, 1.0 - abs( normal.y ) );
     diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.85, 0.85, 0.4 ), line * 0.35 );
-    void( t );
   }
 `,
         emissiveCode: /* glsl */ `

@@ -28,7 +28,8 @@ const ctxStub: any = new Proxy(
 );
 (globalThis as any).document = { createElement: () => ({ width: 1, height: 1, getContext: () => ctxStub, style: {} }) };
 
-import { checkScene, reportShaders } from './shaderHarness';
+import { checkScene, checkRegisteredSnippets, reportShaders } from './shaderHarness';
+import { abyssSnippets } from '../src/abyss/abyssShading';
 import { AbyssTerrain, VALLEY_RADIUS } from '../src/abyss/abyssTerrain';
 import { AbyssAtmosphere, CEILING_Y, SUN_DIR } from '../src/abyss/abyssAtmosphere';
 import { AbyssReef } from '../src/abyss/abyssCoral';
@@ -84,6 +85,9 @@ scene.updateMatrixWorld(true);
 // 3. Shaders
 // ---------------------------------------------------------------------------------------------
 checkScene(scene, 'drowned-sky');
+// Every injected snippet, parsed with its own defines — this is the layer that the browser caught
+// first, so it is checked explicitly rather than only through the materials.
+checkRegisteredSnippets(abyssSnippets);
 reportShaders();
 
 // The post chain and the water slab are not in the graph above in a form checkScene can see, so
@@ -93,6 +97,14 @@ for (const uniform of ['uSunScreen', 'uIntensity', 'uAspect', 'uTime', 'uColor']
   if (!postSrc.includes(uniform)) fail('post', `god-ray pass does not declare ${uniform}`);
 }
 if (!postSrc.includes('setSize')) fail('post', 'post chain has no resize path');
+
+// The level must report its own shader failures: there is no GPU here, so the browser is the only
+// place a real GLSL error can surface, and the page has to say so instead of the user reading a console.
+const mainSrc = readFileSync('src/abyss/abyssMain.ts', 'utf8');
+if (!/onShaderError\s*=/.test(mainSrc)) fail('shaders', 'level does not install renderer.debug.onShaderError');
+if (!/shaderErrors:\s*shaderErrorReport\(\)/.test(mainSrc)) {
+  fail('shaders', 'shader failures are not exposed through drownedSkyStats().shaderErrors');
+}
 
 // ---------------------------------------------------------------------------------------------
 // 4. Layout: growth on the ground, animals in the water
