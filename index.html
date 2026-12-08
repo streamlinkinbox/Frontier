@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Sector 7 — Storm Deck</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<style>
+  html, body { margin:0; padding:0; height:100%; background:#05070a; overflow:hidden; }
+  canvas { display:block; }
+  #app { position:fixed; inset:0; }
+  #boot {
+    position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+    background:#05070a; color:#8fa3b8; font:500 12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;
+    letter-spacing:.35em; text-transform:uppercase; transition:opacity .8s ease; z-index:10;
+  }
+  #boot.hide { opacity:0; pointer-events:none; }
+  #boot b { color:#d7e6f5; font-weight:600; }
+</style>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="boot"><b>Storm Deck</b>&nbsp;&nbsp;/&nbsp;&nbsp;boarding</div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
