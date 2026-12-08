@@ -44,6 +44,8 @@ function bottomDepth(t) {
   return DEPTH * (1 - rise);
 }
 
+let shipGroupRef = null;
+
 export function buildShip(renderer, scene) {
   const group = new THREE.Group();
   group.name = 'ship';
@@ -561,6 +563,7 @@ export function buildShip(renderer, scene) {
   }
 
   scene.add(group);
+  shipGroupRef = group;
 
   // ---- low-poly collision proxy (also used to build the physics collider) ---
   const colliders = [];

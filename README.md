@@ -29,9 +29,23 @@ npm run build && npm run preview
 | `Shift` | Run |
 | `Space` | Jump |
 | Mouse | Look (click to capture the pointer) |
-| `F` | Toggle free-fly inspection camera |
-| Wheel | Fly speed (in fly mode) |
+| `C` | Switch to the **external camera** (or back to walking) |
+| `F` | Free-fly inspection camera (in walk mode) |
+| Wheel | Fly / observer speed |
 | `R` | Respawn on deck |
+
+### Camera modes
+
+- **Walk** — the camera is parented to the hull, so you ride every roll, pitch
+  and heave of the deck. This is the default.
+- **Observe (`C`)** — a free camera in world space, independent of the ship.
+  `WASD` + `Q`/`E` fly, mouse-drag looks, wheel changes speed. Stand still and
+  the hull sails past you while you watch the cargo slide around the deck.
+
+:::note
+The observer camera deliberately does *not* follow the ship — that is the point
+of it. Walking is what puts you on the moving deck.
+:::
 
 If the mouse doesn't turn the view, **click once on the canvas** to capture the
 pointer (the browser requires a click before it grants pointer lock). Movement
@@ -55,6 +69,12 @@ against the wave field. Those samples produce heave / pitch / roll targets which
 feed a second-order spring–damper tuned to the hull's natural periods (roll ≈ 12 s,
 pitch ≈ 7.6 s, heave ≈ 8.4 s). Because the response *lags* the sea, the deck and the
 water are never in phase — which is what actually sells the weight.
+
+**Cargo & player binding** — Physics runs in *ship-local* space (that is what
+lets a rolling deck throw cargo). Every mesh in that space — containers, deck
+gear, lashings — is parented to the hull group, and the walk camera is a child of
+it too, so all of them inherit the ship's transform. The observer camera is the
+one exception: it is world-space and stays put on purpose.
 
 **Cargo** — Purely physics-driven in *ship-local* space. Each frame the world gravity
 vector is rotated into the hull's frame and the deck's linear acceleration is added

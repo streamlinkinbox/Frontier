@@ -11,6 +11,7 @@ import { Rain, SeaSpray, SplashSystem, Lightning, FunnelSmoke, FogBanks } from '
 import { buildSky, LightningBolt } from './fx.js';
 import { buildPost } from './post.js';
 import { buildEnvironment } from './env.js';
+import { ObserveCamera } from './observe.js';
 
 /* ============================================================================
    STORM DECK — a 200 m container ship in a Sea State 7 storm.
@@ -50,7 +51,7 @@ scene.environmentIntensity = 1.45;
 const ocean = new Ocean(renderer, scene, env.foamTex);
 const ship = buildShip(renderer, scene);
 const physics = new Physics(ship.colliders);
-const cargo = new Cargo(physics, scene);
+const cargo = new Cargo(physics, scene, ship.group);
 const motion = new ShipMotion(ocean);
 
 // ---------------------------------------------------------------- weather ---
@@ -109,9 +110,40 @@ for (const [x, y, z] of [[-44, 17, 0], [26, 17, 0], [-12, 17, 0]]) {
 }
 
 // ---------------------------------------------------------------- player ----
-const player = new Player(camera, physics, renderer.domElement);
+const player = new Player(camera, physics, renderer.domElement, ship.group);
 
 // ------------------------------------------------------------------- post ---
+const observe = new ObserveCamera(camera, renderer, scene);
+
+// camera mode: WALK (parented to the hull) <-> OBSERVE (free, world space)
+let camMode = 'walk';
+const _parentM = new THREE.Matrix4();
+function setCamMode(mode) {
+  if (mode === camMode) return;
+  // keep the view continuous while swapping parents
+  camera.getWorldPosition(_v1);
+  camera.getWorldQuaternion(_v2q);
+  if (mode === 'observe') {
+    ship.group.remove(camera);
+    scene.add(camera);
+    camera.position.copy(_v1);
+    observe.enter(motion.pos);
+    observe.pos.copy(_v1);
+  } else {
+    scene.remove(camera);
+    ship.group.add(camera);
+    observe.exit();
+    // put the walker back on the deck under the camera
+    const local = motion.worldToLocal(_v1.clone());
+    player.body.position.set(local.x, Math.max(local.y, 1.2), local.z);
+    player.body.velocity.setZero();
+  }
+  camMode = mode;
+}
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyC') setCamMode(camMode === 'walk' ? 'observe' : 'walk');
+});
+
 const post = buildPost(renderer, scene, camera);
 
 // ---------------------------------------------------------------- helpers ---
@@ -124,6 +156,7 @@ let washTimer = 4;
 const gustVec = new THREE.Vector3();
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
+const _v2q = new THREE.Quaternion();
 
 /* ------------------------------------------------------- cargo destabilise */
 // A gust tears a lashing: the container gets a shove downhill and tumbles.
@@ -357,20 +390,24 @@ function frame() {
   player.update(dt);
   if (window.__camOverride) {
     const o = window.__camOverride;
-    const p0 = motion.localToWorld(new THREE.Vector3(o.pos[0], o.pos[1], o.pos[2]));
-    camera.position.copy(p0);
+    // __pos is ship-local, and the camera is a child of the hull, so assign
+    // the local point directly (do NOT transform it to world).
+    camera.position.set(o.pos[0], o.pos[1], o.pos[2]);
     if (o.look) {
-      const l0 = motion.localToWorld(new THREE.Vector3(o.look[0], o.look[1], o.look[2]));
-      camera.lookAt(l0);
+      camera.lookAt(o.look[0], o.look[1], o.look[2]);
       o.yaw = camera.rotation.y; o.pitch = camera.rotation.x;
     }
   }
+
+  if (camMode === 'observe') observe.update(dt, player.keys);
 
   // ---------------- ocean -------------------------------------------------
   ocean.update(elapsed, motion.pos, motion.forward, flash);
 
   // ---------------- weather ----------------------------------------------
-  rain.update(elapsed, camera, gust, flash);
+  // rain works in world space, so hand it the camera's world position
+  camera.getWorldPosition(_v2);
+  rain.update(elapsed, _v2, gust, flash);
   spray.update(elapsed, flash);
   splash.update(dt, elapsed, flash);
   smoke.update(dt, elapsed, gustVec, flash);
@@ -464,7 +501,8 @@ requestAnimationFrame(frame);
 // console handle for inspection
 window.__scene = {
   scene, camera, motion, player, physics, cargo, ship, ocean, renderer, CFG,
-  lightning, splash, greenWater, destabiliseCargo,
+  lightning, splash, greenWater, destabiliseCargo, observe, setCamMode,
+  get camMode() { return camMode; },
   storm(level = 1) {   // crank the sea state for testing
     CFG.storm.gustBase = 0.55 + level * 0.4;
     CFG.storm.gustAmp = 0.35 + level * 0.4;

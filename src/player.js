@@ -14,8 +14,11 @@ import { CFG } from './config.js';
    ========================================================================== */
 
 export class Player {
-  constructor(camera, physics, dom) {
+  constructor(camera, physics, dom, shipGroup) {
     this.camera = camera;
+    // The controller works entirely in ship-local space, so the camera must be
+    // parented to the hull to inherit roll / pitch / heave for free.
+    if (shipGroup) shipGroup.add(camera);
     this.physics = physics;
     this.dom = dom;
 

@@ -95,9 +95,12 @@ function lashingRods(len, wid, height, count = 5) {
 }
 
 export class Cargo {
-  constructor(physics, scene) {
+  constructor(physics, scene, shipGroup) {
     this.physics = physics;
     this.scene = scene;
+    // Cargo lives in SHIP-LOCAL physics space, so its meshes must be children
+    // of the hull: otherwise the deck rolls and sails away underneath them.
+    this.root = shipGroup || scene;
     this.items = [];
     this.rnd = mulberry32(20261208);
     this.metal = metalTextures(0.3, 0.62);
@@ -173,7 +176,7 @@ export class Cargo {
 
     group.position.copy(pos);
     group.rotation.y = rotY;
-    this.scene.add(group);
+    this.root.add(group);
 
     const half = new THREE.Vector3(spec.len / 2, spec.hgt / 2, spec.wid / 2);
     const item = this.physics.addBox(group, half, dynamic ? spec.mass : 0, {
@@ -211,12 +214,12 @@ export class Cargo {
       const g = new THREE.Mesh(new THREE.BoxGeometry(19.5, 0.5, 12.2), mat);
       g.position.set(x, 0.3, 0);
       g.receiveShadow = true; g.castShadow = true;
-      this.scene.add(g);
+      this.root.add(g);
       // hatch coaming
       for (const sz of [-1, 1]) {
         const c = new THREE.Mesh(new THREE.BoxGeometry(19.5, 0.55, 0.35), mat);
         c.position.set(x, 0.32, sz * 6.3);
-        this.scene.add(c);
+        this.root.add(c);
       }
     }
   }
@@ -270,7 +273,7 @@ export class Cargo {
           );
           rods.position.set(bx, 0.55, rz);
           rods.castShadow = true;
-          this.scene.add(rods);
+          this.root.add(rods);
         }
       }
     }
@@ -319,7 +322,7 @@ export class Cargo {
       mesh.quaternion.setFromEuler(new THREE.Euler(
         kind === 2 ? 0 : 0, rnd() * 6.28, kind === 2 ? Math.PI / 2 : 0
       ));
-      this.scene.add(mesh);
+      this.root.add(mesh);
       const item = this.physics.addBox(mesh, half.clone(), mass, {
         linearDamping: 0.05, angularDamping: 0.25,
       });

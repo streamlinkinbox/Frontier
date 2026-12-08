@@ -98,9 +98,10 @@ export class Rain {
     this.points.renderOrder = 20;
     scene.add(this.points);
   }
-  update(t, camera, gust, flash) {
+  /** `camWorld` is the camera's WORLD position (the rain box is world-space). */
+  update(t, camWorld, gust, flash) {
     this.uniforms.uTime.value = t;
-    this.uniforms.uCam.value.copy(camera.position);
+    this.uniforms.uCam.value.copy(camWorld);
     this.uniforms.uGust.value = gust;
     this.uniforms.uFlash.value = flash;
   }
