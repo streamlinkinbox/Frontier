@@ -17,12 +17,28 @@ export default defineConfig({
         }
       },
     },
+    {
+      // The Drowned Sky level is a self-contained entry: `?level=abyss` (or DROWNED_SKY=1 in dev)
+      // serves it from the root path, so it can be opened like a standalone build.
+      name: 'drowned-sky-entry',
+      configureServer(server) {
+        if (process.env.DROWNED_SKY === '1') {
+          server.middlewares.use((req, _res, next) => {
+            if (req.url === '/' || req.url === '/index.html' || req.url?.startsWith('/?')) {
+              req.url = '/drowned-sky.html';
+            }
+            next();
+          });
+        }
+      },
+    },
   ],
   build: {
     rollupOptions: {
       input: {
         main: 'index.html',
         vines: 'vines.html',
+        abyss: 'drowned-sky.html',
       },
     },
   },

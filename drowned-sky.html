@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Drowned Sky — An Inverted Ocean</title>
+    <style>
+      :root {
+        --ink: #eaf7fa;
+        --dim: #9dc2cb;
+        --teal: #63e7ec;
+        --gold: #ffd98a;
+        --rose: #ff7ba8;
+        --panel: rgba(7, 24, 30, 0.62);
+        --edge: rgba(126, 226, 236, 0.24);
+      }
+
+      * {
+        box-sizing: border-box;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #05161c;
+        color: var(--ink);
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      }
+
+      #abyss-canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        cursor: grab;
+      }
+
+      #abyss-canvas:active {
+        cursor: grabbing;
+      }
+
+      /* ---------- loading ---------- */
+      #loading {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        display: grid;
+        place-items: center;
+        background: radial-gradient(circle at 50% 40%, #0b2b34, #04121a 70%);
+        transition: opacity 0.9s ease;
+      }
+
+      #loading.done {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .load-inner {
+        text-align: center;
+        width: 320px;
+      }
+
+      .load-title {
+        font-size: 11px;
+        letter-spacing: 0.42em;
+        text-transform: uppercase;
+        color: var(--teal);
+        opacity: 0.85;
+      }
+
+      .load-name {
+        margin: 10px 0 18px;
+        font-size: 26px;
+        font-weight: 300;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+      }
+
+      .load-track {
+        height: 2px;
+        background: rgba(255, 255, 255, 0.12);
+        overflow: hidden;
+      }
+
+      .load-fill {
+        height: 100%;
+        width: 40%;
+        background: linear-gradient(90deg, transparent, var(--teal), transparent);
+        animation: sweep 1.5s infinite ease-in-out;
+      }
+
+      @keyframes sweep {
+        0% {
+          transform: translateX(-100%);
+        }
+        100% {
+          transform: translateX(320%);
+        }
+      }
+
+      .load-step {
+        margin-top: 14px;
+        font-size: 10.5px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--dim);
+      }
+
+      /* ---------- HUD ---------- */
+      .hud {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 1.2s ease 0.2s;
+      }
+
+      body.ready .hud {
+        opacity: 1;
+      }
+
+      body.hide-hud .hud {
+        opacity: 0;
+      }
+
+      .glass {
+        background: var(--panel);
+        border: 1px solid var(--edge);
+        border-radius: 10px;
+        backdrop-filter: blur(14px) saturate(1.1);
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+        pointer-events: auto;
+      }
+
+      .top-left {
+        position: absolute;
+        top: 22px;
+        left: 24px;
+        max-width: 340px;
+      }
+
+      .eyebrow {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 9.5px;
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+        color: var(--teal);
+      }
+
+      .pill {
+        border: 1px solid rgba(99, 231, 236, 0.45);
+        background: rgba(99, 231, 236, 0.1);
+        border-radius: 99px;
+        padding: 2px 8px;
+        font-size: 9px;
+        letter-spacing: 0.14em;
+      }
+
+      h1 {
+        margin: 8px 0 4px;
+        font-size: 30px;
+        font-weight: 300;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        line-height: 1.05;
+      }
+
+      h1 span {
+        display: block;
+        font-size: 11px;
+        letter-spacing: 0.32em;
+        color: var(--dim);
+        margin-top: 8px;
+      }
+
+      .lede {
+        margin: 10px 0 0;
+        font-size: 11.5px;
+        line-height: 1.55;
+        color: var(--dim);
+        text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6);
+      }
+
+      .telemetry {
+        position: absolute;
+        top: 22px;
+        right: 24px;
+        padding: 12px 14px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px 18px;
+        min-width: 232px;
+      }
+
+      .stat {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .stat b {
+        font-size: 9px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--dim);
+        font-weight: 600;
+      }
+
+      .stat strong {
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .stat strong.teal {
+        color: var(--teal);
+      }
+
+      .stat strong.gold {
+        color: var(--gold);
+      }
+
+      .bottom-left {
+        position: absolute;
+        left: 24px;
+        bottom: 22px;
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        max-width: 380px;
+      }
+
+      .panel-title {
+        font-size: 9px;
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+        color: var(--teal);
+        margin-bottom: 8px;
+      }
+
+      .views {
+        padding: 12px 14px;
+      }
+
+      .view-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+
+      button {
+        font-family: inherit;
+        color: var(--ink);
+        background: rgba(255, 255, 255, 0.045);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 7px;
+        padding: 7px 9px;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        text-align: left;
+      }
+
+      button:hover {
+        border-color: var(--teal);
+        background: rgba(99, 231, 236, 0.14);
+        transform: translateY(-1px);
+      }
+
+      button kbd {
+        float: right;
+        font-family: inherit;
+        font-size: 9px;
+        opacity: 0.5;
+      }
+
+      .controls {
+        padding: 12px 14px;
+        font-size: 10.5px;
+        color: var(--dim);
+        line-height: 1.7;
+      }
+
+      .controls b {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      .bottom-right {
+        position: absolute;
+        right: 24px;
+        bottom: 22px;
+        display: flex;
+        gap: 8px;
+      }
+
+      .bottom-right button {
+        text-align: center;
+      }
+
+      #toast {
+        position: absolute;
+        left: 50%;
+        bottom: 96px;
+        transform: translate(-50%, 8px);
+        opacity: 0;
+        padding: 7px 16px;
+        border-radius: 99px;
+        background: rgba(6, 26, 32, 0.8);
+        border: 1px solid var(--edge);
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        color: var(--ink);
+        transition: all 0.25s ease;
+      }
+
+      #toast.visible {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+
+      #pause-overlay {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: rgba(4, 16, 22, 0.55);
+        backdrop-filter: blur(3px);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.25s ease;
+      }
+
+      #pause-overlay.visible {
+        opacity: 1;
+      }
+
+      #pause-overlay div {
+        font-size: 12px;
+        letter-spacing: 0.3em;
+        text-transform: uppercase;
+        color: var(--teal);
+      }
+
+      .credit {
+        position: absolute;
+        left: 50%;
+        bottom: 14px;
+        transform: translateX(-50%);
+        font-size: 9px;
+        letter-spacing: 0.26em;
+        text-transform: uppercase;
+        color: rgba(157, 194, 203, 0.55);
+        white-space: nowrap;
+      }
+
+      @media (max-width: 860px) {
+        .top-left,
+        .telemetry,
+        .bottom-left,
+        .bottom-right {
+          transform: scale(0.86);
+          transform-origin: top left;
+        }
+
+        .telemetry,
+        .bottom-right {
+          transform-origin: top right;
+        }
+
+        h1 {
+          font-size: 22px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="abyss-canvas"></canvas>
+
+    <div id="loading">
+      <div class="load-inner">
+        <div class="load-title">Frontier · Level 08</div>
+        <div class="load-name">Drowned Sky</div>
+        <div class="load-track"><div class="load-fill"></div></div>
+        <div class="load-step" id="load-step">carving the valley floor</div>
+      </div>
+    </div>
+
+    <div class="hud">
+      <div class="top-left">
+        <div class="eyebrow"><span class="pill">INVERTED OCEAN</span><span>Level 08</span></div>
+        <h1>
+          Drowned Sky
+          <span>The sea is overhead</span>
+        </h1>
+        <p class="lede">
+          Air below, water above. A dry valley under a ceiling of ocean: light arrives through the
+          interface as shafts, lands as caustics, and everything that swims keeps to the slab under it.
+        </p>
+      </div>
+
+      <div class="telemetry glass">
+        <div class="stat"><b>Camera</b><strong id="mode-badge" class="teal">ON FOOT</strong></div>
+        <div class="stat"><b>Render</b><strong id="fps-badge">— fps</strong></div>
+        <div class="stat"><b>Height</b><strong id="alt-badge">0.0 m</strong></div>
+        <div class="stat"><b>Reef</b><strong id="reef-badge" class="gold">— growths</strong></div>
+        <div class="stat"><b>Life</b><strong id="fauna-badge">— shoal fish</strong></div>
+        <div class="stat"><b>Audio</b><strong id="audio-badge">SOUND ON</strong></div>
+      </div>
+
+      <div class="bottom-left">
+        <div class="views glass">
+          <div class="panel-title">Viewpoints</div>
+          <div class="view-grid">
+            <button data-viewpoint="0">Staging ground<kbd>1</kbd></button>
+            <button data-viewpoint="1">Reef shelf<kbd>2</kbd></button>
+            <button data-viewpoint="2">Under the windows<kbd>3</kbd></button>
+            <button data-viewpoint="3">Gorge mouth<kbd>4</kbd></button>
+          </div>
+        </div>
+        <div class="controls glass">
+          <b>WASD</b> walk · <b>Shift</b> sprint · <b>Drag</b> look · <b>F</b> free fly
+          (<b>Space</b>/<b>C</b> up/down, wheel to travel) · <b>M</b> sound · <b>H</b> hide HUD
+        </div>
+      </div>
+
+      <div class="bottom-right">
+        <button id="btn-fly">Fly mode: OFF [F]</button>
+        <button id="btn-pause">Pause sim [P]</button>
+        <button id="btn-mute">Sound [M]</button>
+        <button id="btn-shots">Save frame</button>
+        <button id="btn-respawn" style="display: none">Respawn</button>
+      </div>
+
+      <div id="toast">Ready</div>
+
+      <div id="pause-overlay"><div>Simulation paused</div></div>
+
+      <div class="credit">Procedural · no textures, no models, no assets</div>
+    </div>
+
+    <script type="module" src="/src/abyss/abyssMain.ts"></script>
+  </body>
+</html>
