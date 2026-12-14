@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "frontier-fish"
+version = "0.1.0"
+description = "Procedural realistic 3D sea-fish generator (bodies, fins, scales, eyes, skin patterns)"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = ["numpy>=1.22"]
+keywords = ["procedural", "3d", "mesh", "fish", "generator", "gltf", "obj"]
+
+[project.scripts]
+frontier-fish = "frontier.fish.__main__:main"
+
+[tool.setuptools]
+packages = ["frontier", "frontier.fish"]
