@@ -1,0 +1,107 @@
+/*============================================================================================================================================
+                                                               LEVIATHON LEVEL CSS
+============================================================================================================================================*/
+:root{
+  color-scheme:dark;
+  --Ink:#0a0f12;
+  --Panel:rgba(12,18,22,.92);
+  --Line:rgba(150,210,225,.16);
+  --Text:#eaf4f7;
+  --Muted:#8fa6ad;
+  --Accent:#39d6c4;
+  --Danger:#ff5d52;
+  --Warn:#ffcf5c;
+  --Mono:'Consolas','SFMono-Regular',ui-monospace,monospace;
+  --Sans:'Segoe UI',system-ui,-apple-system,Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#05080a;color:var(--Text);
+  font-family:var(--Sans);font-size:14px;-webkit-font-smoothing:antialiased;user-select:none}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;border:0;background:none}
+button:focus-visible{outline:2px solid var(--Accent);outline-offset:3px}
+button[disabled]{opacity:.45;cursor:not-allowed}
+a{color:inherit;text-decoration:none}
+
+#Viewport{position:fixed;inset:0;background:#0a1418}
+#Viewport canvas{display:block;width:100%;height:100%;touch-action:none;outline:none}
+.ViewportShade{position:fixed;inset:0;pointer-events:none;z-index:6;
+  background:radial-gradient(120% 90% at 50% 8%,transparent 55%,rgba(2,6,8,.55) 100%),
+             linear-gradient(0deg,rgba(2,6,8,.45),transparent 22%)}
+
+/* ---------- HUD ---------- */
+.Hud{position:fixed;inset:0;pointer-events:none;z-index:10;font-family:var(--Mono)}
+.Hud .Card{position:absolute;background:var(--Panel);border:1px solid var(--Line);
+  border-radius:12px;padding:10px 14px;backdrop-filter:blur(8px);
+  box-shadow:0 14px 40px rgba(0,0,0,.45)}
+.TopLeft{top:16px;left:16px;min-width:230px}
+.TopRight{top:16px;right:16px;text-align:right;min-width:190px}
+.BottomLeft{bottom:16px;left:16px;max-width:330px}
+.BottomRight{bottom:16px;right:16px;text-align:right}
+.KpiLabel{font-size:10px;letter-spacing:.16em;color:var(--Muted);text-transform:uppercase}
+.KpiValue{font-size:22px;font-weight:700;line-height:1.1;margin-top:2px}
+.Bar{height:9px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:7px}
+.Bar > i{display:block;height:100%;width:100%;border-radius:6px;
+  background:linear-gradient(90deg,#39d6c4,#7cf0c0);transition:width .12s linear}
+.Bar.Danger > i{background:linear-gradient(90deg,#ff7a52,#ffcf5c)}
+
+.ThreatPills{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end;margin-top:6px}
+.Pill{font-size:10px;letter-spacing:.08em;padding:3px 8px;border-radius:20px;
+  border:1px solid var(--Line);color:var(--Muted)}
+.Pill.Hunt{color:#ff9a8a;border-color:rgba(255,120,100,.5)}
+.Pill.Block{color:#8fd0ff;border-color:rgba(120,190,255,.5)}
+.Pill.Trap{color:#cda6ff;border-color:rgba(190,150,255,.5)}
+.Pill.Lurk{color:#7fe6c0;border-color:rgba(80,210,180,.5)}
+
+.Hint{font-size:11px;color:var(--Muted);line-height:1.5;margin-top:4px}
+.Hint b{color:var(--Text);font-weight:600}
+.Crosshair{position:absolute;top:50%;left:50%;width:6px;height:6px;margin:-3px 0 0 -3px;
+  border-radius:50%;background:rgba(230,255,250,.85);box-shadow:0 0 0 2px rgba(0,0,0,.35)}
+
+/* ---------- Start / Lobby overlay ---------- */
+.Overlay{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(80% 80% at 50% 35%,rgba(8,20,24,.78),rgba(2,6,8,.96));
+  backdrop-filter:blur(3px);padding:24px}
+.Overlay.hidden{display:none}
+.Panel{width:min(720px,94vw);background:linear-gradient(180deg,rgba(14,22,26,.96),rgba(8,14,17,.97));
+  border:1px solid var(--Line);border-radius:18px;padding:26px 30px;
+  box-shadow:0 30px 90px rgba(0,0,0,.6)}
+.Title{font-family:var(--Mono);letter-spacing:.18em;font-size:30px;font-weight:800;
+  background:linear-gradient(90deg,#7cf0c0,#5cc8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.Subtitle{color:var(--Muted);margin-top:6px;font-size:13px;line-height:1.55;max-width:60ch}
+.Section{margin-top:22px}
+.Section h3{font-size:11px;letter-spacing:.18em;color:var(--Muted);text-transform:uppercase;margin:0 0 10px}
+.Row{display:flex;gap:10px;flex-wrap:wrap}
+.Choice{flex:1 1 150px;border:1px solid var(--Line);border-radius:12px;padding:12px 14px;
+  background:rgba(255,255,255,.02);transition:border-color .15s,background .15s,transform .1s}
+.Choice:hover{transform:translateY(-2px);border-color:rgba(120,220,210,.5)}
+.Choice.active{border-color:var(--Accent);background:rgba(57,214,196,.10)}
+.Choice .Name{font-weight:700;font-size:15px}
+.Choice .Desc{font-size:11px;color:var(--Muted);margin-top:4px;line-height:1.4}
+.Slider{display:flex;align-items:center;gap:12px;margin-top:10px}
+.Slider input[type=range]{flex:1;accent-color:var(--Accent)}
+.Slider .Val{font-family:var(--Mono);min-width:42px;text-align:right;color:var(--Accent)}
+.Actions{display:flex;gap:12px;justify-content:flex-end;margin-top:26px}
+.Btn{padding:11px 22px;border-radius:11px;font-weight:700;letter-spacing:.04em;
+  border:1px solid var(--Line);background:rgba(255,255,255,.03);transition:filter .15s,transform .1s}
+.Btn:hover{filter:brightness(1.15)}
+.Btn:active{transform:translateY(1px)}
+.Btn.Primary{background:linear-gradient(90deg,#39d6c4,#3aa0ff);color:#04201d;border-color:transparent}
+.Legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px;font-size:11px;color:var(--Muted)}
+.Legend span{display:inline-flex;align-items:center;gap:6px}
+.Dot{width:9px;height:9px;border-radius:50%}
+
+/* ---------- Game over / pause ---------- */
+.CenterMsg{position:fixed;inset:0;z-index:28;display:none;align-items:center;justify-content:center;
+  flex-direction:column;pointer-events:none;text-align:center}
+.CenterMsg.show{display:flex}
+.CenterMsg .Big{font-family:var(--Mono);font-size:54px;font-weight:800;letter-spacing:.06em;
+  text-shadow:0 8px 30px rgba(0,0,0,.6)}
+.CenterMsg .Small{margin-top:8px;color:var(--Muted);font-size:14px}
+.CenterMsg .Score{margin-top:14px;font-family:var(--Mono);font-size:20px;color:var(--Accent)}
+
+#BootDiag{display:none;position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:40;
+  max-width:660px;width:calc(100% - 36px);background:rgba(28,12,10,.95);
+  border:1px solid #b3543a;border-radius:10px;padding:14px 18px;
+  font:13px/1.5 var(--Sans);color:#f3d9c8;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+#BootDiag .Hd{font-weight:700;letter-spacing:.08em;color:#ff9a6a;margin-bottom:6px}
+.hidden{display:none!important}

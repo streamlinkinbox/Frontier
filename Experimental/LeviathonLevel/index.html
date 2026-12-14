@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Frontier · Leviathon Level</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="Viewport"><canvas id="GpuCanvas"></canvas></div>
+  <div class="ViewportShade"></div>
+
+  <!-- ============ IN-GAME HUD ============ -->
+  <div class="Hud" id="Hud" style="display:none">
+    <div class="Card TopLeft">
+      <div class="KpiLabel">Survival</div>
+      <div class="KpiValue" id="hud-time">00:00</div>
+      <div class="KpiLabel" style="margin-top:10px">Integrity</div>
+      <div class="Bar" id="hud-health-bar"><i id="hud-health" style="width:100%"></i></div>
+      <div class="KpiLabel" style="margin-top:10px">Wave</div>
+      <div class="KpiValue" id="hud-wave" style="font-size:16px">1</div>
+    </div>
+
+    <div class="Card TopRight">
+      <div class="KpiLabel">Leviathons</div>
+      <div class="KpiValue" id="hud-count">0</div>
+      <div class="KpiLabel" style="margin-top:8px">Squad Roles</div>
+      <div class="ThreatPills" id="hud-roles"></div>
+    </div>
+
+    <div class="Card BottomLeft">
+      <div class="Hint">
+        <b>WASD</b> move · <b>Shift</b> sprint · <b>Mouse</b> look (click to lock) ·
+        <b>Space</b> dash · <b>Esc</b> release · <b>P</b> pause
+      </div>
+    </div>
+
+    <div class="Card BottomRight">
+      <div class="KpiLabel">FPS</div>
+      <div class="KpiValue" id="hud-fps" style="font-size:16px">60</div>
+    </div>
+
+    <div class="Crosshair"></div>
+  </div>
+
+  <div class="CenterMsg" id="CenterMsg">
+    <div class="Big" id="CenterBig">PAUSED</div>
+    <div class="Small" id="CenterSmall">Press P to resume</div>
+    <div class="Score" id="CenterScore"></div>
+  </div>
+
+  <!-- ============ BOOT DIAGNOSTICS ============ -->
+  <div id="BootDiag">
+    <div class="Hd">⚠ LEVEL BOOT DIAGNOSTICS</div>
+    <div id="BootDiagBody">Booting…</div>
+  </div>
+
+  <!-- ============ LOBBY / START OVERLAY ============ -->
+  <div class="Overlay" id="Lobby">
+    <div class="Panel">
+      <div class="Title">LEVIATHON LEVEL</div>
+      <div class="Subtitle">
+        A smooth, snake-bodied predator that burrows from sea, ocean, or desert, leaps the
+        surface, and charges on a coordinated swarm brain. Heads steer with a bounded turn rate and
+        the body is solved as a cone-clamped ball-socket chain on a fixed-topology tube — so it
+        never kinks, never breaks, and never tunnels through walls or its kin.
+      </div>
+
+      <div class="Section">
+        <h3>Biome</h3>
+        <div class="Row" id="biome-row">
+          <div class="Choice active" data-biome="ocean">
+            <div class="Name">Ocean</div>
+            <div class="Desc">Deep-water shelf. Leviathons breach through the surface swell.</div>
+          </div>
+          <div class="Choice" data-biome="desert">
+            <div class="Name">Desert</div>
+            <div class="Desc">Dune sea. They erupt from the sand in eruptions of grit.</div>
+          </div>
+          <div class="Choice" data-biome="mixed">
+            <div class="Name">Mixed</div>
+            <div class="Desc">Quadrents of ocean and desert stitched at the shoreline.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="Section">
+        <h3>Swarm Pressure</h3>
+        <div class="Row" id="diff-row">
+          <div class="Choice" data-diff="calm">
+            <div class="Name">Calm</div><div class="Desc">3 leviathons · slow charges</div>
+          </div>
+          <div class="Choice active" data-diff="hunt">
+            <div class="Name">Hunt</div><div class="Desc">5 leviathons · coordinated blocking</div>
+          </div>
+          <div class="Choice" data-diff="onslaught">
+            <div class="Name">Onslaught</div><div class="Desc">8 leviathons · relentless trapping</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="Section">
+        <h3>Pack Size &amp; Intelligence</h3>
+        <div class="Slider">
+          <span class="KpiLabel">Leviathons</span>
+          <input type="range" id="rng-count" min="2" max="10" step="1" value="5" />
+          <span class="Val" id="val-count">5</span>
+        </div>
+        <div class="Slider">
+          <span class="KpiLabel">Coordination</span>
+          <input type="range" id="rng-iq" min="0" max="100" step="1" value="80" />
+          <span class="Val" id="val-iq">80%</span>
+        </div>
+        <div class="Legend">
+          <span><i class="Dot" style="background:#ff9a8a"></i>Hunter — chases you directly</span>
+          <span><i class="Dot" style="background:#8fd0ff"></i>Blocker — cuts your escape</span>
+          <span><i class="Dot" style="background:#cda6ff"></i>Trapper — tightens the ring</span>
+          <span><i class="Dot" style="background:#7fe6c0"></i>Lurker — burrows to re-ambush</span>
+        </div>
+      </div>
+
+      <div class="Actions">
+        <button class="Btn" id="btn-howto">How to Survive</button>
+        <button class="Btn Primary" id="btn-begin">Begin Level</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Boot diagnostics: mirror init failures to a visible overlay so a black canvas is never silent.
+    (function () {
+      var box = document.getElementById('BootDiag');
+      var body = document.getElementById('BootDiagBody');
+      var lines = [];
+      function show(msg){ if(msg) lines.push(msg); body.textContent = lines.join('\n'); box.style.display='block'; }
+      window.__bootDiag = show;
+      try {
+        var probe = document.createElement('canvas');
+        var gl = probe.getContext('webgl2', { antialias:true, alpha:false, powerPreference:'high-performance' });
+        if(!gl){ show('WebGL2 unavailable. This level renders with WebGL2 — enable hardware acceleration or open outside the preview.'); }
+        else { window.__bootWebGl2 = gl.getParameter(gl.VERSION) + ' · ' + gl.getParameter(gl.RENDERER); }
+      } catch(e){ show('WebGL2 probe threw: ' + (e && e.message)); }
+      window.addEventListener('error', function(e){ show('Error: ' + (e.message || e.type)); });
+      window.addEventListener('unhandledrejection', function(e){ show('Init failed: ' + ((e.reason && (e.reason.message||e.reason)) || 'unknown')); });
+      setTimeout(function(){
+        var c = document.getElementById('GpuCanvas');
+        if(c && c.width === 300 && c.height === 150 && !lines.length){
+          show('Boot appears stuck: the level never finished initializing. Open DevTools → Console and share the red error text.');
+        }
+      }, 9000);
+    })();
+  </script>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
