@@ -1,3 +1,4 @@
+import { iceberg } from "./iceberg.js";
 import * as T from "three";
 import { Sky } from "three/addons/objects/Sky.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -42,8 +43,8 @@ scene.add(sun, ambient, sky);
 scene.fog = new T.FogExp2(0xd4e4ee, 0.0017);
 scene.background = scene.fog.color;
 const noise = `float h(vec2 p){vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.3);return fract((a.x+a.y)*a.z);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}float fb(vec2 p){return n(p)*.54+n(p*2.21)*.27+n(p*5.2)*.13+n(p*14.1)*.06;}`;
-function polar(m, water = false) {
-  m.customProgramCacheKey = () => String(water);
+function polar(m, water = false, berg = false) {
+  m.customProgramCacheKey = () => String(water) + berg;
   m.onBeforeCompile = (u) => {
     u.uniforms.t = clock;
     u.vertexShader =
@@ -65,9 +66,18 @@ function polar(m, water = false) {
         `#include <color_fragment>
  vec2 a=wp.xz+wp.y*vec2(.31,.56);float f=fb(a*.16);float g=fb(a*vec2(.61,2.8)+f*4.);
  ${
-   water
-     ? `float ripple=fb(a*vec2(.52,1.58)+vec2(t*.4,f+t*.08));diffuseColor.rgb*=.6+ripple;diffuseColor.rgb+=vec3(.24,.37,.43)*pow(ripple,5.);`
-     : `diffuseColor.rgb*=.66+.34*f+.18*g;
+   berg
+     ? `float level=wp.y+.09*wp.x+.14*wp.z+3.*f+.35*g;
+ float strata=fb(vec2(level*.87,wp.x*.028));
+ float flute=fb(wp.xz*.46+wp.y*.016+g*.28);
+ float streak=smoothstep(.57,.84,flute);
+ diffuseColor.rgb*=.49+.42*strata+.36*g+.24*f;
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.012,.137,.237),.56*streak+.34*exp(-abs(wp.y)*.48));
+ diffuseColor.rgb+=vec3(.14,.19,.21)*smoothstep(.71,.85,strata);
+ if(wp.y<0.)diffuseColor.rgb*=vec3(.27,.67,.78);`
+     : water
+       ? `float ripple=fb(a*vec2(.52,1.58)+vec2(t*.4,f+t*.08));diffuseColor.rgb*=.6+ripple;diffuseColor.rgb+=vec3(.24,.37,.43)*pow(ripple,5.);`
+       : `diffuseColor.rgb*=.66+.34*f+.18*g;
  if(wp.y<-.01)diffuseColor.rgb*=vec3(.39,.82,.95)*(.92+.43*pow(1.-abs(fb(a*.34+t*.09)-.5),13.));`
  }`,
       );
@@ -252,47 +262,54 @@ function batch(g, x, y, z, a, b, c, color, tilt = 0, angle = 0) {
   dummy.updateMatrix();
   forms.get(k).list.push([dummy.matrix.clone(), new T.Color(color)]);
 }
-function cliffGeometry(seed) {
-  const g = new T.IcosahedronGeometry(1, 2),
-    p = g.attributes.position,
-    C = [];
-  for (let i = 0; i < p.count; i++) {
-    let x = p.getX(i),
-      y = p.getY(i),
-      z = p.getZ(i),
-      k =
-        0.94 +
-        0.095 * N(x * 4 + seed, z * 4 + seed) +
-        0.064 * N(x * 9 + y, z * 9);
-    const shape = (a) => Math.sign(a) * abs(a) ** 0.48;
-    p.setXYZ(i, shape(x) * k, shape(y) * k, shape(z) * k);
-    let c = new T.Color(0x176993).lerp(
-      new T.Color(0x97d9ef),
-      0.61 + 0.29 * N(x * 6 + seed, z * 7) + 0.1 * y,
-    );
-    if (y > 0.45 + r() * 0.1) c.set(0xe1f1fc);
-    C.push(c.r, c.g, c.b);
-  }
-  g.setAttribute("color", new T.Float32BufferAttribute(C, 3));
-  g.computeVertexNormals();
-  return g;
-}
-const cliffs = Array.from({ length: 6 }, (_, i) => cliffGeometry(i * 67));
-let serial = 0;
+const cliffs = Array.from({ length: 11 }, (_, i) =>
+  iceberg(seed + i * 753, 22),
+);
+const iceFace = polar(
+  new T.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.47,
+    side: T.DoubleSide,
+  }),
+  false,
+  true,
+);
 function glacier(x, y, z, a, b, c) {
-  batch(cliffs[serial++ % 6], x, y, z, a, b, c, 0xffffff, 0, 0.11 * r());
+  batch(
+    cliffs[Math.floor(r() * cliffs.length)],
+    x,
+    y,
+    z,
+    a,
+    b,
+    c,
+    0xffffff,
+    (r() - 0.5) * 0.37,
+    r() * 0.42 - 0.21,
+  );
 }
+let serial = 0;
 for (const g of s.cliffs) {
   const { x, z, a, b, h } = g;
-  glacier(x, h * 0.36, z, a, h * 0.65, b);
-  for (let j = 0; j < 12; j++) {
+  const key = seed + 997 * ++serial,
+    berg = new T.LOD();
+  for (const [n, d] of [
+    [104, 0],
+    [42, 225],
+    [18, 540],
+  ])
+    berg.addLevel(new T.Mesh(iceberg(key, n), iceFace), d);
+  berg.position.set(x, h * 0.36, z);
+  berg.scale.set(a, h * 0.65, b);
+  scene.add(berg);
+  for (let j = 0; j < 6; j++) {
     const angle = r() * 6.28;
     glacier(
       x + cos(angle) * a * 0.83,
-      h * 0.25,
+      h * 0.17,
       z + b * 0.79 * sin(angle),
       a * (0.14 + r() * 0.22),
-      h * (0.34 + r() * 0.28),
+      h * (0.19 + r() * 0.39),
       b * 0.28,
     );
   }
@@ -438,7 +455,7 @@ batch(box, 0, 8, -3900, 34, 1.4, 3, iron);
 for (const { g, list } of forms.values()) {
   const m = new T.InstancedMesh(
     g,
-    g.attributes.color ? solid : polar(new T.MeshStandardMaterial()),
+    g.attributes.color ? iceFace : polar(new T.MeshStandardMaterial()),
     list.length,
   );
   list.forEach(([a, c], i) => {
@@ -449,7 +466,7 @@ for (const { g, list } of forms.values()) {
 }
 forms.clear();
 for (const b of s.fronts) {
-  b.obj = mesh(cliffs[2], solid);
+  b.obj = mesh(cliffs[2], iceFace);
   b.obj.scale.set(b.size, b.size * 1.61, b.size);
 }
 const teams = [0xff4e24, 0xffb81d, 0x227ed2, 0x34ada2, 0x9b3e88];
@@ -515,7 +532,7 @@ const keys = new Set(),
   move = observer(cam, renderer.domElement, keys),
   regions = [
     [0, 13, 58],
-    [28, 30, -648],
+    [58, 78, -510],
     [-163, 9, -1345],
     [21, 21, -1980],
     [0, 17, -2726],
@@ -541,7 +558,11 @@ function visit(i) {
   follow = 0;
   zone = (i + 7) % 7;
   cam.position.set(...regions[zone]);
-  cam.lookAt(cam.position.x, 1, cam.position.z - 55);
+  cam.lookAt(
+    cam.position.x,
+    zone === 1 ? 36 : 1,
+    cam.position.z - (zone === 1 ? 142 : 55),
+  );
 }
 visit(0);
 onkeydown = (e) => {
