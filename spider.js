@@ -313,7 +313,14 @@ export function hunter(
     l.joints = [hip, c, base, knee, patella, shin, ankle, foot];
     l.segments.forEach((fn, i) => fn(l.joints[i], l.joints[i + 1]));
   }
-  function update(t, dt, player, vibration = false, lure = null) {
+  function update(
+    t,
+    dt,
+    player,
+    vibration = false,
+    lure = null,
+    stalking = false,
+  ) {
     const target = lure || player,
       d = pos.distanceTo(target);
     if (lure || (d < range && (vibration || d < range * 0.56))) alert = 6;
@@ -332,7 +339,13 @@ export function hunter(
         ? T.MathUtils.clamp(error, -dt * 1.77, dt * 1.77)
         : 0;
     yaw += dyaw;
-    if (!rest && chase && d < 2.73 * scale && Math.abs(error) < 0.67) {
+    if (
+      !stalking &&
+      !rest &&
+      chase &&
+      d < 2.73 * scale &&
+      Math.abs(error) < 0.67
+    ) {
       strike = 0.83;
       rest = 1.44;
     }
@@ -347,8 +360,11 @@ export function hunter(
     const crouch = sin(PI * T.MathUtils.clamp((0.83 - strike) / 0.26, 0, 1)),
       push = sin(PI * T.MathUtils.clamp((0.57 - strike) / 0.43, 0, 1));
     const desired =
-      !stun && !strike && distance > (chase ? 1.89 * scale : 0.24)
-        ? (chase ? 4.86 : 1.85) * max(0, cos(error))
+      (!stalking || d > 5.65) &&
+      !stun &&
+      !strike &&
+      distance > (chase ? 1.89 * scale : 0.24)
+        ? (stalking ? 1.32 : chase ? 4.86 : 1.85) * max(0, cos(error))
         : 0;
     speed += T.MathUtils.clamp(desired - speed, -dt * 19, dt * 10);
     const forward = V(sin(yaw), 0, cos(yaw));
@@ -451,15 +467,17 @@ export function hunter(
       chase,
       hit: hit && !lure,
       lureHit: hit && !!lure,
-      state: stun
-        ? "RECOILING"
-        : strike
-          ? "STRIKING"
-          : lure
-            ? "TRACKING LURE"
-            : chase
-              ? "HUNTING"
-              : "LISTENING",
+      state: stalking
+        ? "STALKING"
+        : stun
+          ? "RECOILING"
+          : strike
+            ? "STRIKING"
+            : lure
+              ? "TRACKING LURE"
+              : chase
+                ? "HUNTING"
+                : "LISTENING",
     };
   }
   return {

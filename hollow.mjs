@@ -1,12 +1,17 @@
 import { createServer } from "vite";
 const server = await createServer({
-  server: { host: "0.0.0.0", port: 5184 },
+  server: {
+    host: "0.0.0.0",
+    port: Number(process.env.PORT || 5184),
+    headers: { "Cache-Control": "no-store" },
+  },
   plugins: [
     {
       name: "lair-preview",
       configureServer(vite) {
         vite.middlewares.use((req, res, next) => {
-          if (req.url === "/") req.url = "/lair.html";
+          if (req.url.split("?")[0] === "/")
+            req.url = req.url.replace("/", "/lair.html");
           next();
         });
       },

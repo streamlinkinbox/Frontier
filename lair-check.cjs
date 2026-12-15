@@ -37,6 +37,13 @@ const assert = require("node:assert/strict");
               .dataset.position.split(",")
               .map(Number),
           text = (id) => document.querySelector(id).textContent;
+        window.frame();
+        const range = () =>
+            Number(document.querySelector("canvas").dataset.range),
+          initial = range();
+        for (let j = 0; j < 90; j++) window.frame();
+        if (initial - range() < 2 || range() < 5)
+          throw Error(`stalk ${initial} -> ${range()}`);
         down("KeyB");
         let bound = false;
         for (let j = 0; j < 165; j++) {

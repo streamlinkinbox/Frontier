@@ -1,8 +1,8 @@
 import * as T from "three";
 import { createNoise3D } from "simplex-noise";
 import { createRng } from "./rock2/SpatialNoise3D.js";
-import { hunter } from "./spider.js";
-import { spunSilk, anchors, dragline } from "./silk.js";
+import { hunter } from "./spider.js?hunt=3";
+import { spunSilk, anchors, dragline } from "./silk.js?hunt=3";
 const V = (...v) => new T.Vector3(...v),
   { sin, cos, PI, abs, max, min } = Math,
   ui = (id) => document.getElementById(id);
@@ -379,7 +379,7 @@ function reset() {
   active = false;
 }
 reset();
-ui("seed").textContent = "SEED " + seed;
+ui("seed").textContent = "HUNT 03　·　SEED " + seed;
 const close = () => seals.find((s) => s.sheet.visible && abs(p.z - s.z) < 2.8);
 onkeydown = (e) => {
   if (e.repeat) return;
@@ -404,7 +404,10 @@ onkeydown = (e) => {
 };
 onkeyup = (e) => keys.delete(e.code);
 onblur = () => keys.clear();
-canvas.onclick = () => canvas.requestPointerLock?.()?.catch(() => {});
+canvas.onclick = () => {
+  active = true;
+  canvas.requestPointerLock?.()?.catch(() => {});
+};
 onpointermove = (e) => {
   if (!document.pointerLockElement && !e.buttons) return;
   camera.rotation.y -= e.movementX * 0.0025;
@@ -453,9 +456,10 @@ renderer.setAnimationLoop((now) => {
   const status = spider.update(
     t,
     dt,
-    active ? p : V(0, 0, 100),
+    p,
     active,
     bell.visible && !binding ? bell.position : null,
+    !active,
   );
   spin(spider.spinneret(), t, dt);
   if (status.lureHit) {
@@ -484,6 +488,7 @@ renderer.setAnimationLoop((now) => {
             ? "REACH THE AMBER RING"
             : "B　/　THROW A LURE　·　FOLLOW THE TUNNEL";
   canvas.dataset.position = p.toArray().join(",");
+  canvas.dataset.range = spider.position.distanceTo(p);
   renderer.render(scene, camera);
   ui("loading")?.remove();
 });

@@ -102,7 +102,7 @@
   </footer>
   <div id="loading">WEAVING THE HOLLOW…</div>
   <script type="module">
-    import("./lair.js").catch((e) => {
+    import("./lair.js?hunt=3").catch((e) => {
       document.getElementById("loading").textContent = e.message;
       console.error(e);
     });
