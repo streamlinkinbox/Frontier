@@ -12,6 +12,7 @@ export default {
         "narrows.html",
         "lair.html",
         "carrier.html",
+        "magnetar.html",
         "tunnel.html",
         "root-collapse.html",
         "ashfall.html",
