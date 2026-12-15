@@ -37,17 +37,22 @@ sky.scale.setScalar(1000);
 scene.add(sky);
 const atmosphere = sky.material.uniforms;
 atmosphere.time = time;
-atmosphere.turbidity.value = 7;
+atmosphere.turbidity.value = 13;
 atmosphere.rayleigh.value = 1.7;
-atmosphere.mieCoefficient.value = 0.009;
-atmosphere.cloudCoverage.value = 0.68;
-atmosphere.cloudDensity.value = 0.85;
+atmosphere.mieCoefficient.value = 0.018;
+atmosphere.cloudCoverage.value = 0.86;
+atmosphere.cloudDensity.value = 1.35;
 atmosphere.cloudSpeed.value = 0.000006;
 // Compress the sky radiance without changing exposure on the fire sprites.
 sky.material.fragmentShader = sky.material.fragmentShader.replace(
   "gl_FragColor = vec4( texColor, 1.0 );",
-  `vec3 radiance = max(texColor,vec3(0.))*vec3(.34,.42,.53);
-   gl_FragColor=vec4(mix(vec3(.168,.216,.262),radiance/(1.+radiance),smoothstep(-.015,.15,direction.y)),1.);`,
+  `vec2 ashUV=direction.xz/(.38+max(direction.y,0.));
+   float soot=clamp(.52+.42*fbm(ashUV*1.65+vec2(time*.005,0.),time*.002),0.,1.);
+   float light=smoothstep(-.55,.92,cosTheta-.48*soot);
+   vec3 radiance=max(texColor,vec3(0.));
+   vec3 ash=mix(vec3(.011,.016,.024),vec3(.19,.245,.28),light*light);
+   vec3 cloud=ash*(1.22-.85*soot)+vec3(.045,.06,.072)*radiance/(1.+radiance);
+   gl_FragColor=vec4(mix(vec3(.155,.201,.242),cloud,smoothstep(-.07,.42,direction.y)),1.);`,
 );
 function daylight() {
   const azimuth = 0.4 + time.value * 0.0015;
