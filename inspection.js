@@ -13,7 +13,7 @@ const seed =
 const rng = createRng(seed).float,
   phase = rng() * tau;
 document.querySelector("h1").textContent = "Orb Weaver";
-document.querySelector("header a").textContent = "FRONTIER   /   OBSERVER 10";
+document.querySelector("header a").textContent = "FRONTIER   /   OBSERVER 11";
 $("quest").textContent = "1 ORB · 2 COBWEB · 3 ENTRANCE · 4 SHEET";
 $("health").remove();
 $("seed").innerHTML = "<br>SEED " + seed + ' · <a href="?cave">CAVE MODE ↗</a>';
@@ -197,9 +197,19 @@ canvas.onpointerup = (e) => {
     spider.repel();
   }
 };
+let tracking = true;
+function track(enabled) {
+  tracking = enabled;
+  $("frame").textContent = enabled
+    ? "C · Release camera"
+    : "C · Track encounter";
+}
+$("frame").onclick = () => track(!tracking);
+track(true);
 function reset(keepCamera = false) {
   marker.visible = false;
   if (!keepCamera) {
+    track(true);
     document.querySelector("h1").textContent = "Orb Weaver";
     camera.position.set(0, 3.6, 13);
     camera.rotation.set(0.02, 0, 0);
@@ -215,7 +225,9 @@ reset();
 onkeydown = (e) => {
   keys.add(e.code);
   if (e.repeat) return;
+  if (e.code === "KeyC") track(!tracking);
   if (/^Digit[1-4]$/.test(e.code)) {
+    track(false);
     const i = Number(e.code.slice(-1)) - 1;
     camera.position.set([0, -20, 20, 40][i], i ? 3 : 3.6, i ? 10 : 13);
     camera.rotation.set(i ? -0.04 : 0.02, 0, 0);
@@ -242,6 +254,7 @@ onkeyup = (e) => keys.delete(e.code);
 onblur = () => keys.clear();
 canvas.onpointermove = (e) => {
   if (e.buttons) {
+    track(false);
     camera.rotation.y -= e.movementX * 0.004;
     camera.rotation.x = T.MathUtils.clamp(
       camera.rotation.x - e.movementY * 0.004,
@@ -251,7 +264,7 @@ canvas.onpointermove = (e) => {
   }
 };
 renderer.setAnimationLoop((now) => {
-  const dt = Math.min(0.07, (now - last) / 1000);
+  const frameTime = Math.min(0.07, (now - last) / 1000);
   last = now;
   const axis = (a, b) =>
     Number(keys.has("Key" + a)) - Number(keys.has("Key" + b));
@@ -259,13 +272,15 @@ renderer.setAnimationLoop((now) => {
     camera.quaternion,
   );
   step.y += axis("E", "Q");
+  if (step.lengthSq()) track(false);
   camera.position.addScaledVector(
     step.normalize(),
-    dt * (keys.has("ShiftLeft") ? 19 : 6),
+    frameTime * (keys.has("ShiftLeft") ? 19 : 6),
   );
   camera.position.y = Math.max(0.12, camera.position.y);
   floor.position.set(camera.position.x, 0, camera.position.z);
   if (!paused) {
+    const dt = frameTime * lab.rate();
     t += dt;
     const held = impact > 0;
     if (!held) {
@@ -283,6 +298,7 @@ renderer.setAnimationLoop((now) => {
               : lab.speed()),
       );
       target.position.addScaledVector(delta.normalize(), move);
+      lab.rollWheels(move * delta.x);
       ball.rotation.z -= (move * delta.x) / 0.43;
       ball.rotation.x += (move * delta.z) / 0.43;
       target.position.y = Math.max(lab.height(), target.position.y - dt * 2);
@@ -331,6 +347,21 @@ renderer.setAnimationLoop((now) => {
         ? "DIRECTED · B FOR AUTO"
         : "";
   } else $("guide").textContent = "SIMULATION PAUSED";
+  if (tracking) {
+    const focus = spider.position.clone().lerp(target.position, 0.48);
+    focus.y = 1.15;
+    focus.x += 1.1;
+    const distance = Math.max(
+      7.2,
+      spider.position.distanceTo(target.position) * 0.88 + 5.2,
+      8 / camera.aspect,
+    );
+    camera.position.lerp(
+      focus.clone().add(V(-0.22, 0.48, 1).multiplyScalar(distance)),
+      1 - Math.exp(-frameTime * 5),
+    );
+    camera.lookAt(focus);
+  }
   renderer.render(scene, camera);
   $("loading")?.remove();
 });

@@ -32,6 +32,9 @@ const c = require("@sparticuz/chromium");
       window.draw = false;
     });
     await p.screenshot({ path: "orb.jpg" });
+    await p.selectOption("#rate", "1");
+    await p.selectOption("#objectType", "Ball");
+    await p.keyboard.press("1");
     const hits = await p.evaluate(() => advance(350));
     console.log(hits);
     await p.mouse.click(780, 530);
@@ -73,6 +76,8 @@ const c = require("@sparticuz/chromium");
       if (!result) throw Error("no contact " + i);
     }
     await p.keyboard.press("1");
+    await p.selectOption("#objectType", "Trail pickup");
+    await p.keyboard.press("c");
     await p.selectOption("#attack", "2");
     await p.evaluate(() => {
       for (let i = 0; i < 250 && !advance(1); i++) {}
