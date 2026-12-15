@@ -1,3 +1,4 @@
+import { filaments } from "./filaments.js";
 import { specimens } from "./specimens.js";
 import * as T from "three";
 import { hunter } from "./spider.js";
@@ -6,7 +7,7 @@ const $ = (id) => document.getElementById(id),
   V = (...args) => new T.Vector3(...args),
   tau = Math.PI * 2;
 document.querySelector("h1").textContent = "Orb Weaver";
-document.querySelector("header a").textContent = "FRONTIER   /   OBSERVER 06";
+document.querySelector("header a").textContent = "FRONTIER   /   OBSERVER 07";
 $("quest").textContent = "1 ORB · 2 COBWEB · 3 ENTRANCE · 4 SHEET";
 $("health").remove();
 $("seed").innerHTML = '<br>CAMERA SAFE · <a href="?cave">CAVE MODE ↗</a>';
@@ -63,20 +64,22 @@ const rim = new T.DirectionalLight(0x99dfff, 4);
 rim.position.set(2, 4, -9);
 scene.add(rim);
 // One continuous capture spiral. Integer steps land exactly on radial threads.
-const silk = mat(0xc3e8f5, 0.24, 0.29),
+const { lay, finish } = filaments(scene),
   bronze = mat(0xa47747, 0.72, 0.32),
   N = 32,
   turns = 26;
 function point(i, r) {
-  const a = (tau * i) / N;
+  const angle = (tau * i) / N,
+    a = angle + 0.038 * Math.sin(3 * angle) + 0.02 * Math.cos(5 * angle);
+  r *= 1 + 0.055 * Math.cos(4 * a) + 0.032 * Math.sin(3 * a);
   return V(
-    6.5 * r * Math.cos(a),
-    5.4 + 5 * r * Math.sin(a),
+    -0.45 + 6.5 * r * Math.cos(a),
+    5.78 + 4.86 * r * Math.sin(a),
     -5 + 0.48 * (1 - r * r),
   );
 }
 function strand(path, width, steps) {
-  return mesh(new T.TubeGeometry(path, steps, width, 6), silk, 0, 0, 0);
+  lay(path.getPoints(steps), width);
 }
 for (let i = 0; i < N; i++) {
   strand(
@@ -107,13 +110,15 @@ for (let i = 0; i < N * turns; i++) {
   const a = point(i, 0.047 + (0.94 * i) / (N * turns)),
     b = point(i + 1, 0.047 + (0.94 * (i + 1)) / (N * turns));
   const mid = a.clone().lerp(b, 0.5);
-  mid.y -= a.distanceTo(b) * 0.028;
+  mid.lerp(point(0, 0), 0.025 + 0.012 * Math.sin(i * 0.32));
+  mid.y -= a.distanceTo(b) * 0.045;
   mid.z += 0.008;
   const curve = new T.QuadraticBezierCurve3(a, mid, b);
   for (let j = 0; j < 4; j++) spiral.push(curve.getPoint(j / 4));
   if (i === N * turns - 1) spiral.push(b);
 }
-strand(new T.CatmullRomCurve3(spiral), 0.009, spiral.length * 2);
+lay(spiral, 0.012);
+finish();
 specimens(scene);
 const spider = hunter(scene, {
   ground: () => 0,

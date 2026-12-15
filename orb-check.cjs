@@ -40,6 +40,14 @@ const c = require("@sparticuz/chromium");
       advance(1);
     });
     await p.screenshot({ path: "entrance.jpg" });
+    for (const [key, name] of [
+      ["2", "cobweb"],
+      ["4", "sheet"],
+    ]) {
+      await p.keyboard.press(key);
+      await p.evaluate(() => advance(1));
+      await p.screenshot({ path: name + ".jpg" });
+    }
     if (hits < 2) throw Error("decoy missed");
   } finally {
     await b.close();
