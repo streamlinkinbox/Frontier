@@ -1,3 +1,4 @@
+import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createRng } from "./rock2/SpatialNoise3D.js";
@@ -45,30 +46,83 @@ const env = `uniform vec3 sun;uniform float time,wind;varying vec3 p;
 float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float n(vec2 p){vec2 a=floor(p),b=fract(p);b=b*b*(3.-2.*b);return mix(mix(hash(a),hash(a+vec2(1,0)),b.x),mix(hash(a+vec2(0,1)),hash(a+1.),b.x),b.y);}
 vec3 sky(vec3 d){float h=max(.001,d.y),s=max(dot(d,sun),0.);vec3 c=mix(vec3(.65,.76,.83),vec3(.075,.235,.47),pow(h,.51));vec2 a=d.xz/(h+.06)*2.+time*.004;float f=0.;float k=.55;for(int i=0;i<6;i++){f+=n(a)*k;a=a*2.12+17.;k*=.5;}c=mix(c,vec3(.94,.94,.9),smoothstep(.49,.83,f)*smoothstep(.015,.14,h)*.79);return c+vec3(1.,.75,.42)*(.36*pow(s,12.)+5.*pow(s,1200.));}`;
-for (const sea of [false, true]) {
-  const wave = `vec3 swell(vec2 a){vec3 w=vec3(0);vec2 d=vec2(.8,.6);float k=.28,b=.44;for(int i=0;i<12;i++){float t=dot(a,d)*k-time*sqrt(9.81*k);w+=b*vec3(sin(t),d*k*cos(t));d=mat2(.36,.933,-.933,.36)*d;k*=1.62;b*=.56;}return w*wind;}`;
-  const obj = new T.Mesh(
-    sea
-      ? new T.PlaneGeometry(2, 2, 390, 390).rotateX(-pi / 2)
-      : new T.SphereGeometry(5000, 48, 24),
-    new T.ShaderMaterial({
-      side: T.DoubleSide,
-      uniforms: { sun, time: clock, wind },
-      vertexShader:
-        env +
-        wave +
-        `void main(){p=position;${sea ? "p.xz*=380.+3100.*pow(max(abs(p.x),abs(p.z)),6.);p.y=-19.+swell(p.xz).x;" : "p+=cameraPosition;"}gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-      fragmentShader:
-        env +
-        wave +
-        `void main(){vec3 d=normalize(p-cameraPosition);vec3 c=sky(d);${sea ? `vec2 uv=p.xz;uv+=vec2(n(uv*.034),n(uv*.028+24.))*10.+vec2(n(uv*.27),n(uv*.36+17.))*.67;vec3 w=swell(uv);vec3 N=normalize(vec3(-w.y,1.,-w.z));vec3 r=reflect(d,N);float f=pow(1.-clamp(dot(-d,N),0.,1.),4.);c=mix(vec3(.012,.091,.13)*(1.+w.x*.24),sky(r),.12+.78*f)+pow(max(0.,dot(r,sun)),240.)*2.;c=mix(c,sky(d),smoothstep(150.,1800.,distance(p,cameraPosition)));` : ""}gl_FragColor=vec4(c,1.);
+const skyDome = new T.Mesh(
+  new T.SphereGeometry(5100, 48, 24),
+  new T.ShaderMaterial({
+    side: T.BackSide,
+    depthWrite: false,
+    uniforms: { sun, time: clock, wind },
+    vertexShader:
+      env +
+      `void main(){p=position+cameraPosition;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+    fragmentShader:
+      env +
+      `void main(){gl_FragColor=vec4(sky(normalize(p-cameraPosition)),1.);
 #include <colorspace_fragment>
 }`,
-    }),
-  );
-  obj.frustumCulled = false;
-  scene.add(obj);
-}
+  }),
+);
+skyDome.frustumCulled = false;
+skyDome.renderOrder = -2;
+scene.add(skyDome);
+// Disperse travelling waves around the prevailing wind. Fade frequencies below pixel scale.
+const swell = `vec3 ocean(vec2 a,float footprint){
+ vec3 wave=vec3(0.);float k=.113,amp=.46;
+ for(int i=0;i<18;i++){
+ float j=float(i);float angle=.64+sin(j*17.31)*(.41+.043*j);
+ vec2 axis=vec2(cos(angle),sin(angle));float phase=dot(axis,a)*k-sqrt(9.81*k)*time+31.31*j;
+ float weight=amp*(1.-smoothstep(.5,2.8,k*footprint));
+ wave+=weight*vec3(sin(phase),axis*k*cos(phase));k*=1.47;amp*=.65;
+ }return wave*wind;
+}`;
+const sea = new Reflector(new T.PlaneGeometry(2, 2, 420, 420), {
+  textureWidth: 768,
+  textureHeight: 512,
+  multisample: 0,
+  shader: {
+    name: "Atlantic",
+    uniforms: {
+      time: clock,
+      wind,
+      sun,
+      tDiffuse: { value: null },
+      color: { value: null },
+      textureMatrix: { value: null },
+    },
+    vertexShader:
+      env +
+      swell +
+      `
+uniform mat4 textureMatrix;varying vec4 reflection;
+void main(){vec3 a=position;a.xy*=220.+3700.*pow(max(abs(a.x),abs(a.y)),5.);reflection=textureMatrix*vec4(a,1.);p=(modelMatrix*vec4(a,1.)).xyz;p.y+=ocean(p.xz,1.).x;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+    fragmentShader:
+      env +
+      swell +
+      `
+uniform sampler2D tDiffuse;varying vec4 reflection;
+void main(){vec3 eye=cameraPosition-p;float dist=length(eye);eye/=dist;
+vec2 q=p.xz;float pixel=max(.012,dist*.0016);
+vec3 wave=ocean(q,pixel);float chop=n(q*.085+time*.09);vec3 small=ocean(q.yx*1.64+chop*1.3,pixel*1.6);
+vec3 N=normalize(vec3(-wave.y-.38*small.z,1.,-wave.z-.38*small.y));
+vec3 reflected=reflect(-eye,N);float grazing=1.-max(0.,dot(eye,N));float fresnel=.025+.79*pow(grazing,4.6);
+vec2 uv=reflection.xy/reflection.w+N.xz*vec2(.036,.085);vec3 mirror=texture2D(tDiffuse,clamp(uv,.002,.998)).rgb;
+float border=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));vec3 horizon=sky(normalize(vec3(-eye.x,.018,-eye.z)));
+mirror=mix(horizon,mirror,smoothstep(0.,.07,border));
+float light=.52+.32*wave.x+.26*chop;vec3 water=mix(vec3(.004,.035,.067),vec3(.012,.155,.18),clamp(light,0.,1.));
+float hull=max(abs(p.x)-19.*sqrt(clamp((p.z+166.)/95.,0.,1.)),abs(p.z)-165.);
+water*=.53+.47*smoothstep(0.,12.,hull);vec3 col=mix(water,mirror,fresnel);
+float shine=max(0.,dot(reflected,sun));col+=vec3(1.,.83,.61)*(pow(shine,480.)*1.75+pow(shine,48.)*.12);
+float lace=n(q*.93+time*.24)+.48*n(q*3.2-time*.32);float foam=(1.-smoothstep(.15,3.7,hull))*smoothstep(.57,1.25,lace+wave.x*.25);
+col=mix(col,vec3(.63,.78,.78),foam*.78);col=mix(col,horizon,1.-exp(-dist*dist*.0000018));gl_FragColor=vec4(col,1.);
+#include <colorspace_fragment>
+}`,
+  },
+});
+Object.assign(sea.material.uniforms, { sun, time: clock, wind });
+sea.rotation.x = -pi / 2;
+sea.position.y = -19;
+sea.frustumCulled = false;
+scene.add(sea);
 const mat = (color, extra = {}) =>
     new T.MeshStandardMaterial({
       color,
@@ -168,46 +222,6 @@ function hull(y, w) {
 skin(steel, [hull(-25, 17), hull(-12, 21), hull(-5, 23), outline(-1.7, 0.98)]);
 skin(dark, [hull(-21, 19), hull(-17, 20)]);
 skin(paint, [outline(-1.7, 0.98), outline(0, 1)]);
-const paints = new Map();
-function stripe(x, z, X, Z, w, c = "#d2d0be", dash = []) {
-  if (!paints.has(c))
-    paints.set(
-      c,
-      mat(c, {
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      }),
-    );
-  const length = Math.hypot(X - x, Z - z),
-    angle = Math.atan2(X - x, Z - z);
-  for (let i = 0; i < length; i += dash.length ? dash[0] + dash[1] : length) {
-    const l = Math.min(length - i, dash[0] || length),
-      u = (i + l / 2) / length;
-    put(
-      new T.PlaneGeometry(w, l).rotateX(-pi / 2).rotateY(angle),
-      paints.get(c),
-      x + (X - x) * u,
-      0.004,
-      z + (Z - z) * u,
-    );
-  }
-}
-for (const s of [-1, 1]) {
-  for (let i = 1; i < stations.length; i++) {
-    const [z, l, r] = stations[i - 1],
-      [Z, L, R] = stations[i];
-    const a = s < 0 ? l : r,
-      b = s < 0 ? L : R;
-    stripe(a - s * 1.35, z, b - s * 1.35, Z, 0.24);
-    stripe(a - s * 2, z, b - s * 2, Z, 0.18, "#bb6746", [0.8, 0.55]);
-  }
-  stripe(-24 + s * 11, -78, 6 + s * 11, 165, 0.31);
-  stripe(s * 7, -163, s * 7, -6, 0.48, "#222c31");
-  stripe(s * 7 + 0.5, -163, s * 7 + 0.5, -6, 0.12);
-}
-stripe(-24, -78, 6, 165, 0.52, "#deb24e", [4, 2]);
-stripe(0, -165, 0, -5, 0.26, "#ede5cd", [5, 3]);
 const edge = outline(0, 1),
   deckGeo = new T.ShapeGeometry(
     new T.Shape(edge.map((p) => new T.Vector2(p.x, -p.z))),
@@ -215,33 +229,6 @@ const edge = outline(0, 1),
   deck = new T.Mesh(deckGeo, mat(0x444b50));
 deck.receiveShadow = true;
 scene.add(deck);
-// Flush metal deck sockets with crossed tie bars. Instance the repeating hardware.
-const sockets = [];
-for (let z = -162; z < 164; z += 3.6) {
-  const i = stations.findIndex((a) => a[0] >= z),
-    a = stations[i - 1],
-    b = stations[i],
-    edgeAt = (k) => T.MathUtils.lerp(a[k], b[k], (z - a[0]) / (b[0] - a[0]));
-  for (let x = -36; x < 36; x += 3.6)
-    if (
-      x > edgeAt(1) + 2.4 &&
-      x < edgeAt(2) - 2.4 &&
-      !(x > 18 && x < 32 && z > 8 && z < 42)
-    )
-      sockets.push(V(x, 0.007, z));
-}
-for (const [g, m] of [
-  [new T.CylinderGeometry(0.105, 0.105, 0.009, 16), black],
-  [new T.TorusGeometry(0.093, 0.009, 6, 16).rotateX(pi / 2), steel],
-  [new T.BoxGeometry(0.17, 0.015, 0.019), steel],
-  [new T.BoxGeometry(0.019, 0.015, 0.17), steel],
-]) {
-  const inst = new T.InstancedMesh(g, m, sockets.length);
-  sockets.forEach((p, i) =>
-    inst.setMatrixAt(i, new T.Matrix4().makeTranslation(p.x, p.y, p.z)),
-  );
-  scene.add(inst);
-}
 for (let i = 0; i < edge.length; i++) {
   const a = edge[i],
     b = edge[(i + 1) % edge.length],
@@ -564,47 +551,98 @@ for (const s of [-1, 1]) {
       );
   }
 }
+// Swept corners keep sightlines continuous around both bridge wings.
+function sweep(y, w, d, z, x, r) {
+  const pts = [];
+  for (let i = 0; i < 4; i++) {
+    const theta = (i * pi) / 2;
+    for (let j = 0; j <= 10; j++) {
+      const a = theta + (j * pi) / 20;
+      pts.push(
+        V(
+          x + (i === 0 || i === 3 ? 1 : -1) * (w / 2 - r) + r * Math.cos(a),
+          y,
+          z + (i < 2 ? 1 : -1) * (d / 2 - r) + r * Math.sin(a),
+        ),
+      );
+    }
+  }
+  return pts;
+}
+function cap(loop, m) {
+  const g = new T.ShapeGeometry(
+    new T.Shape(loop.map((p) => new T.Vector2(p.x, -p.z))),
+  ).rotateX(-pi / 2);
+  put(g, m, 0, loop[0].y);
+}
 function bridge(y, w, d, z, x) {
-  slab(y, w, d, 1.14, paint, z, x);
-  const lo = ring(y + 1.14, w, d, 1.6, z, x),
-    hi = ring(y + 3.18, w + 1.12, d + 1.12, 1.6, z, x);
+  const r = Math.min(3.7, d * 0.34);
+  const path = (h, b) => sweep(y + h, w + 2 * b, d + 2 * b, z, x, r + b);
+  const base = path(-0.65, -1.15),
+    sill = path(0.81, 0),
+    lo = path(0.98, 0.04),
+    hi = path(3.12, 0.54),
+    visor = path(3.19, 1.03),
+    roof = path(3.51, 0.74);
+  skin(paint, [base, path(0.21, -0.14), sill]);
+  cap(base, steel);
+  skin(steel, [sill, lo]);
   skin(glass, [lo, hi]);
-  slab(y + 3.18, w + 1.6, d + 1.6, 0.31, pale, z, x);
-  slab(y + 3.49, w + 0.9, d + 0.9, 0.17, steel, z, x);
+  skin(dark, [hi, visor]);
+  skin(pale, [visor, roof]);
+  cap(roof, steel);
   lo.forEach((a, i) => {
-    const k = (i + 1) % 8,
+    const k = (i + 1) % lo.length,
       b = lo[k],
-      n = Math.ceil(a.distanceTo(b) / 1.48);
-    rod(dark, a, b, 0.088);
+      n = Math.ceil(a.distanceTo(b) / 1.85);
+    rod(dark, a, b, 0.062);
+    rod(steel, hi[i], hi[k], 0.058);
     for (let j = 0; j < n; j++) {
+      if (i % 11 !== 10 && (i % 11) % 2 !== 0) continue;
       const A = a.clone().lerp(b, j / n),
         B = hi[i].clone().lerp(hi[k], j / n);
-      rod(pale, A, B, j === 0 ? 0.13 : 0.068);
-      const mid = A.clone().lerp(B, 0.84);
-      rod(
-        dark,
-        mid,
-        mid
-          .clone()
-          .lerp(b, 0.65 / n)
-          .setY(y + 1.36),
-        0.021,
-      );
+      rod(pale, A, B, 0.064);
+      if (n > 1)
+        rod(
+          dark,
+          A.clone().lerp(B, 0.88),
+          A.clone()
+            .lerp(b, 0.68 / n)
+            .setY(y + 1.19),
+          0.021,
+        );
+    }
+  });
+}
+function walkway(y, w, d, z, x) {
+  const outside = sweep(y, w, d, z, x, 4.45),
+    under = outside.map((p) => p.clone().setY(y - 0.23));
+  skin(steel, [under, outside]);
+  cap(outside, steel);
+  cap(under, paint);
+  outside.forEach((a, i) => {
+    const b = outside[(i + 1) % outside.length];
+    for (const h of [0.52, 1.08])
+      rod(pale, a.clone().setY(y + h), b.clone().setY(y + h), 0.035);
+    const n = Math.ceil(a.distanceTo(b) / 1.42);
+    for (let j = 0; j < n; j++) {
+      const p = a.clone().lerp(b, j / n);
+      rod(steel, p, p.clone().setY(y + 1.08), 0.039);
     }
   });
 }
 bridge(17.1, 17, 17, 18, 23.6);
-gallery(21.1, 19.8, 19, 18, 23.6);
-bridge(21.1, 15, 16, 18, 23.6);
+walkway(21.1, 20, 20, 18, 23.6);
+bridge(21.1, 14.8, 15.1, 18, 23.6);
 bridge(17.1, 14, 10, 34, 24.6);
-gallery(21, 15, 11, 34, 24.6);
+walkway(21, 16, 12, 34, 24.6);
 slab(20.8, 8, 7.5, 5, paint, 31);
 slab(25.8, 8.6, 8, 0.42, dark, 31);
 for (const z of [29.4, 32.6]) {
   rod(steel, V(25, 25.8, z), V(25, 27.5, z), 1.54, 1.68, 32);
   rod(black, V(25, 27.51, z), V(25, 27.55, z), 1.52, 1.52, 32);
 }
-// Cut metal numerals on island and thin deck inlays.
+// Cut metal numerals on island.
 const seven = new T.Shape(
   [
     [0, 4],
@@ -634,7 +672,6 @@ for (const [shape, u, v] of [
     bevelEnabled: false,
   }).translate(u, v, 0);
   put(g.clone().rotateY(-pi / 2), pale, 18.965, 7.65, 23.45);
-  put(g.scale(2.55, 2.55, 0.12).rotateX(-pi / 2), pale, 0, 0.009, -144);
 }
 for (const z of [18, 35])
   for (const s of [-1, 1]) {
