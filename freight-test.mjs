@@ -3,9 +3,11 @@ import { freight } from "./freight.js";
 for (const seed of [74, 102]) {
   const s = await freight(seed),
     peak = [0, 0, 0];
-  let beforeFinish = 0;
+  let beforeFinish = 0,
+    wet = 0;
   for (let i = 0; i < 2700; i++) {
     s.step();
+    if (i % 30 === 0) wet = Math.max(wet, ...s.water.depth);
     s.angles.forEach((a, k) => (peak[k] = Math.max(peak[k], Math.abs(a))));
     if (!s.cars.some((c) => c.finish))
       beforeFinish = s.cargo.filter((o) => o.released).length;
@@ -15,10 +17,13 @@ for (const seed of [74, 102]) {
     s.cars.map((c) => c.finish?.toFixed(2)),
     beforeFinish,
     peak,
+    wet,
   );
   assert(s.cars.some((c) => c.finish));
   assert(beforeFinish > 0);
-  assert(peak.every((a) => a > 0.02));
+  assert(wet > 0 && wet < 0.49);
+  assert(peak[0] < 0.17 && peak[1] < 0.031);
+  assert(peak.every((a) => a > 0.005));
   assert(s.pods.some((o) => o.open && Math.abs(o.p.x - o.x) > 3));
   s.world.free();
 }

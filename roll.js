@@ -71,11 +71,18 @@ for (let i = 0; i < verts.count; i++) {
 const water = new T.Mesh(
   grid,
   new T.ShaderMaterial({
-    uniforms: { t: clock, light: sky.material.uniforms.light },
+    uniforms: {
+      t: clock,
+      light: sky.material.uniforms.light,
+      deckInverse: { value: new T.Matrix4() },
+    },
     vertexShader: `uniform float t;varying vec3 pt;void main(){pt=position;${sea.map(([a, b, c, d]) => `pt.y+=sin(pt.x*${a}+pt.z*${b}+t*${d})*${c};`).join("")}gl_Position=projectionMatrix*viewMatrix*vec4(pt,1.);}`,
     fragmentShader:
       noise +
-      `varying vec3 pt;uniform float t,light;void main(){vec2 p=pt.xz;float foam=fb(p*.37+vec2(t*.48,0.));vec3 N=normalize(cross(dFdx(pt),dFdy(pt)));N.xz+=vec2(foam-.5,n(p*.85+t)-.5)*.28;vec3 eye=normalize(cameraPosition-pt);float f=pow(1.-clamp(dot(normalize(N),eye),0.,1.),3.);vec3 c=mix(vec3(.005,.035,.052),vec3(.19,.32,.4),f);float edge=abs(abs(pt.x)-26.);float wake=(1.-smoothstep(0.,8.,edge))*step(abs(pt.z),141.);c+=vec3(.57,.72,.78)*smoothstep(.7,1.03,foam+(pt.y+10.)*.055+wake*.39);gl_FragColor=vec4(mix(c+light*.21,vec3(.23,.29,.36),smoothstep(80.,560.,distance(pt,cameraPosition))),1.);
+      `varying vec3 pt;uniform float t,light;uniform mat4 deckInverse;void main(){vec3 local=(deckInverse*vec4(pt,1.)).xyz;
+ float width=local.z< -140.?26.*clamp((local.z+166.)/26.,0.,1.):25.95;
+ if(local.z<144.&&abs(local.x)<width)discard;
+ vec2 p=local.xz;float foam=fb(p*.37+vec2(t*.48,0.));vec3 N=normalize(cross(dFdx(pt),dFdy(pt)));N.xz+=vec2(foam-.5,n(p*.85+t)-.5)*.28;vec3 eye=normalize(cameraPosition-pt);float f=pow(1.-clamp(dot(normalize(N),eye),0.,1.),3.);vec3 c=mix(vec3(.005,.035,.052),vec3(.19,.32,.4),f);float edge=abs(abs(pt.x)-26.);float wake=(1.-smoothstep(0.,8.,edge))*step(abs(pt.z),141.);c+=vec3(.57,.72,.78)*smoothstep(.7,1.03,foam+(pt.y+10.)*.055+wake*.39);gl_FragColor=vec4(mix(c+light*.21,vec3(.23,.29,.36),smoothstep(80.,560.,distance(pt,cameraPosition))),1.);
 #include <colorspace_fragment>
 }`,
   }),
@@ -273,6 +280,27 @@ function fittings() {
     part(hull, 9, 11.64, z, 3.88, 1.44, 3.7, dark);
   }
 }
+function deckWater({ nx, nz, depth }) {
+  const g = new T.PlaneGeometry(52, 280, nx - 1, nz - 1).rotateX(-PI / 2);
+  g.setAttribute("depthM", new T.BufferAttribute(depth, 1));
+  const m = new T.Mesh(
+    g,
+    new T.ShaderMaterial({
+      uniforms: { t: clock },
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `attribute float depthM; varying vec3 deck;varying float level;void main(){level=depthM;deck=position;deck.y=level+.028;gl_Position=projectionMatrix*modelViewMatrix*vec4(deck,1.);}`,
+      fragmentShader:
+        noise +
+        `uniform float t;varying vec3 deck;varying float level;
+ void main(){if(level<.003)discard;float n1=fb(deck.xz*vec2(.8,1.9)+vec2(t*.61,t*.27));float crest=smoothstep(.51,.88,n1+.13*smoothstep(.1,.4,level));vec3 col=mix(vec3(.043,.144,.195),vec3(.43,.61,.68),n1);col=mix(col,vec3(.89,.96,1.),crest);gl_FragColor=vec4(col,smoothstep(.003,.045,level)*(.36+crest*.46));
+ #include <colorspace_fragment>
+ }`,
+    }),
+  );
+  hull.add(m);
+  return g.attributes.depthM;
+}
 function setup(s) {
   fittings();
   for (const { x, y, z, w, h, d, type } of s.boxes) {
@@ -432,6 +460,7 @@ rain.frustumCulled = false;
 scene.add(rain);
 freight(seed).then((s) => {
   setup(s);
+  const washAttribute = deckWater(s.water);
   let follow = -1,
     manual = false,
     run = true,
@@ -498,6 +527,9 @@ freight(seed).then((s) => {
       carry -= dt;
     }
     sync(hull, s.ship);
+    hull.updateMatrix();
+    water.material.uniforms.deckInverse.value.copy(hull.matrix).invert();
+    washAttribute.needsUpdate = true;
     for (const o of [...s.cars, ...s.cargo]) {
       sync(o.obj, o.B);
       if (o.door) sync(o.door, o.lid);

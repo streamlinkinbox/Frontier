@@ -1,3 +1,4 @@
+import { wash } from "./deckwash.js";
 import R from "@dimforge/rapier3d-compat";
 import { Vector3 as V, Quaternion, Euler } from "three";
 import { createRng } from "./rock2/SpatialNoise3D.js";
@@ -46,7 +47,7 @@ export async function freight(seed) {
     return world.createCollider(desc, b);
   }
   function fixed(x, y, z, w, h, d, type) {
-    collider(ship, x, y, z, w, h, d);
+    collider(ship, x, y, z, w, h, d, 0, type === "deck" ? 0.066 : 0.22);
     boxes.push({ x, y, z, w, h, d, type });
   }
   function dynamic(x, y, z) {
@@ -113,7 +114,7 @@ export async function freight(seed) {
       h,
       d,
       kind: "cage",
-      threshold: 0.045 + rng() * 0.71,
+      threshold: 0.027 + rng() * 0.34,
       load: 0,
       open: false,
       items: [],
@@ -153,22 +154,49 @@ export async function freight(seed) {
   function local(B) {
     return v().copy(B.translation()).sub(pos).applyQuaternion(inv);
   }
+  const water = wash(boxes),
+    velocity = [0, 0, 0, 0],
+    state = [0, 0, 0, 0];
+  function damp(i, goal, freq) {
+    velocity[i] +=
+      dt * (freq * freq * (goal - state[i]) - 1.65 * freq * velocity[i]);
+    state[i] += velocity[i] * dt;
+    return state[i];
+  }
+  const probe = v();
+  function height(x, z) {
+    probe.set(x, 0, z).applyQuaternion(q).add(pos);
+    return swell(probe.x, probe.z, time + phase);
+  }
   function update() {
-    const t = time + phase,
-      fade = min(1, time * 0.33);
-    roll = fade * (0.29 * sin(0.74 * t) + 0.068 * sin(1.08 * t));
-    pitch = fade * (0.042 * sin(0.53 * t + 1.5) + 0.013 * sin(0.74 * t));
-    yaw = fade * 0.062 * sin(0.27 * t);
+    // Fit average height, longitudinal slope and transverse slope to the hull footprint.
+    let lift = 0,
+      bank = 0,
+      trim = 0,
+      twist = 0;
+    for (let i = -6; i <= 6; i++) {
+      const z = i * 20,
+        left = height(-23, z),
+        right = height(23, z),
+        mid = (left + right + height(0, z)) / 3;
+      lift += mid;
+      bank += right - left;
+      trim += mid * z;
+      twist += (right - left) * i;
+    }
+    roll = damp(0, 0.165 * Math.tanh(bank / (13 * 46 * 0.094)), 1.48);
+    pitch = damp(1, -0.029 * Math.tanh(trim / (72800 * 0.021)), 1.17);
+    yaw = damp(2, 0.043 * Math.tanh(twist / 174), 0.84);
+    const heave = damp(3, lift / 13, 1.31);
     ship.setNextKinematicRotation(
       new Quaternion().setFromEuler(new Euler(pitch, yaw, roll, "YXZ")),
     );
-    ship.setNextKinematicTranslation(
-      v(
-        2 * fade * sin(t * 0.54),
-        fade * (1.87 * sin(t * 0.53) + 1.15 * sin(t * 0.74)),
-        0,
-      ),
-    );
+    ship.setNextKinematicTranslation(v(-roll * 6, heave, 0));
+    if (stepId % 2 === 0)
+      water.step(dt * 2, roll, pitch, (x, z) => {
+        const wave = height(x, z);
+        return wave + Math.max(0, wave) * 0.75 - 11 - probe.y;
+      });
   }
   let stepId = 0;
   function step(input = null) {
@@ -276,7 +304,9 @@ export async function freight(seed) {
         0,
         clamp((-speed - u.z) * 2, manual && input.gas === 0 ? 7 : 5.8),
       )
-        .multiplyScalar(1520 * dt)
+        .multiplyScalar(
+          1520 * dt * (1 - Math.min(0.48, water.sample(p.x, p.z) * 1.8)),
+        )
         .applyQuaternion(q);
       B.applyImpulse(impulse, true);
       B.applyTorqueImpulse(
@@ -304,6 +334,7 @@ export async function freight(seed) {
   }
   return {
     world,
+    water,
     step,
     cars,
     cargo,
