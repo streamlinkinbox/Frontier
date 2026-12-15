@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { geology } from "./geology.js";
 let min = Infinity;
 for (let seed = 1; seed <= 100; seed++) {
-  const { rock, axis, floor, mesh } = geology(seed);
-  for (let z = 16; z >= -161; z -= 0.12) {
+  const { rock, axis, floor, mesh, fork } = geology(seed);
+  for (let z = 16; z >= -395; z -= 0.12) {
     const [x, y] = axis(z);
+    const [dx, dy] = fork(z);
+    min = Math.min(min, rock(x + dx, y + dy, z), y + dy - floor(x + dx, z));
     min = Math.min(min, rock(x, y, z), y - floor(x, z));
   }
   if (seed === 74) {
@@ -16,3 +18,11 @@ for (let seed = 1; seed <= 100; seed++) {
 }
 console.log(min);
 assert(min > 0.55);
+for (let seed = 1; seed <= 100; seed++) {
+  const { rock, floor } = geology(seed, true);
+  for (const z of [-5, 5])
+    for (let x = -18; x <= 18; x += 0.15) {
+      const y = 2.15;
+      assert(rock(x, y, z) > 0.55 && y > floor(x, z) + 0.52);
+    }
+}

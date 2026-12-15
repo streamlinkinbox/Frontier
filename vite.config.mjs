@@ -1,4 +1,4 @@
 export default {
   server: { allowedHosts: [".e2b.app"] },
-  build: { rollupOptions: { input: ["index.html", "mech.html", "sea.html"] } },
+  build: { rollupOptions: { input: ["index.html", "mech.html", "sea.html", "reef.html"] } },
 };

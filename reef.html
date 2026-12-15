@@ -1,0 +1,108 @@
+<!doctype html><meta charset="utf-8" /><meta
+  name="viewport"
+  content="width=device-width,initial-scale=1"
+/><title>Frontier / 04 — Prism Reef</title
+><style>
+  body {
+    margin: 0;
+    background: #041c26;
+    color: #edfdf6;
+    font: 11px Arial;
+    letter-spacing: 2px;
+    overflow: hidden;
+    text-shadow: 0 2px 6px #001a29;
+  }
+  header,
+  aside,
+  footer,
+  section {
+    position: absolute;
+    pointer-events: none;
+  }
+  header {
+    top: 6%;
+    left: 4%;
+  }
+  h1 {
+    font: normal clamp(25px, 3.6vw, 50px) Georgia;
+    margin: 10px 0;
+    letter-spacing: 0.7px;
+  }
+  a {
+    pointer-events: auto;
+    color: #9ae9dc;
+    text-decoration: none;
+  }
+  aside {
+    right: 4%;
+    top: 6%;
+    text-align: right;
+    line-height: 2.3;
+  }
+  progress {
+    display: block;
+    width: 165px;
+    height: 5px;
+    accent-color: #81fff0;
+  }
+  footer,
+  section {
+    bottom: 4%;
+    width: 100%;
+    text-align: center;
+    line-height: 2.4;
+  }
+  section {
+    bottom: 12%;
+    color: #95f8e6;
+  }
+  b {
+    border: 1px solid #bbece456;
+    padding: 5px;
+    margin: 0 7px 0 13px;
+    background: #01283360;
+    border-radius: 3px;
+  }
+  #loading {
+    position: absolute;
+    inset: 0;
+    background: #041c26;
+    display: grid;
+    place-items: center;
+    color: #aeecd9;
+  }
+  canvas {
+    display: block;
+  }
+  @media (max-width: 600px) {
+    aside {
+      top: 23%;
+    }
+    footer {
+      font-size: 9px;
+      letter-spacing: 0;
+    }
+  }
+</style>
+<body data-reef>
+  <header>
+    <a href="./index.html">FRONTIER　/　04</a>
+    <h1>Prism Reef</h1>
+    <a id="entry" style="display: block; margin-bottom: 10px" href="?entry=kelp"
+      >DIVE IN KELP FOREST ↗</a
+    ><span id="mission"></span>
+  </header>
+  <aside>
+    <div id="depth"></div>
+    <progress id="air" max="180" value="180"></progress>
+    <div id="region"></div>
+  </aside>
+  <section id="guide"></section>
+  <footer>
+    <b>WASD</b>SWIM<b>Q / E</b>DESCEND / RISE<b>SHIFT</b>FIN
+    KICK<b>F</b>SCAN<b>L</b>LAMP<b>R</b>NEW SEED<br />CLICK OR DRAG TO
+    LOOK　·　ESC TO RELEASE
+  </footer>
+  <div id="loading">04　 /　 GROWING CORAL GARDENS…</div>
+  <script type="module" src="sea.js"></script>
+</body>

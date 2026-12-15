@@ -35,6 +35,11 @@ export function ocean(scene, time, player) {
     }),
   );
   surface.position.set(0, 21, -65);
+  surface.onBeforeRender = () => {
+    surface.position.z = player.z;
+    surface.updateMatrixWorld();
+  };
+  surface.frustumCulled = false;
   scene.add(surface);
   // Project sunlight through displaced water. Add flux from overlapping folds;
   // fragment derivatives measure compression of each refracted triangle.

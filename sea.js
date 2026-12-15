@@ -1,3 +1,7 @@
+import { populate } from "./reef.js";
+const reef =
+  location.pathname.endsWith("reef.html") ||
+  document.body.dataset.reef !== undefined;
 import { ocean } from "./ocean.js";
 import * as T from "three";
 import { geology } from "./geology.js";
@@ -21,7 +25,7 @@ renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
 renderer.shadowMap.type = T.PCFShadowMap;
 scene.background = new T.Color(0x1687a1);
-scene.fog = new T.FogExp2(0x11627a, 0.046);
+scene.fog = new T.FogExp2(reef ? 0x0369a7 : 0x11627a, 0.046);
 scene.add(camera);
 const p = camera.position;
 const forestStart =
@@ -31,8 +35,13 @@ ui("entry").href = `?seed=${seed}&entry=${forestStart ? "cave" : "kelp"}`;
 ui("entry").textContent = forestStart
   ? "DIVE AT CAVES ↗"
   : "DIVE IN KELP FOREST ↗";
+if (reef) {
+  p.set(0, 3.85, 17);
+  ui("entry").href = "./sea.html";
+  ui("entry").textContent = "03 / BLUE VAULT ↗";
+}
 camera.rotation.order = "YXZ";
-camera.rotation.x = -0.076;
+camera.rotation.x = reef ? -0.22 : -0.076;
 onresize = () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -45,7 +54,7 @@ function add(g, m, x = 0, y = 0, z = 0) {
   scene.add(o);
   return o;
 }
-const terrain = geology(seed),
+const terrain = geology(seed, reef),
   { floor, rock, n, axis, shaft } = terrain;
 const sun = new T.DirectionalLight(0xc8fff1, 3.3);
 sun.position.set(14, 47, -14);
@@ -125,9 +134,14 @@ function colorGeo(geo, sand) {
 colorGeo(g, false);
 const formation = add(g, substrate);
 formation.castShadow = formation.receiveShadow = true;
-const bottom = new T.PlaneGeometry(148, 278, 384, 690)
+const bottom = new T.PlaneGeometry(
+    148,
+    reef ? 148 : 526,
+    340,
+    reef ? 340 : 1060,
+  )
     .rotateX(-PI / 2)
-    .translate(0, 0, -64),
+    .translate(0, 0, reef ? 0 : -191),
   bp = bottom.attributes.position;
 for (let i = 0; i < bp.count; i++) bp.setY(i, floor(bp.getX(i), bp.getZ(i)));
 bottom.computeVertexNormals();
@@ -159,7 +173,9 @@ for (let j = 0; j < 7; j++) {
     rubble.setMatrixAt(i, o.matrix);
   }
 }
-const plants = kelp(scene, terrain, rand, time, p);
+const plants = reef
+  ? populate(scene, terrain, rand, time, p)
+  : kelp(scene, terrain, rand, time, p);
 const ceiling = 21;
 const dust = new T.BufferGeometry(),
   coords = Float32Array.from({ length: 32000 * 3 }, (_, i) =>
@@ -318,8 +334,9 @@ vec3 c=texture2D(image,v).rgb+sum*vec3(.29,.87,.91);gl_FragColor=vec4(c*(1.-.64*
     }),
   ),
 );
-const stations = [-1, shaft, -140].map((z) => V(...axis(z), z));
-stations.push(V(23 + rand() * 6, 5, 8 + rand() * 8));
+const stations = reef
+  ? [V(0, 3, 9), V(9, 2.15, 5), V(-8, 2.15, -5), V(0, 4, -20)]
+  : [-1, -124, -248, -390].map((z) => V(...axis(z), z));
 const tags = stations.map((loc) => {
   const tag = add(
     new T.TorusGeometry(0.28, 0.034, 12, 48),
@@ -336,15 +353,19 @@ const velocity = V(),
   keys = new Set();
 function scan() {
   for (const tag of tags)
-    if (tag.visible && tag.position.distanceTo(p) < 2.15) {
+    if (
+      tag.visible &&
+      (reef || tag === tags.find((t) => t.visible)) &&
+      tag.position.distanceTo(p) < 2.15
+    ) {
       tag.visible = false;
-      air = Math.min(180, air + 12);
+      air = Math.min(180, air + (reef ? 12 : 110));
     }
 }
 onkeydown = (e) => {
   keys.add(e.code);
   if (e.repeat) return;
-  if (e.code === "KeyR") location.assign("./sea.html");
+  if (e.code === "KeyR") location.assign(reef ? "./reef.html" : "./sea.html");
   if (e.code === "KeyL") lamp.visible = !lamp.visible;
   if (e.code === "KeyF") scan();
 };
@@ -365,10 +386,11 @@ function clear(v) {
   return (
     Math.abs(v.x) < 49 &&
     v.z < 46 &&
-    v.z > -180 &&
+    v.z > (reef ? -46 : -415) &&
     v.y < ceiling - 0.44 &&
     v.y > floor(v.x, v.z) + 0.52 &&
-    rock(v.x, v.y, v.z) > 0.55
+    rock(v.x, v.y, v.z) > 0.55 &&
+    !plants.blocked?.(v)
   );
 }
 function update(t, dt) {
@@ -377,11 +399,16 @@ function update(t, dt) {
       +keys.has("KeyD") - keys.has("KeyA"),
       0,
       +keys.has("KeyS") - keys.has("KeyW"),
-    ).applyQuaternion(camera.quaternion);
+    ).applyAxisAngle(V(0, 1, 0), camera.rotation.y);
+  velocity.y = 0;
   wish.y += +keys.has("KeyE") - keys.has("KeyQ");
   wish.normalize().multiplyScalar(fast ? 5.9 : 3.3);
-  wish.x += 0.21 * sin(p.z * 0.12 + t * 0.63);
-  wish.z += 0.12 * cos(t * 0.74 + p.x * 0.2);
+  if (wish.lengthSq() === 0) velocity.set(0, 0, 0);
+  else velocity.y = wish.y;
+  if (wish.x || wish.z) {
+    wish.x += 0.21 * sin(p.z * 0.12 + t * 0.63);
+    wish.z += 0.12 * cos(t * 0.74 + p.x * 0.2);
+  }
   velocity.lerp(wish, 1 - Math.exp(-dt * 4.5));
   const count = Math.max(1, Math.ceil((velocity.length() * dt) / 0.1));
   for (let j = 0; j < count; j++)
@@ -393,7 +420,11 @@ function update(t, dt) {
     }
   const depth = ceiling - p.y,
     inside =
-      p.z < 3 && p.z > -153 && p.y < 13 && Math.abs(p.x - axis(p.z)[0]) < 15;
+      !reef &&
+      p.z < 3 &&
+      p.z > -386 &&
+      p.y < 13 &&
+      Math.abs(p.x - axis(p.z)[0]) < 15;
   air = T.MathUtils.clamp(
     air + dt * (depth < 1 ? 18 : -(1 + depth * 0.021 + (fast ? 0.49 : 0))),
     0,
@@ -403,12 +434,13 @@ function update(t, dt) {
   ui("depth").textContent =
     `${depth.toFixed(1)} M　·　AIR ${Math.ceil(air / 1.8)}%`;
   ui("region").textContent =
-    `${inside ? "KARST CAVES" : p.x > 8 ? "KELP FOREST" : "OUTER REEF"} · ${seed}`;
+    `${reef ? "CORAL GARDENS" : inside ? `VAULT ${Math.min(3, 1 + Math.floor(Math.max(0, -p.z) / 124))} / 3` : p.x > 8 ? "KELP FOREST" : "OUTER REEF"} · ${seed}`;
   for (const tag of tags) tag.lookAt(p);
   const remaining = tags
     .filter((o) => o.visible)
     .sort((a, b) => a.position.distanceTo(p) - b.position.distanceTo(p));
-  const nearest = remaining[0]?.position;
+  const nearest = (reef ? remaining[0] : tags.find((o) => o.visible))?.position;
+
   ui("mission").textContent = remaining.length
     ? `SURVEY BEACONS　${4 - remaining.length} / 4`
     : "ASCEND TO THE SURFACE";
@@ -417,25 +449,28 @@ function update(t, dt) {
     .sub(p)
     .applyQuaternion(camera.quaternion.clone().invert());
   ui("guide").textContent =
-    air < 32 && depth > 1
+    air < 32 && depth > 1 && !inside
       ? "LOW AIR · ASCEND TO REFILL"
       : !delta
         ? "↑　RISE TO OPEN WATER"
         : delta.length() < 2.15
-          ? "F　/　SCAN BEACON"
+          ? reef
+            ? "F　/　SCAN BEACON"
+            : "F　/　SCAN + REFILL AIR"
           : `${Math.abs(delta.x) < 1 && delta.z < 0 ? (delta.y > 1 ? "↑" : delta.y < -1 ? "↓" : "AHEAD") : delta.x > 0 ? "→" : "←"}　${Math.ceil(delta.length())} M`;
   if (air <= 0 || (!nearest && depth < 1)) {
     done = true;
     ui("guide").textContent =
       (air <= 0 ? "AIR DEPLETED" : "SURVEY COMPLETE") + "　·　R TO DIVE AGAIN";
   }
-  const fog = inside ? 0x032337 : 0x12667b;
+  const fog = reef ? 0x0369a7 : inside ? 0x032337 : 0x12667b;
   scene.fog.color.lerp(new T.Color(fog), dt * 2);
   scene.fog.density =
     0.034 + 0.014 * (depth / 21) + 0.004 * sin(t * 0.07 + seed);
   plankton.position.x = sin(t * 0.1) * 2;
   plankton.position.y = 0.4 * cos(t * 0.31);
-  plants();
+  renderer.domElement.dataset.position = p.toArray().join(",");
+  plants(t, dt);
   swim(t, dt);
 }
 let last = performance.now();
