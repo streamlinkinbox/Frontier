@@ -1,3 +1,4 @@
+import { oasis } from "./oasis.js";
 import * as T from "three";
 import { erg, palettes } from "./erg.js";
 import { createRng } from "./rock2/SpatialNoise3D.js";
@@ -27,7 +28,7 @@ onresize = () => {
   camera.updateProjectionMatrix();
 };
 onresize();
-const { bake, rock, cliffs, n, wind, axis, phase, angle } = erg(seed),
+const { shore, bake, rock, cliffs, n, wind, axis, phase, angle } = erg(seed),
   { h, height, size, half, step } = bake();
 const time = { value: 0 },
   tint = { value: new T.Color() },
@@ -140,7 +141,14 @@ for (let i = 0; i < size; i++)
     const k =
       (1 - 0.48 * T.MathUtils.smoothstep(shade - y, 0, 2)) *
       (0.95 + 0.055 * n(i * 0.032, j * 0.032));
-    colors.set([k, k, k], 3 * id);
+    const d = shore(i * step - half, j * step - half),
+      green =
+        (1 - T.MathUtils.smoothstep(d, 6, 21)) *
+        T.MathUtils.smoothstep(d, -1, 2);
+    colors.set(
+      [k * (1 - green * 0.73), k * (1 - green * 0.19), k * (1 - green * 0.67)],
+      3 * id,
+    );
   }
 ground.setAttribute("color", new T.BufferAttribute(colors, 3));
 ground.computeVertexNormals();
@@ -194,6 +202,9 @@ for (let j = 0; j < 6; j++) {
     m.setMatrixAt(i, o.matrix);
   }
 }
+const grove = oasis(scene, height, shore, createRng(seed + 14).float, time);
+el("spring").onclick = () =>
+  location.assign(`./desert.html?seed=${seed}&entry=oasis`);
 const stops = [
   [194, 84],
   [0, 56],
@@ -236,7 +247,11 @@ let flying = !canyon,
   finished = false;
 const keys = new Set();
 camera.rotation.order = "YXZ";
-if (canyon) {
+if (args.get("entry") === "oasis") {
+  p.set(178, 12, 139);
+  camera.rotation.y = 0.55;
+  camera.rotation.x = -0.236;
+} else if (canyon) {
   p.set(axis(21), height(axis(21), 21) + 1.78, 21);
   camera.rotation.y = Math.atan2(p.x - axis(-9), 30);
   camera.rotation.x = 0.09;
@@ -257,6 +272,7 @@ onkeydown = (e) => {
   if (e.code === "KeyG" && rock(p.x, height(p.x, p.z) + 1.78, p.z) > 1)
     flying = !flying;
   if (e.code === "KeyF" && !finished) {
+    if (grove.near(p)) water = 100;
     const f = nearest();
     if (f && p.distanceTo(f.loc) < 4.5) {
       f.found = true;
@@ -316,14 +332,19 @@ renderer.setAnimationLoop((now) => {
     .multiplyScalar(
       dt * (flying ? (fast ? 69 : 24) : fast ? 9 : 4.6) * (1 - storm * 0.32),
     );
+  if (!flying && grove.near(p)) dir.multiplyScalar(0.52);
   const count = max(1, Math.ceil(dir.length() / 0.48));
   for (let i = 0; i < count; i++)
     for (const key of ["x", "z", "y"]) {
       const q = p.clone();
       q[key] += dir[key] / count;
       const base = height(q.x, q.z);
-      q.y = flying ? max(base + 1.1, min(410, q.y)) : base + 1.78;
+      const pool = shore(q.x, q.z) < 4 ? 3 : -100;
+      q.y = flying
+        ? max(pool + 0.5, base + 1.1, min(410, q.y))
+        : max(pool + 0.59, base + 1.78);
       if (
+        !grove.blocked(q) &&
         abs(q.x) < 1120 &&
         abs(q.z) < 1120 &&
         rock(q.x, q.y, q.z) > 0.84 &&
@@ -379,6 +400,9 @@ renderer.setAnimationLoop((now) => {
     : d.length() < 4.5
       ? "F　/　CLAIM WATER CACHE"
       : `${d.z < 0 && abs(d.x) < abs(d.z) * 0.18 ? "↑" : d.x > 0 ? "→" : "←"}　${Math.round(d.length())} M　/　WATER CACHE`;
+  grove.update(p);
+  if (grove.near(p) && !finished)
+    el("guide").textContent = "F　/　DRINK FROM SPRING";
   el("weather").textContent =
     `${storm > 0.35 ? "DUST STORM" : "TRADE WIND"}　${Math.round(wind * (1 + storm * 1.6))} M/S`;
   el("water").textContent =

@@ -1,3 +1,4 @@
+import { runoff } from "./rain.js";
 import { createNoise2D } from "simplex-noise";
 import { createRng, smoothstep, smax } from "./rock2/SpatialNoise3D.js";
 import {
@@ -28,6 +29,11 @@ export function erg(seed) {
     period = rng.range(136, 205),
     wind = rng.range(7, 10);
   const axis = (z) => 13 * sin(0.042 * z + phase) + 6 * sin(0.081 * z);
+  const shore = (x, z) =>
+    Math.hypot((x - 157) * 0.81, (z - 104) * 1.22) +
+    3 * n(x * 0.057, z * 0.057) +
+    1.6 * n(x * 0.104, z * 0.104) -
+    22;
   function dune(x, z) {
     const u = (x * cos(angle) - z * sin(angle)) / period,
       v = (z * cos(angle) + x * sin(angle)) / period;
@@ -46,7 +52,9 @@ export function erg(seed) {
       (1 - edge) * (0.37 * ripple + 2) +
       edge *
         (3 +
-          period * (0.142 + 0.041 * n(u * 0.61, v * 0.45)) * crest +
+          period *
+            (0.076 + 0.29 * smoothstep(-0.72, 0.82, n(u * 0.57, v * 0.47))) *
+            crest +
           5.8 * secondary +
           10 * warp +
           5 * n(x * 0.002, z * 0.002) +
@@ -110,6 +118,21 @@ export function erg(seed) {
       }
     shapeErg(state, angle, wind, passes);
     for (let i = 0; i < count; i++) h[i] += state.sand[i];
+    const rain = runoff(h, size, step);
+    // A groundwater-fed hollow with shallow shelves and an irregular strandline.
+    for (let j = 0; j < size; j++)
+      for (let i = 0; i < size; i++) {
+        const x = i * step - half,
+          z = j * step - half;
+        if (abs(x - 157) > 109 || abs(z - 104) > 77) continue;
+        const d = shore(x, z),
+          id = i + j * size,
+          bank =
+            3 +
+            max(-4, d * (d < 0 ? 0.26 : 0.115)) +
+            0.34 * n(0.124 * x, 0.124 * z);
+        h[id] = bank + (h[id] - bank) * smoothstep(18, 62, d);
+      }
     function height(x, z) {
       const u = (x + half) / step,
         v = (z + half) / step,
@@ -125,7 +148,7 @@ export function erg(seed) {
             (1 - b) * h[id + 1] +
             (1 - a) * h[id + size];
     }
-    return { height, h, half, step, size, abraded: state.stats.incisedM };
+    return { rain, height, h, half, step, size, abraded: state.stats.incisedM };
   }
   function macro(x, y, z) {
     const dx = x - axis(z),
@@ -174,5 +197,5 @@ export function erg(seed) {
     const raw = extractDualContourMesh(grid, { qefRegularization: 0.1 });
     return removeFloatingSpeckles(raw.positions, raw.indices, raw.crease, 100);
   }
-  return { bake, rock, cliffs, n, wind, axis, phase, angle };
+  return { shore, bake, rock, cliffs, n, wind, axis, phase, angle };
 }

@@ -48,3 +48,13 @@ for (let j = 100; j < 925; j++)
   }
 console.log({ meanAbsoluteChange: change / samples, peak, moved });
 assert(change / samples > 1 && peak > 4 && moved > 500);
+assert(after.rain.eroded > 0);
+assert(
+  Math.abs(after.rain.eroded - after.rain.deposited) <
+    after.rain.eroded * 0.0001,
+);
+assert(after.height(157, 104) < 3 && after.height(194, 84) > 3);
+console.log(
+  after.rain,
+  after.h.reduce((a, b) => Math.max(a, b), 0),
+);
