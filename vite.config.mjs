@@ -21,6 +21,8 @@ export default {
         "whiteout.html",
         "roll.html",
         "gate.html",
+        "mine.html",
+        "candy.html",
         "specimens-view.html",
       ],
     },

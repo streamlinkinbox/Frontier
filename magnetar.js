@@ -224,107 +224,256 @@ function connect(m, a, b, d = 0.085) {
   m.scale.set(d, a.distanceTo(b), d);
   m.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize());
 }
-function factory() {
-  bar(0, -0.22, -465, 1400, 0.4, 2100, 0x625d54);
-  for (const side of [-1, 1])
-    for (let i = 0; i < 60; i++) {
-      const z = 46 - i * 17;
-      bar(side * 58, 5, z, 0.35, 12, 0.38, iron);
-      bar(side * 58, 9, z - 8.5, 0.22, 0.22, 17, rust);
-      for (const u of [0, 1]) {
-        bar(
-          side * 58,
-          6,
-          z - 8.5,
-          0.19,
-          18.06,
-          0.19,
-          steel,
-          0,
-          0,
-          u ? 1.23 : -1.23,
-        );
-      }
-      for (let j = 0; j < 6; j++)
-        bar(side * 58, 6 + j * 0.6, z - 8.5, 0.076, 0.07, 17, iron);
+const theme = document.body.dataset.level || "",
+  candy = theme === "candy",
+  mine = theme === "mine";
+const ball = new T.SphereGeometry(0.5, 18, 12),
+  rock = new T.DodecahedronGeometry(0.56, 1),
+  sugar = [0xff4983, 0x69ecc1, 0xffcc42, 0xa780ff, 0x5bcdef],
+  pick = (a) => a[Math.floor(r() * a.length)];
+const gem = kit((f) => f(0, 0, 0, 1, 1, 1, 0xffffff, rock)),
+  orb = kit((f) => f(0, 0, 0, 1, 1, 1, 0xffffff, ball));
+const parts = {
+  leg: kit((f) => {
+    f(0, 0, 0, 0.51, 8, 0.51, rust, cyl);
+    for (let i = -3; i <= 3; i++) {
+      f(0, i, 0, 0.64, 0.14, 0.64, steel, cyl);
+      f(0.23, i, 0, 0.09, 0.84, 0.25, orange);
     }
-  for (const side of [-1, 1]) {
-    for (let j = 0; j < 47; j++) {
-      const z = 45 - j * 22,
-        x = side * (85 + r() * 39),
-        h = 13 + r() ** 2 * 46;
-      bar(x, h / 2, z, 36, h, 21, paint[j % 8]);
-      for (let k = -10; k <= 10; k += 2)
-        bar(x - side * 18, h / 2, z + k, 0.43, h, 0.39, iron);
-      for (let k = 4; k < h; k += 7)
-        bar(x - side * 18.21, k, z, 0.22, 2, 20, black);
-      if (j % 3 === 0) {
-        tube(x, h + 12, z, 5, 49, 5, rust);
-        for (let k = 0; k < 4; k++)
-          tube(x, h + 23 + k * 4, z, 5.24, 2, 5, white);
-        for (let k = 0; k < 4; k++)
-          tube(x - side * 13, h + 1, z + k * 4, 4.5, 4, 4.5, steel);
+  }),
+  room: kit((f) => {
+    f(0, 0, 0, 8.8, 3.2, 7.8, iron);
+    for (const a of [-1, 1]) {
+      f(0, 1.55, 0, 9.6, 0.2, 8.5, rust);
+      for (let k = -4; k <= 4; k++) {
+        f(k, 0, 4 * a, 0.98, 3, 0.1, pick(paint));
+        f(k, 0, 4.08 * a, 0.08, 3, 0.08, steel);
+        f(4.48 * a, 0, k * 0.88, 0.12, 3, 0.85, pick(paint));
       }
-      for (let k = 0; k < 145; k++) {
-        const w = r() ** 0.67;
-        place(
-          distant[k % 8],
-          side * (63 + r() * 24),
-          w * (12 + 7 * sin(j * 0.83)) - 1,
-          z + r() * 27,
-          1 + r() * 0.45,
-          1 + r() * 0.85,
-          1,
-          white,
+      for (const x of [-2.6, 1.6]) {
+        f(x, 0.22, a * 4.12, 2, 1.35, 0.15, black);
+        for (let j = -1; j <= 1; j++)
+          f(
+            x + j * 0.61,
+            0.22,
+            a * 4.23,
+            0.54,
+            1,
+            0.09,
+            j === 1 ? 0xe8b457 : teal,
+          );
+        f(x, 1, a * 4.37, 2.4, 0.12, 0.8, steel, cube, a * 0.21);
+      }
+      for (let j = 0; j < 9; j++)
+        f(4.68 * a, -1.5 + j * 0.37, 1, 0.47, 0.07, 0.1, orange);
+      for (const z of [0.77, 1.23]) f(4.68 * a, 0, z, 0.07, 3.3, 0.07, iron);
+    }
+  }),
+  junk: kit((f) => {
+    for (let k = 0; k < 8; k++)
+      f(
+        0,
+        (k - 4) * 0.11,
+        0,
+        2,
+        0.11,
+        0.72,
+        pick(paint),
+        cube,
+        0.23,
+        k * 0.75,
+        0.16,
+      );
+  }),
+  rock: kit((f) => f(0, 0, 0, 2, 2, 2, iron, rock)),
+  dropgum: kit((f) => f(0, 0, 0, 2, 2, 2, 0xff4078, ball)),
+};
+const jet = kit((f) => {
+  const shell = new T.CylinderGeometry(0.5, 0.5, 1, 36, 1, true);
+  f(0, 0, 0, 5, 14, 5, white, shell, PI / 2);
+  f(0, 0, 0, 4.78, 14, 4.78, iron, shell, PI / 2);
+  for (let i = -7; i <= 7; i++) f(0, 0, i, 5, 0.19, 5, steel, ring, PI / 2);
+  for (const a of [-1, 1]) {
+    f(a * 2.47, -0.24, 0, 0.14, 0.51, 14, teal);
+    for (let i = -6; i <= 6; i++)
+      f(a * 2.43, 0.52, i, 0.22, 0.64, 0.45, black, rounded);
+  }
+  f(0, -0.84, 0, 4.6, 0.18, 14, steel);
+  f(0, 4.3, -4, 0.36, 6, 2.9, teal, cube, -0.36);
+  f(0, 5, -4, 0.42, 0.54, 3, orange, cube, -0.36);
+  f(5, -0.7, 1, 8, 0.29, 3.4, steel, cube, 0, -0.38, 0.11);
+  f(5, -1.6, 1, 2.2, 3, 2.2, iron, cyl, PI / 2);
+  f(5, -1.6, 2.5, 2.2, 0.66, 2.2, white, ring, PI / 2);
+  for (let j = 0; j < 10; j++)
+    f(5, -1.6, 2.54, 0.09, 1.8, 0.13, steel, cube, 0, 0, j * 0.32);
+});
+function factory(s) {
+  bar(
+    0,
+    -0.22,
+    -465,
+    1400,
+    0.4,
+    2100,
+    candy ? 0xffdfce : mine ? 0x524339 : 0x756554,
+  );
+  if (candy) {
+    mat.onBeforeCompile = () => {};
+    mat.metalness = 0.05;
+    mat.roughness = 0.32;
+    scene.fog.color.set(0xffd7ec);
+    sun.color.set(0xfff5fa);
+    sky.visible = false;
+    scene.background = new T.Color(0x9ee6ff);
+  }
+  if (mine) {
+    scene.fog = new T.FogExp2(0x302c2d, 0.019);
+    sun.intensity = 1.3;
+    scene.children.find((o) => o.isHemisphereLight).intensity = 0.64;
+    for (const a of [-1, 1]) bar(a * 1.7, 0.05, -450, 0.16, 0.14, 1050, steel);
+    for (let i = 0; i < 520; i++)
+      bar(0, 0.02, 38 - i * 2, 4.8, 0.07, 0.38, 0x36251d);
+  }
+  if (!theme) {
+    for (let j = 0; j < 110; j++) {
+      const x = (j % 2 ? 1 : -1) * (45 + 38 * r()),
+        z = 24 - j * 9;
+      for (let i = 0; i < 46; i++)
+        bar(
+          x + r() * 9,
+          0.25 + i * 0.095,
+          z + r() * 8,
+          2 + r() * 6,
+          0.19 + r() * 0.5,
+          0.6 + r(),
+          pick(paint),
           r() - 0.5,
           r() * PI,
           r() - 0.5,
         );
-      }
-      for (let k = 0; k < 4; k++)
-        tube(
-          side * 56,
-          5 + k * 0.65,
-          z,
-          0.48,
-          22,
-          0.48,
-          k === 2 ? rust : steel,
-          0,
-          0,
-          PI / 2,
-        );
     }
-    for (let j = 0; j < 110; j++) {
-      const z = 39 - j * 9;
-      bar(side * 27, 0.002, z, 0.09, 0.02, 8.9, black);
-      bar(side * 49, 0.008, z, 0.28, 0.03, 6, orange);
-      for (let k = 0; k < 4; k++)
-        bar(side * (41 + k * 1.16), 0.015, z, 0.44, 0.03, 1.63, orange, 0, 0.5);
+    for (let i = 0; i < 20; i++) {
+      const { x, z } = s.drops[i * 5 + 2].base;
+      bar(x, 30, z, 16, 3, 5, orange);
+      bar(x, 32, z, 12, 1, 4, iron);
+      for (const a of [-1, 1]) {
+        bar(x, 28, z + a * 2, 15, 2, 0.25, steel, -0, 0, a * 0.44);
+        for (const b of [-1, 1]) {
+          bar(x + a * 6, 32, z + b * 4, 0.65, 0.7, 8, iron);
+          tube(x + a * 6, 33, z + b * 7, 6, 0.3, 6, black);
+          tube(x + a * 6, 33.3, z + b * 7, 2, 0.7, 2, orange);
+        }
+      }
+      for (let k = -7; k < 8; k++)
+        bar(x + k, 30, z + 2.55, 0.28, 3, 0.12, black, 0.32);
     }
   }
-  for (let j = 0; j < 120; j++)
-    bar(0, 0.001, 50 - j * 9, 116, 0.01, 0.045, black);
-  // Dense banked wreck terraces beyond the retaining walls.
-  for (const side of [-1, 1])
-    for (let i = 0; i < 226; i++)
-      for (let k = 0; k < 10; k++) {
-        const z = 55 - i * 4.52,
-          h = 3 + Math.floor(1.8 * sin(i * 0.18) + 0.9 * cos(i * 0.51));
+}
+function scenery({ kind, x, y, z, w, h, d }) {
+  const pink = pick(sugar),
+    wood = 0x75452c,
+    cream = 0xfff6da;
+  if (kind === "jet")
+    place(jet, x, y, z, 1, 1, 1, 0xffffff, 0.15, x > 0 ? 0 : PI, 0.06);
+  else if (kind === "bank" || kind === "roof") {
+    bar(x, y, z, w, h, d, mine ? 0x392f2b : 0xf997c6);
+    for (let j = 0; j < 48; j++)
+      place(
+        mine ? gem : orb,
+        x + (r() - 0.5) * w,
+        kind === "roof" ? 20 : r() * 21,
+        z + (r() - 0.5) * d,
+        7 + r() * 10,
+        6 + r() * 7,
+        10,
+        mine ? pick([0x433d39, 0x665346, 0x554c46]) : pick(sugar),
+        r(),
+        r(),
+      );
+    if (kind === "roof")
+      for (let i = -2; i <= 2; i++) {
+        const Z = z + i * 9;
+        bar(0, 12, Z, 35, 0.9, 0.8, wood);
+        for (const a of [-1, 1]) {
+          bar(a * 15, 6, Z, 0.78, 12, 0.8, wood);
+          bar(a * 13, 10, Z, 0.5, 5, 0.5, wood, -a * 0.78);
+          bar(a * 7, 11, Z, 0.13, 1, 0.13, black);
+          tube(a * 7, 10.3, Z, 0.54, 0.8, 0.54, 0xffbf52);
+        }
+      }
+  } else if (kind === "timber") {
+    bar(x, 4, z, 1, 8, 1, wood);
+    for (let i = 0; i < 4; i++) bar(x, 1 + 2 * i, z, 1.16, 0.28, 1.16, iron);
+    bar(x, 8, z, 1, 1, 6, wood);
+  } else if (kind === "mill") {
+    bar(x, 5, z, 10, 10, 11, wood);
+    for (let i = -6; i <= 6; i++)
+      bar(x + i * 0.8, 5, z + 5.55, 0.68, 10, 0.1, i % 3 ? 0x906445 : 0x574536);
+    for (const a of [-1, 1]) {
+      bar(x + a * 2.8, 11, z, 6.7, 0.34, 13, iron, -a * 0.39);
+      for (let k = 0; k < 3; k++)
+        bar(x + a * 2.7, 3 + k * 2.4, z + 5.7, 3, 1.5, 0.18, black);
+    }
+    for (let j = 0; j < 9; j++)
+      place(gem, x + r() * 7 - 3, 1, z + 6, 2, 2, 2, steel);
+  } else if (kind === "ore" || kind === "gum")
+    place(mine ? gem : orb, x, y, z, 4, 4, 4, mine ? 0x80746b : pink);
+  else if (kind === "sweet") {
+    const h = 6 + r() * 9;
+    tube(x, h / 2, z, 1, h, 1, cream);
+    for (let j = 0; j < h; j++) tube(x, j, z, 1.04, 0.34, 1.04, pink, 0.24);
+    if (r() < 0.52) {
+      for (let j = 0; j < 4; j++)
+        place(orb, x, h + j * 1.5, z, 7 - j, 4, 7 - j, j % 2 ? cream : pink);
+    } else {
+      tube(x, h, z, 6, 1, 6, pink, 0, 0, PI / 2);
+      for (let j = 0; j < 75; j++) {
+        let a = j * 0.21;
         place(
-          distant[(k + i) % 8],
-          side * (59.7 + 2.6 * (k % 4)),
-          0.52 + Math.floor(k / 4) * 1.13 + h,
-          z,
-          1.03,
-          1,
-          1,
-          white,
-          0.1 * r(),
-          PI * 0.5 + 0.08 * r(),
-          r() * 0.21,
+          orb,
+          x + 0.035 * j * cos(a),
+          h + 0.035 * j * sin(a),
+          z + 0.53,
+          0.49,
+          0.49,
+          0.23,
+          cream,
         );
       }
+    }
+  } else if (kind === "house") {
+    bar(x, 4, z, 10, 8, 11, 0xc97237);
+    for (const a of [-1, 1]) {
+      bar(x + a * 2.9, 9.5, z, 7.5, 0.85, 13, pink, -a * 0.59);
+      for (let j = -6; j <= 6; j++)
+        place(orb, x + a * 5.9, 7.5, z + j, 1.6, 1.4, 1.6, cream);
+      for (let j = 0; j < 12; j++)
+        tube(
+          x + a * 4.8,
+          j * 0.7,
+          z + 5.6,
+          0.79,
+          0.72,
+          0.79,
+          j % 2 ? cream : 0xd82240,
+        );
+      bar(x + a * 3, 4, z + 5.6, 2, 2, 0.3, cream);
+      bar(x + a * 3, 4, z + 5.8, 1.6, 1.6, 0.2, 0x60cbd9);
+    }
+    bar(x, 2, z + 5.6, 2.5, 4, 0.5, pink);
+    for (let j = -6; j <= 6; j++)
+      place(
+        orb,
+        x + j * 0.86,
+        11.6 - Math.abs(j) * 0.56,
+        z + 6.5,
+        1,
+        1,
+        1,
+        cream,
+      );
+    for (let j = 0; j < 4; j++) bar(x, 8 + j, z, 10 - j * 2.5, 1, 11, 0xc97237);
+  } else bar(x, y, z, w, h, d, kind === "gate" ? orange : iron);
 }
 function crane(c) {
   const z = c.z;
@@ -429,8 +578,10 @@ function machine(m) {
       }),
     );
 }
-yard(seed).then((s) => {
-  factory();
+yard(seed, theme).then((s) => {
+  factory(s);
+  const lamp = new T.PointLight(0xffbf76, 650, 48);
+  if (mine) scene.add(lamp);
   for (const b of s.fixed) {
     const { x, y, z, w, h, d, kind } = b;
     if (kind === "bales") {
@@ -449,7 +600,7 @@ yard(seed).then((s) => {
               0.03 * r(),
               0.18 * r(),
             );
-    } else bar(x, y, z, w, h, d, kind === "gate" ? orange : iron);
+    } else scenery(b);
   }
   for (const c of s.cranes) crane(c);
   for (const m of s.machines) machine(m);
@@ -471,13 +622,14 @@ yard(seed).then((s) => {
   const pools = new Map();
   for (const o of s.metal) {
     const g =
-      o.kind === "car"
+      parts[o.kind] ||
+      (o.kind === "car"
         ? racer(teams[o.i])
         : o.kind === "motor"
           ? motor
           : o.kind === "beam"
             ? beam
-            : wrecks[o.idx % 8];
+            : wrecks[o.idx % 8]);
     if (!pools.has(g)) pools.set(g, { items: [] });
     pools.get(g).items.push(o);
   }
@@ -512,6 +664,14 @@ yard(seed).then((s) => {
     last = performance.now(),
     carry = 0;
   function view(i) {
+    if (theme) {
+      which = (i + 20) % 20;
+      follow = -1;
+      manual = false;
+      cam.position.set(6, 6, 8 - which * 46);
+      cam.lookAt(0, 4, -28 - which * 46);
+      return;
+    }
     which = (i + 10) % 10;
     manual = false;
     follow = -1;
@@ -579,7 +739,8 @@ yard(seed).then((s) => {
       items.forEach((o, i) => {
         dummy.position.copy(o.B.translation());
         dummy.quaternion.copy(o.B.rotation());
-        dummy.scale.setScalar(1);
+        dummy.scale.setScalar(o.B.isEnabled() ? 1 : 0);
+        if (o.half) dummy.scale.y *= 0.5;
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
       });
@@ -634,6 +795,10 @@ yard(seed).then((s) => {
       cam.position.set(p.x + 3, p.y + 5, p.z + 11);
       cam.lookAt(p.x, p.y, p.z - 7);
     } else cam.position.add(fly(delta).multiplyScalar(2.2));
+    if (mine) {
+      lamp.position.copy(cam.position);
+      lamp.position.z -= 8;
+    }
     sky.position.copy(cam.position);
     sky.material.uniforms.time.value = s.time;
     sun.target.position.copy(cam.position);
@@ -646,7 +811,9 @@ yard(seed).then((s) => {
           : "FOLLOW 0" + (follow + 1)) +
       "　 /　 " +
       seed +
-      `　 ·　 CRANE ${which + 1}　 /　 ${s.cranes[which].power < 0 ? "RELEASE" : s.cranes[which].power > 0.2 ? "PULL" : "OFF"}`;
+      (theme
+        ? ""
+        : `　 ·　 CRANE ${which + 1}　 /　 ${s.cranes[which].power < 0 ? "RELEASE" : s.cranes[which].power > 0.2 ? "PULL" : "OFF"}`);
     document.querySelector("aside").innerHTML =
       (run ? (slow ? "¼ SPEED" : "LIVE") : "PAUSED") +
       "　" +

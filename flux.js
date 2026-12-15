@@ -7,7 +7,7 @@ export const V = (...a) => new Vector3(...a),
 const { sin, cos, abs, min, max, PI, hypot } = Math,
   limit = (a, m) => max(-m, min(m, a)),
   axis = V(0, 0, 1);
-export async function yard(seed) {
+export async function yard(seed, theme = "") {
   await R.init();
   const world = new R.World(V(0, -9.81, 0)),
     r = createRng(seed).float,
@@ -34,7 +34,7 @@ export async function yard(seed) {
   }
   collider(ground, 230, 2, 1180, 0, 0, -1, -450);
   for (const side of [-1, 1]) {
-    obstacle(side * 59, 3, -450, 2, 6, 1040, "wall");
+    obstacle(side * 94, 3, -450, 2, 6, 1040, "wall");
     obstacle(side * 34, 4, -finish, 51, 8, 3, "gate");
   }
   function dynamic(x, y, z, w, h, d, mass, kind) {
@@ -63,78 +63,233 @@ export async function yard(seed) {
     world.createRigidBody(
       R.RigidBodyDesc.kinematicPositionBased().setTranslation(x, y, z),
     );
-  for (let i = 0; i < 10; i++) {
-    const z = -55 - i * 90 + r() * 12,
-      side = i % 2 ? 1 : -1,
-      period = 11 + r() * 6,
-      phase = i === 0 ? 0.135 : r(),
-      span = 29 + r() * 9;
-    const B = kin(0, 35, z);
-    world.createCollider(R.ColliderDesc.cylinder(1, 4.5), B);
-    const crane = { z, B, period, phase, span, side, i, power: 0 };
-    cranes.push(crane);
-    for (const a of [-1, 1]) {
-      obstacle(46 * a, 18, z, 3, 36, 6, "pier");
-      for (let k = 0; k < 4; k++)
-        for (let j = 0; j < 4 - k; j++)
-          for (let b = 0; b < 2; b++) {
-            const x = a * span + (j - (3 - k) / 2) * 4.64;
-            const o = dynamic(
-              x,
-              k * 1.16 + 0.59,
-              z + (b - 0.5) * 2.4,
-              4.35,
-              1.11,
-              2.13,
-              720 + r() * 460,
-              "wreck",
-            );
-            o.B.setRotation(
-              new Quaternion().setFromAxisAngle(
-                V(0, 1, 0),
-                (r() - 0.5) * 0.085,
+  if (!theme)
+    for (let i = 0; i < 10; i++) {
+      const z = -55 - i * 90 + r() * 12,
+        side = i % 2 ? 1 : -1,
+        period = 11 + r() * 6,
+        phase = i === 0 ? 0.135 : r(),
+        span = 29 + r() * 9;
+      const B = kin(0, 35, z);
+      world.createCollider(R.ColliderDesc.cylinder(1, 4.5), B);
+      const crane = { z, B, period, phase, span, side, i, power: 0 };
+      cranes.push(crane);
+      for (const a of [-1, 1]) {
+        obstacle(46 * a, 18, z, 3, 36, 6, "pier");
+        for (let k = 0; k < 4; k++)
+          for (let j = 0; j < 4 - k; j++)
+            for (let b = 0; b < 2; b++) {
+              const x = a * span + (j - (3 - k) / 2) * 4.64;
+              const o = dynamic(
+                x,
+                k * 1.16 + 0.59,
+                z + (b - 0.5) * 2.4,
+                4.35,
+                1.11,
+                2.13,
+                720 + r() * 460,
+                "wreck",
+              );
+              o.B.setRotation(
+                new Quaternion().setFromAxisAngle(
+                  V(0, 1, 0),
+                  (r() - 0.5) * 0.085,
+                ),
+                true,
+              );
+            }
+        for (let k = 0; k < 4; k++) {
+          const beam = r() < 0.42;
+          dynamic(
+            a * (6 + r() * 14),
+            0.65,
+            z + (r() - 0.5) * 26,
+            beam ? 5.5 : 1.47,
+            beam ? 0.57 : 1.26,
+            beam ? 0.52 : 1.55,
+            beam ? 540 : 320,
+            beam ? "beam" : "motor",
+          );
+        }
+      }
+      const X = (r() - 0.5) * 22,
+        Z = z - 43;
+      const press = i % 2 === 0;
+      if (press) {
+        for (const a of [-1, 1]) obstacle(X + 8 * a, 6, Z, 1.44, 12, 8, "post");
+        const head = kin(X, 10, Z);
+        collider(head, 14, 2, 8);
+        machines.push({ B: head, x: X, z: Z, phase: r() * 6, kind: "press" });
+      } else
+        for (const a of [-1, 1]) {
+          const x = X + 3.1 * a,
+            B = kin(x, 1.45, Z);
+          for (let j = 0; j < 3; j++)
+            world.createCollider(
+              R.ColliderDesc.cuboid(2.96, 0.41, 4.6).setRotation(
+                new Quaternion().setFromAxisAngle(axis, (j * PI) / 3),
               ),
-              true,
+              B,
             );
-          }
-      for (let k = 0; k < 4; k++) {
-        const beam = r() < 0.42;
-        dynamic(
-          a * (6 + r() * 14),
-          0.65,
-          z + (r() - 0.5) * 26,
-          beam ? 5.5 : 1.47,
-          beam ? 0.57 : 1.26,
-          beam ? 0.52 : 1.55,
-          beam ? 540 : 320,
-          beam ? "beam" : "motor",
-        );
+          machines.push({ B, x, z: Z, sign: a, kind: "rotor" });
+        }
+      for (const sign of [-1, 1]) {
+        let gap = 12 + r() * 11;
+        obstacle(X + sign * (gap + 7), 2, Z, 12, 4, 7, "bales");
       }
     }
-    const X = (r() - 0.5) * 22,
-      Z = z - 43;
-    const press = i % 2 === 0;
-    if (press) {
-      for (const a of [-1, 1]) obstacle(X + 8 * a, 6, Z, 1.44, 12, 8, "post");
-      const head = kin(X, 10, Z);
-      collider(head, 14, 2, 8);
-      machines.push({ B: head, x: X, z: Z, phase: r() * 6, kind: "press" });
-    } else
-      for (const a of [-1, 1]) {
-        const x = X + 3.1 * a,
-          B = kin(x, 1.45, Z);
-        for (let j = 0; j < 3; j++)
-          world.createCollider(
-            R.ColliderDesc.cuboid(2.96, 0.41, 4.6).setRotation(
-              new Quaternion().setFromAxisAngle(axis, (j * PI) / 3),
-            ),
-            B,
+  const towers = [],
+    drops = [];
+  function lock(o) {
+    o.B.setBodyType(R.RigidBodyType.Fixed, true);
+    return o;
+  }
+  function release(o) {
+    o.B.setBodyType(R.RigidBodyType.Dynamic, true);
+    o.B.wakeUp();
+  }
+  for (let i = 0; i < 20; i++) {
+    const side = i % 2 ? 1 : -1,
+      z = -12 - i * 46,
+      x = side * (14 + r() * 15);
+    if (theme) {
+      for (const sign of [-1, 1]) {
+        obstacle(sign * 46, 10, z, 22, 20, 47, "bank");
+        if (theme === "candy" && i % 9 >= 4) {
+          for (let k = 0; k < 10; k++)
+            obstacle(
+              sign * (9 + r() * 24),
+              4,
+              z + 6 - k * 4,
+              1.6,
+              8,
+              1.6,
+              "sweet",
+            );
+          continue;
+        }
+        obstacle(
+          sign * (18 + r() * 10),
+          5,
+          z,
+          10,
+          10,
+          11,
+          theme === "mine" ? "mill" : "house",
+        );
+        for (let k = 0; k < 5; k++)
+          obstacle(
+            sign * (13 + r() * 21),
+            4,
+            z - 10 - k * 6,
+            1.6,
+            8,
+            1.6,
+            theme === "mine" ? "timber" : "sweet",
           );
-        machines.push({ B, x, z: Z, sign: a, kind: "rotor" });
       }
-    for (const sign of [-1, 1]) {
-      let gap = 12 + r() * 11;
-      obstacle(X + sign * (gap + 7), 2, Z, 12, 4, 7, "bales");
+      obstacle(
+        (r() - 0.5) * 21,
+        2,
+        z - 17,
+        4,
+        4,
+        4,
+        theme === "mine" ? "ore" : "gum",
+      );
+      if (theme === "mine" && i % 5 < 3) {
+        obstacle(0, 20, z, 74, 9, 47, "roof");
+        for (let k = -2; k <= 2; k++)
+          for (const a of [-1, 1])
+            collider(ground, 0.78, 12, 0.8, 0, a * 15, 6, z + k * 9);
+      }
+    } else {
+      const legs = [],
+        rooms = [];
+      for (const a of [-1, 1])
+        for (const b of [-1, 1])
+          legs.push(
+            lock(dynamic(x + 3.6 * a, 4, z + 3 * b, 0.56, 8, 0.56, 340, "leg")),
+          );
+      for (let k = 0, n = 3 + Math.floor(r() * 4); k < n; k++)
+        rooms.push(
+          lock(
+            dynamic(x + r() - 0.5, 9.65 + k * 3.3, z, 9, 3.3, 8, 2600, "room"),
+          ),
+        );
+      for (const l of legs) {
+        const o = lock(
+          dynamic(l.base.x, 6, l.base.z, 0.56, 4, 0.56, 170, "leg"),
+        );
+        o.B.setEnabled(false);
+        o.half = true;
+        l.top = o;
+      }
+      towers.push({ legs, rooms });
+      obstacle(-side * 34, 2.5, z - 3, 5, 5, 14, "jet");
+    }
+    for (let k = 0; k < 5; k++) {
+      const h = theme ? 2 : 1.1,
+        X = (theme ? side * 9 : side * 7) + (k - 2) * 3,
+        Z = z - 11;
+      const o = lock(
+        dynamic(
+          X,
+          theme === "mine" ? 13 : 27,
+          Z,
+          2,
+          h,
+          2,
+          450,
+          theme === "mine" ? "rock" : theme ? "dropgum" : "junk",
+        ),
+      );
+      o.at = (i * 46 + 18) / 17 + r() * 4;
+      o.B.setEnabled(false);
+      drops.push(o);
+    }
+  }
+  function snap(l) {
+    if (!l.B.isFixed()) return;
+    l.half = true;
+    l.shape.setHalfExtents(V(0.28, 2, 0.28));
+    l.shape.setMass(170);
+    l.B.setTranslation(V(l.base.x, 2, l.base.z), true);
+    release(l);
+    l.top.B.setEnabled(true);
+    release(l.top);
+    l.B.setLinvel(V(3, 0, -14), true);
+    l.top.B.setLinvel(V(-6, 0, 5), true);
+    l.top.B.setAngvel(V(3, 0, 2), true);
+    l.B.applyImpulseAtPoint(V(450, 0, -1800), V(l.base.x, 1, l.base.z), true);
+  }
+  function damage() {
+    for (const o of drops)
+      if (time >= o.at) {
+        o.at = Infinity;
+        o.B.setEnabled(true);
+        release(o);
+        o.B.setAngvel(V(1, 0.5, 2), true);
+      }
+    for (const t of towers) {
+      if (t.down) continue;
+      for (const l of t.legs)
+        if (l.B.isFixed())
+          world.contactPairsWith(l.shape, (c) => {
+            const b = c.parent();
+            if (!b.isDynamic()) return;
+            world.contactPair(l.shape, c, (m) => {
+              for (let j = 0; j < m.numContacts(); j++)
+                if (m.contactImpulse(j) > 950) l.hit = true;
+            });
+          });
+      for (const l of t.legs) if (l.hit) snap(l);
+      if (t.legs.filter((l) => l.hit).length >= 2) {
+        t.down = true;
+        t.legs.forEach(snap);
+        t.rooms.forEach(release);
+        t.rooms.at(-1).B.applyImpulse(V(8500, 0, 2200), true);
+      }
     }
   }
   for (let i = 0; i < 5; i++) {
@@ -244,7 +399,8 @@ export async function yard(seed) {
           abs(p.x + (x - p.x) * min(1, max(0.22, dz / 18)) - X) - w / 2;
         if (gap < 2.5) score += (2.5 - gap) * cost * (1.2 - dz / 62);
       }
-      for (const b of fixed) avoid(b.x, b.z, b.w, b.d, 16);
+      for (const b of fixed)
+        if (b.kind !== "roof") avoid(b.x, b.z, b.w, b.d, 16);
       for (const m of machines)
         avoid(
           m.x,
@@ -282,12 +438,12 @@ export async function yard(seed) {
         );
     for (const o of metal) {
       o.p = o.B.translation();
-      if (o.out || o.finish) continue;
+      if (!o.B.isDynamic() || o.out || o.finish) continue;
       for (const c of cranes) field(o, c);
     }
     for (const o of cars) {
       const { B, p } = o;
-      if (o.out || o.finish) continue;
+      if (!o.B.isDynamic() || o.out || o.finish) continue;
       const u = B.linvel(),
         manual = input && o.i === 0;
       if (p.z < -finish && abs(p.x) < 8.5) {
@@ -350,9 +506,13 @@ export async function yard(seed) {
       );
     }
     world.step();
+    damage();
   }
   return {
+    towers,
+    drops,
     reverse(i) {
+      if (theme) return;
       cranes[i].reverseUntil = time + 1.2;
     },
     metal,
