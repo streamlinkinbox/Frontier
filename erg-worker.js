@@ -1,8 +1,9 @@
-import { erg } from "./erg.js";
-self.onmessage = ({ data: { seed, canyon } }) => {
+import { erg as dunes } from "./dune-field.js";
+self.onmessage = async ({ data: { seed, canyon } }) => {
   try {
     const report = (percent, message) => self.postMessage({ percent, message });
-    const field = erg(seed, canyon);
+    const generate = canyon ? (await import("./erg.js")).erg : dunes;
+    const field = generate(seed, canyon);
     const terrain = field.bake(1025, 2.5, 36, report);
     delete terrain.height;
     const transfer = [terrain.h.buffer];

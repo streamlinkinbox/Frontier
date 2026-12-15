@@ -6,7 +6,15 @@ const V = (...a) => new T.Vector3(...a),
 // Body and feet are independent of the level's terrain representation.
 export function hunter(
   scene,
-  { ground, allowed = () => true, home, random: r, scale = 1, range = 28 },
+  {
+    ground,
+    allowed = () => true,
+    route = null,
+    home,
+    random: r,
+    scale = 1,
+    range = 28,
+  },
 ) {
   const actor = new T.Group();
   scene.add(actor);
@@ -99,15 +107,16 @@ export function hunter(
       abdomen ? 21500 : 12800,
     );
   }
-  const thorax = new T.Group();
+  const thorax = new T.Group(),
+    palps = [];
   actor.add(thorax);
-  hide(thorax, V(0, 0.27, -1.18), V(0.99, 0.91, 1.39), true);
+  hide(thorax, V(0, 0.27, -1.18), V(1.05, 0.86, 1.39), true);
   hide(thorax, V(0, 0, 0.52), V(0.81, 0.59, 0.98), false);
   for (const side of [-1, 1]) {
     for (let j = 0; j < 4; j++) {
-      const sx = [0.143, 0.36, 0.47, 0.58][j] * side,
+      const sx = [0.093, 0.221, 0.268, 0.343][j] * side,
         y = [0.21, 0.15, 0.31, 0.16][j],
-        radius = [0.109, 0.066, 0.061, 0.048][j],
+        radius = [0.078, 0.053, 0.049, 0.039][j],
         z =
           0.52 +
           0.98 * Math.sqrt(max(0.02, 1 - (sx / 0.81) ** 2 - (y / 0.59) ** 2));
@@ -154,20 +163,21 @@ export function hunter(
       0.106,
       12,
     );
-    mesh(thorax, palp, black);
+    palp.translate(-side * 0.42, 0, -1);
+    palps.push(mesh(thorax, palp, black, side * 0.42, 0, 1));
   }
   // Local segment axis +Y. Chitin rings, pale patella markings and directional bristles.
   function segment(index) {
     const root = new T.Group();
     scene.add(root);
-    const rad = [0.174, 0.161, 0.115, 0.069][index];
+    const rad = [0.19, 0.166, 0.158, 0.17, 0.124, 0.09, 0.057][index];
     const along = (t) =>
-      rad * (0.72 + 0.35 * sin(t * PI)) * (1 - t * (index === 3 ? 0.81 : 0.19));
+      rad * (0.72 + 0.35 * sin(t * PI)) * (1 - t * (index === 6 ? 0.81 : 0.19));
     const pigment = (t) =>
       new T.Color(
         t > 0.82 || t < 0.08
           ? 0x24160f
-          : index < 2 && t > 0.62
+          : (index === 2 || index === 3) && t > 0.62
             ? 0xa86c38
             : 0x553321,
       );
@@ -191,11 +201,11 @@ export function hunter(
           u.clone().multiplyScalar(along(t)).setY(t),
           u,
           V(u.x * 0.55, 0.79, u.z * 0.55),
-          0.025 + r() ** 3 * 0.104,
+          0.017 + r() ** 3 * 0.071,
           pigment(t).multiplyScalar(1.5),
         ];
       },
-      index < 2 ? 980 : 460,
+      [90, 85, 760, 260, 710, 550, 155][index],
     );
     const joint = mesh(scene, new T.SphereGeometry(rad * 0.84, 16, 10), black);
     joint.scale.setScalar(scale);
@@ -208,125 +218,260 @@ export function hunter(
     };
   }
   const legs = [];
+  // Coxa, trochanter, femur, patella, tibia, metatarsus, tarsus.
   for (const side of [-1, 1])
-    for (let j = 0; j < 4; j++)
+    for (let j = 0; j < 4; j++) {
+      const reach = [1.07, 0.99, 0.98, 1.1][j];
       legs.push({
         side,
         j,
-        segments: Array.from({ length: 4 }, (_, i) => segment(i)),
+        segments: Array.from({ length: 7 }, (_, i) => segment(i)),
+        lengths: [0.32, 0.21, 1.63, 0.42, 1.39, 1.27, 0.48].map(
+          (v) => v * scale * reach,
+        ),
         foot: null,
         progress: 1,
         group: (j + (side > 0 ? 1 : 0)) % 2,
       });
-  let yaw = 0.42,
-    clock = 0,
-    alert = 0,
-    stun = 0;
+    }
   const pos = actor.position;
+  let yaw, speed, stun, alert, cycle, strike, rest, group, phase;
   function reset() {
     pos.copy(home);
-    pos.y = ground(home.x, home.z) + scale * 1.13;
-    yaw = 0.42;
-    clock = 0;
-    alert = stun = 0;
-    for (const l of legs) l.foot = null;
+    pos.y = ground(home.x, home.z) + scale * 1.02;
+    yaw = 0.31;
+    speed = stun = alert = cycle = strike = rest = group = phase = 0;
+    for (const l of legs) {
+      l.foot = null;
+      l.progress = 1;
+    }
   }
   reset();
-  function at(x, y, z) {
-    return V(x, y, z).multiplyScalar(scale).applyAxisAngle(up, yaw).add(pos);
+  function at(x, y, z, heading = yaw) {
+    return V(x, y, z)
+      .multiplyScalar(scale)
+      .applyAxisAngle(up, heading)
+      .add(pos);
   }
-  function update(t, dt, player, vibration = false) {
-    const d = pos.distanceTo(player),
-      sensed = d < range && (vibration || d < range * 0.56);
-    if (sensed) alert = 5;
+  function solve(l) {
+    const s = l.side,
+      j = l.j,
+      [co, tr, fe, pa, ti, me, ta] = l.lengths;
+    const hip = thorax.localToWorld(
+      V(s * [0.53, 0.65, 0.64, 0.48][j], -0.16, 1.03 - 0.385 * j),
+    );
+    const foot = l.foot,
+      dir = foot.clone().sub(hip).setY(0).normalize();
+    const along = (p, len, a) =>
+      p
+        .clone()
+        .addScaledVector(dir, len * cos(a))
+        .addScaledVector(up, len * sin(a));
+    const c = along(hip, co, -0.2),
+      base = along(c, tr, 0.45);
+    // Keep the distal pad nearly flat. Solve the elevated femur hinge in the
+    // plane of the planted toe. The short patella has a fixed bend to the tibia.
+    const ankle = along(foot, -ta, -0.37),
+      bend = 0.53,
+      lower = Math.hypot(pa + ti * cos(bend), ti * sin(bend));
+    // Continuously extend the metatarsus as the toe trails the moving hip.
+    const extension = T.MathUtils.smoothstep(
+      ankle.distanceTo(base) / scale,
+      1.95,
+      4.1,
+    );
+    const ankleAngle = 1.17 - 0.83 * extension;
+    const shin = along(ankle, -me, -ankleAngle);
+    let span = shin.clone().sub(base),
+      dist = span.length();
+    if (dist > fe + lower) {
+      // Beyond stride envelope: release the foothold rather than stretch a bone.
+      const correction = span
+        .clone()
+        .multiplyScalar((fe + lower - 0.01) / dist);
+      correction.sub(span);
+      foot.add(correction);
+      ankle.add(correction);
+      shin.add(correction);
+      span = shin.clone().sub(base);
+      dist = span.length();
+    }
+    const axis = span.normalize(),
+      pole = up.clone().addScaledVector(axis, -axis.y).normalize();
+    const x = (fe * fe - lower * lower + dist * dist) / (2 * max(0.001, dist));
+    const knee = base
+      .clone()
+      .addScaledVector(axis, x)
+      .addScaledVector(pole, Math.sqrt(max(0, fe * fe - x * x)));
+    const bone = shin.clone().sub(knee).normalize(),
+      normal = up.clone().addScaledVector(bone, -bone.y).normalize();
+    const tilt = Math.atan2(ti * sin(bend), pa + ti * cos(bend));
+    const patella = knee
+      .clone()
+      .addScaledVector(bone, pa * cos(tilt))
+      .addScaledVector(normal, pa * sin(tilt));
+    l.joints = [hip, c, base, knee, patella, shin, ankle, foot];
+    l.segments.forEach((fn, i) => fn(l.joints[i], l.joints[i + 1]));
+  }
+  function update(t, dt, player, vibration = false, lure = null) {
+    const target = lure || player,
+      d = pos.distanceTo(target);
+    if (lure || (d < range && (vibration || d < range * 0.56))) alert = 6;
     else alert = max(0, alert - dt);
     stun = max(0, stun - dt);
+    rest = max(0, rest - dt);
     const chase = alert > 0 && !stun,
-      goal = chase ? player : home,
-      offset = goal.clone().sub(pos).setY(0),
-      distance = offset.length(),
-      speed = stun ? 0 : chase ? 3.08 : 1.53;
-    if (stun === 0 && distance > 0.14) {
-      const a = Math.atan2(offset.x, offset.z) - yaw;
-      yaw += T.MathUtils.clamp(Math.atan2(sin(a), cos(a)), -dt * 2.4, dt * 2.4);
-      if (distance > (chase ? 1.54 * scale : 0.18)) {
-        for (const turn of [0, 0.84, -0.84]) {
-          const next = pos
-            .clone()
-            .addScaledVector(
-              V(sin(yaw + turn), 0, cos(yaw + turn)),
-              speed * dt,
-            );
-          if (next.distanceTo(home) > range * 1.64 || !allowed(next)) continue;
-          pos.copy(next);
-          break;
-        }
+      goal = chase ? target : home;
+    const seek = route ? route(pos, goal) : goal,
+      offset = seek.clone().sub(pos).setY(0),
+      distance = offset.length();
+    const turn = Math.atan2(offset.x, offset.z) - yaw,
+      error = Math.atan2(sin(turn), cos(turn));
+    const dyaw =
+      !stun && distance > 0.25
+        ? T.MathUtils.clamp(error, -dt * 1.77, dt * 1.77)
+        : 0;
+    yaw += dyaw;
+    if (!rest && chase && d < 2.73 * scale && Math.abs(error) < 0.67) {
+      strike = 0.83;
+      rest = 1.44;
+    }
+    const lastStrike = strike;
+    strike = stun ? 0 : max(0, strike - dt);
+    const hit =
+      chase &&
+      lastStrike > 0.39 &&
+      strike <= 0.39 &&
+      d < 2.93 * scale &&
+      Math.abs(error) < 0.88;
+    const crouch = sin(PI * T.MathUtils.clamp((0.83 - strike) / 0.26, 0, 1)),
+      push = sin(PI * T.MathUtils.clamp((0.57 - strike) / 0.43, 0, 1));
+    const desired =
+      !stun && !strike && distance > (chase ? 1.89 * scale : 0.24)
+        ? (chase ? 4.86 : 1.85) * max(0, cos(error))
+        : 0;
+    speed += T.MathUtils.clamp(desired - speed, -dt * 19, dt * 10);
+    const forward = V(sin(yaw), 0, cos(yaw));
+    let moved = 0;
+    for (const turn of [0, 0.73, -0.73, 1.4, -1.4]) {
+      const q = pos
+        .clone()
+        .addScaledVector(V(sin(yaw + turn), 0, cos(yaw + turn)), speed * dt);
+      if (!allowed(q)) continue;
+      moved = q.distanceTo(pos);
+      pos.copy(q);
+      break;
+    }
+    // Alternate opposing tetrads, advancing by distance and outer-foot turning arc.
+    const travel = moved + Math.abs(dyaw) * 2.37 * scale;
+    cycle += travel / (0.91 * scale);
+    phase += travel / (0.91 * scale);
+    const pending = [];
+    for (const l of legs) {
+      const j = l.j,
+        s = l.side;
+      const a = at(
+        s * [1.94, 3.18, 3.29, 2.19][j],
+        0,
+        [3.62, 1.71, -0.64, -3.09][j],
+        yaw + (dyaw * 0.112) / max(0.01, dt),
+      );
+      a.addScaledVector(forward, min(speed * 0.155, 0.67 * scale));
+      a.y = ground(a.x, a.z) + 0.031 * scale;
+      if (!l.foot) l.foot = a.clone();
+      if (l.progress === 1 && l.foot.distanceTo(a) > 0.23 * scale)
+        pending.push([l, a]);
+      if (l.progress < 1) {
+        l.progress = min(1, l.progress + dt / l.duration);
+        const k = l.progress,
+          u = k * k * (3 - 2 * k);
+        l.foot.lerpVectors(l.start, l.end, u);
+        l.foot.y += sin(k * PI) * l.lift;
+        l.foot.y = max(l.foot.y, ground(l.foot.x, l.foot.z) + 0.031 * scale);
       }
     }
-    const step = 0.55 * scale;
+    if (
+      pending.length &&
+      legs.every((l) => l.progress === 1) &&
+      (cycle >= 1 ||
+        speed < 0.24 ||
+        legs.some((l) => l.foot.distanceTo(pos) > 4.45 * scale))
+    ) {
+      if (!pending.some(([l]) => l.group === group)) group = 1 - group;
+      for (const [l, a] of pending)
+        if (l.group === group) {
+          l.start = l.foot.clone();
+          l.end = a;
+          l.progress = 0;
+          l.duration =
+            T.MathUtils.clamp(
+              (0.77 * scale) / max(speed, (Math.abs(dyaw) * 3) / max(dt, 0.01)),
+              0.115,
+              0.286,
+            ) +
+            l.j * 0.008;
+          l.lift =
+            (0.19 + 0.09 * (3 - l.j)) * scale +
+            Math.abs(a.y - l.start.y) * 0.33;
+        }
+      group = 1 - group;
+      cycle = 0;
+    }
+    const pitch = (x, z) =>
+      Math.atan2(
+        ground(pos.x + x, pos.z + z) - ground(pos.x - x, pos.z - z),
+        2 * Math.hypot(x, z),
+      );
+    const pace = min(1, speed / 3),
+      lean = sin(phase * PI) * 0.07 * pace;
     pos.y =
       ground(pos.x, pos.z) +
-      scale * (1.12 + 0.042 * sin(t * 2.8) + (stun ? -0.26 : 0));
+      scale *
+        (1.04 +
+          0.052 * cos(phase * PI * 2) * pace +
+          0.012 * sin(t * 2) -
+          0.21 * crouch +
+          0.08 * push -
+          (stun ? 0.23 : 0));
     actor.rotation.y = yaw;
-    const incline = (a, b) =>
-      Math.atan2(
-        ground(pos.x + a, pos.z + b) - ground(pos.x - a, pos.z - b),
-        2 * step,
-      );
-    thorax.rotation.x = -incline(step * sin(yaw), step * cos(yaw));
-    thorax.rotation.z = incline(step * cos(yaw), -step * sin(yaw));
-    actor.updateMatrixWorld();
-    clock += dt * (chase ? 4.6 : 3.1);
-    for (const l of legs) {
-      const { side: s, j } = l;
-      const hip = thorax.localToWorld(V(0.46 * s, -0.09, 0.99 - j * 0.414));
-      const dest = at(
-        s * [2.41, 3.65, 3.85, 2.81][j],
-        0,
-        [3.53, 1.63, -0.84, -3.15][j],
-      );
-      dest.y = ground(dest.x, dest.z) + 0.031 * scale;
-      if (!l.foot) l.foot = dest.clone();
-      if (
-        l.progress >= 1 &&
-        l.foot.distanceTo(dest) > 0.34 * scale &&
-        Math.floor(clock) % 2 === l.group
-      ) {
-        l.start = l.foot.clone();
-        l.end = dest;
-        l.progress = 0;
-      }
-      if (l.progress < 1) {
-        l.progress = min(1, l.progress + dt * 5.4);
-        l.foot.lerpVectors(l.start, l.end, l.progress);
-        l.foot.y += 0.5 * sin(PI * l.progress) * scale;
-      }
-      const ankle = l.foot.clone().lerp(hip, 0.112);
-      ankle.y = l.foot.y + 0.36 * scale;
-      const mid = ankle.clone().lerp(hip, 0.34);
-      mid.y += 0.45 * scale;
-      const knee = hip.clone().lerp(mid, 0.61);
-      knee.y +=
-        Math.sqrt(
-          max(
-            0.41,
-            3.8 - (hip.distanceToSquared(mid) * 0.25) / (scale * scale),
-          ),
-        ) * scale;
-      const joints = [hip, knee, mid, ankle, l.foot];
-      l.segments.forEach((fn, i) => fn(joints[i], joints[i + 1]));
+    thorax.position.set(lean, 0, 0.75 * push - 0.19 * crouch);
+    thorax.rotation.x =
+      -pitch(forward.x * scale, forward.z * scale) +
+      0.16 * push -
+      0.18 * crouch;
+    thorax.rotation.z = lean + pitch(forward.z * scale, -forward.x * scale);
+    for (const [i, o] of palps.entries()) {
+      o.rotation.x = 0.06 * sin(t * 3 + i) - 0.4 * crouch + 0.23 * push;
+      o.rotation.y = (i ? 1 : -1) * (0.045 * sin(t * 2) + push * 0.2);
     }
-    return { chase, hit: chase && d < 2.34 * scale, position: pos };
+    actor.updateMatrixWorld();
+    for (const l of legs) solve(l);
+    return {
+      position: pos,
+      chase,
+      hit: hit && !lure,
+      lureHit: hit && !!lure,
+      state: stun
+        ? "RECOILING"
+        : strike
+          ? "STRIKING"
+          : lure
+            ? "TRACKING LURE"
+            : chase
+              ? "HUNTING"
+              : "LISTENING",
+    };
   }
   return {
     update,
     reset,
-    spinneret: () => at(0, 0.16, -2.48),
-    repel: () => {
-      stun = 1.7;
-      alert = 0;
-    },
-    position: pos,
     legs,
+    position: pos,
+    spinneret: () => thorax.localToWorld(V(0, 0.16, -2.48)),
+    repel: () => {
+      alert = strike = 0;
+      stun = 1.7;
+      speed = 0;
+    },
   };
 }

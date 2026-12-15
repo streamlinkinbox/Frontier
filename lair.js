@@ -174,8 +174,104 @@ const spider = hunter(scene, {
   home: V(0, 0, 1.85),
   random: r,
   allowed: (q) => abs(q.x - axis(q.z)) < width(q.z) - 3.92,
-  range: 49,
+  range: 140,
+  // Follow the bend rather than steering into a cliff when the player disappears around it.
+  route: (pos, goal) => {
+    const dz = goal.z - pos.z;
+    if (Math.abs(dz) > 3) {
+      const z = pos.z + Math.sign(dz) * 2.6;
+      return V(axis(z), ground(axis(z), z), z);
+    }
+    const x = axis(goal.z),
+      w = width(goal.z) - 4;
+    return V(T.MathUtils.clamp(goal.x, x - w, x + w), goal.y, goal.z);
+  },
 });
+// Thrown brass bell: a moving decoy until it settles or the spider strikes it.
+const bell = add(
+  new T.SphereGeometry(0.24, 32, 18),
+  new T.MeshStandardMaterial({
+    color: 0xc58c3d,
+    metalness: 0.58,
+    roughness: 0.33,
+  }),
+);
+const beacon = new T.PointLight(0xff8e25, 7, 4);
+bell.add(beacon);
+bell.visible = false;
+const band = new T.Mesh(
+  new T.TorusGeometry(0.235, 0.021, 8, 36),
+  new T.MeshStandardMaterial({ color: 0x3c2c20 }),
+);
+band.rotation.x = PI / 2;
+bell.add(band);
+// A caught bell is bound with a continuous winding thread, not a material swap.
+const wrapping = [];
+for (let i = 0; i <= 2700; i++) {
+  const a = i * 0.13,
+    b = i * 0.039;
+  wrapping.push(
+    0.265 * Math.cos(a) * Math.cos(b),
+    0.265 * Math.sin(a),
+    0.265 * Math.cos(a) * Math.sin(b),
+  );
+}
+const wrapGeo = new T.BufferGeometry();
+wrapGeo.setAttribute("position", new T.Float32BufferAttribute(wrapping, 3));
+wrapGeo.setDrawRange(0, 0);
+bell.add(
+  new T.Line(
+    wrapGeo,
+    new T.LineBasicMaterial({
+      color: 0xdde2e6,
+      transparent: true,
+      opacity: 0.71,
+    }),
+  ),
+);
+let binding = 0;
+let lifespan = 0;
+const launch = V();
+function throwBell() {
+  if (bell.visible) return;
+  bell.visible = true;
+  lifespan = 10;
+  bell.position.copy(p);
+  camera.getWorldDirection(launch).multiplyScalar(9);
+  launch.y += 3.2;
+}
+function animateBell(dt) {
+  if (!bell.visible) return;
+  if (binding > 0) {
+    binding = Math.max(0, binding - dt);
+    wrapGeo.setDrawRange(0, Math.floor(2701 * (1 - binding / 1.7)));
+    if (!binding) {
+      bell.visible = false;
+      wrapGeo.setDrawRange(0, 0);
+    }
+    return;
+  }
+  lifespan -= dt;
+  beacon.intensity = 5 + 3 * sin(17 * t);
+  launch.y -= dt * 12;
+  for (const dim of ["x", "z"]) {
+    const next = bell.position.clone();
+    next[dim] += launch[dim] * dt;
+    next.y = max(next.y, ground(next.x, next.z) + 0.4);
+    if (clear(next)) bell.position[dim] = next[dim];
+    else launch[dim] *= -0.36;
+  }
+  const base = ground(bell.position.x, bell.position.z) + 0.24;
+  bell.position.y += launch.y * dt;
+  if (bell.position.y < base) {
+    bell.position.y = base;
+    launch.y *= -0.29;
+    launch.x *= 0.72;
+    launch.z *= 0.72;
+  }
+  bell.rotation.x += launch.z * dt * 3;
+  if (lifespan <= 0) bell.visible = false;
+}
 const spin = dragline(scene, contact(0, 2.09), ground);
 // Scattered gravel and silken egg clutches gathered at the margins.
 for (let k = 0; k < 4; k++) {
@@ -266,16 +362,19 @@ let fly,
   won,
   flash,
   cooldown,
-  alarm,
   active = false;
 function reset() {
   keys.clear();
+  bell.visible = false;
   fly = won = false;
   health = 100;
-  flash = cooldown = alarm = 0;
+  flash = cooldown = 0;
   p.set(-1.82, ground(-1.82, 10.36) + 2.12, 10.36);
   camera.rotation.set(0.013, -0.191, 0);
   for (const s of seals) s.sheet.visible = true;
+  binding = 0;
+  wrapGeo.setDrawRange(0, 0);
+  spin(null);
   spider.reset();
   active = false;
 }
@@ -290,6 +389,7 @@ onkeydown = (e) => {
     return;
   }
   active = true;
+  if (e.code === "KeyB") throwBell();
   keys.add(e.code);
   if (e.code === "KeyG") fly = !fly;
   if (e.code === "KeyL") lamp.visible = !lamp.visible;
@@ -300,7 +400,6 @@ onkeydown = (e) => {
   }
   if (e.code === "KeyF" && close()) {
     close().sheet.visible = false;
-    alarm = 5;
   }
 };
 onkeyup = (e) => keys.delete(e.code);
@@ -324,7 +423,7 @@ renderer.setAnimationLoop((now) => {
   t += dt;
   flash = max(0, flash - dt);
   cooldown = max(0, cooldown - dt);
-  alarm = max(0, alarm - dt);
+
   lamp.intensity = 185 + flash * 18000;
   silk.update(t);
   dust.position.x = sin(t * 0.55) * 0.51;
@@ -350,20 +449,27 @@ renderer.setAnimationLoop((now) => {
     )
       p.copy(q);
   }
+  animateBell(dt);
   const status = spider.update(
     t,
     dt,
     active ? p : V(0, 0, 100),
-    active && (alarm > 0 || step.length() > 0.001),
+    active,
+    bell.visible && !binding ? bell.position : null,
   );
   spin(spider.spinneret(), t, dt);
-  if (status.hit) health = max(0, health - dt * 23);
+  if (status.lureHit) {
+    binding = 1.7;
+    launch.set(0, 0, 0);
+    spider.repel();
+  }
+  if (status.hit) health = max(0, health - 29);
   const count = seals.filter((s) => !s.sheet.visible).length;
   won = count === 3 && p.distanceTo(exit) < 2.2;
   ui("quest").textContent = `SILK BARRIERS　${count} / 3`;
   ui("health").value = health;
   ui("state").textContent =
-    (status.chase ? "HUNTING" : "LISTENING") +
+    (binding ? "BINDING LURE" : status.state) +
     "　·　" +
     (cooldown ? "FLASH " + Math.ceil(cooldown) + "s" : "FLASH READY");
   ui("guide").textContent = won
@@ -376,7 +482,7 @@ renderer.setAnimationLoop((now) => {
           ? "SPACE　/　REPEL"
           : count === 3
             ? "REACH THE AMBER RING"
-            : "FOLLOW THE TUNNEL　·　MOVEMENT ALERTS THE SPIDER";
+            : "B　/　THROW A LURE　·　FOLLOW THE TUNNEL";
   canvas.dataset.position = p.toArray().join(",");
   renderer.render(scene, camera);
   ui("loading")?.remove();

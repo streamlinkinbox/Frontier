@@ -18,64 +18,107 @@ export function spunSilk(scene, random) {
   const r = random,
     webs = [],
     time = { value: 0 };
-  function fabric(g, opacity) {
-    const mat = new T.ShaderMaterial({
-      uniforms: { time, alpha: { value: opacity } },
-      transparent: true,
-      depthWrite: false,
-      side: T.DoubleSide,
-      vertexShader: `varying vec2 st; varying vec3 N,P;uniform float time;void main(){st=uv;P=position;N=normal;vec3 v=P+N*(.026*sin(time*1.62+P.x+P.y)*sin(uv.y*3.14159));gl_Position=projectionMatrix*viewMatrix*vec4(v,1.);}`,
-      fragmentShader: `varying vec2 st;varying vec3 N,P;uniform float alpha;
- float hash(vec2 p){vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
- float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
- void main(){vec2 p=st*vec2(19.,8.);p+=.52*vec2(noise(p),noise(p*1.3));float nap=noise(p*1.3)*.48+noise(p*3.7)*.32+noise(p*12.)*.2;
- float fibers=noise(p*vec2(88.,.53))*.43+noise(p*vec2(1.2,74.))*.22+noise(p*vec2(17.,1.3))*.35;
- float rim=pow(1.-abs(dot(normalize(cameraPosition-P),normalize(N))),2.);float a=alpha*smoothstep(.19,.55,nap)*(.25+fibers+.4*rim);float fade=1.-smoothstep(23.,56.,distance(P,cameraPosition));
- gl_FragColor=vec4(vec3(.62,.71,.79)*(.42+.53*nap+.38*rim)*mix(.085,1.,smoothstep(.04,.66,st.y)),min(.9,a*fade));
- #include <colorspace_fragment>
- }`,
-    });
-    return new T.Mesh(g, mat);
-  }
+  // A silk network is an indexed graph, not a sheet of polygons. Long warp
+  // strands, oblique return runs and cross ties share physical junctions.
   function weave(point, closed, opacity, filaments, trigger) {
     const group = new T.Group(),
-      g = new T.PlaneGeometry(1, 1, 128, 64),
-      v = g.attributes.position,
-      uv = g.attributes.uv;
-    for (let i = 0; i < v.count; i++)
-      v.setXYZ(i, ...point(uv.getX(i), uv.getY(i)).toArray());
-    g.computeVertexNormals();
-    group.add(fabric(g, opacity));
-    const positions = [];
-    for (let j = 0; j < filaments; j++) {
-      const a = r(),
-        b = r(),
-        t0 = j % 3 ? 0 : r(),
-        len = j % 3 ? 1 : (1 - t0) * r(),
-        drift = (r() - 0.5) * (j % 3 ? 0.14 : 0.64);
-      let prev;
-      for (let i = 0; i <= 24; i++) {
-        const t = i / 24,
-          u = a + drift * t + 0.007 * sin(t * 9 + b * 13),
-          p = point(
-            closed ? (u + 1) % 1 : T.MathUtils.clamp(u, 0, 1),
-            t0 + len * t,
-          );
-        p.y += sin(t * PI) * (0.19 * b - 0.12);
-        if (prev) positions.push(...prev.toArray(), ...p.toArray());
-        prev = p;
+      g = new T.BufferGeometry(),
+      positions = [],
+      colors = [],
+      edges = [];
+    const columns = closed ? 224 : trigger ? 112 : 47,
+      rows = closed ? 68 : trigger ? 38 : 22;
+    const id = (i, j) => j * columns + ((i + columns) % columns);
+    const us = Array.from({ length: columns }, (_, i) =>
+      i === 0
+        ? 0
+        : i === columns - 1 && !closed
+          ? 1
+          : (i + 0.41 * (r() - 0.5)) / (columns - (closed ? 0 : 1)),
+    );
+    const nodes = [];
+    for (let j = 0; j <= rows; j++)
+      for (let i = 0; i < columns; i++) {
+        const v = j / rows,
+          u = us[i],
+          t = j === 0 || j === rows ? v : v + ((r() - 0.5) * 0.73) / rows;
+        const warp =
+          sin(PI * t) *
+          (0.024 * sin(9 * u + 5 * t) + 0.013 * sin(16 * t + 9 * u));
+        const a = point(
+          closed ? (u + warp + 1) % 1 : u + warp * sin(PI * u),
+          t,
+        );
+        a.y +=
+          sin(PI * t) * (0.061 * sin(18 * u + t * 7) + 0.047 * (r() - 0.5));
+        nodes.push(a);
+        positions.push(...a.toArray());
+        const brightness =
+          (0.58 + r() * 0.39) * (closed ? 0.12 + 0.88 * t : 0.86);
+        colors.push(0.78 * brightness, 0.89 * brightness, brightness);
+      }
+    // Lay continuous runs first, then bridge between neighbouring runs.
+    for (let i = 0; i < columns; i++)
+      for (let j = 0; j < rows; j++) edges.push(id(i, j), id(i, j + 1));
+    for (let j = 0; j <= rows; j++)
+      for (let i = 0; i < columns - (closed ? 0 : 1); i++) {
+        if (j === 0 || j === rows || r() < 0.58)
+          edges.push(id(i, j), id(i + 1, j));
+        if (j < rows && r() < 0.63) edges.push(id(i, j), id(i + 1, j + 1));
+      }
+    // Loose bridging filaments follow the spun frame and attach at both ends.
+    for (let k = 0; k < filaments; k++) {
+      let i = Math.floor(r() * columns),
+        j = Math.floor(r() * rows),
+        last = id(i, j);
+      const count = Math.min(rows - j, 4 + Math.floor(r() * 18)),
+        dir = r() < 0.5 ? 1 : -1;
+      for (let s = 1; s <= count; s++) {
+        const x = i + dir * Math.floor(s * 0.69);
+        if (!closed && (x < 0 || x >= columns)) break;
+        const next = id(x, j + s);
+        edges.push(last, next);
+        last = next;
       }
     }
-    const lines = new T.BufferGeometry();
-    lines.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+    g.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+    g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+    g.setIndex(edges);
+    const lines = new T.LineSegments(
+      g,
+      new T.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: closed ? 0.21 : trigger ? 0.29 : 0.196,
+        depthWrite: false,
+      }),
+    );
+    group.add(lines);
+    // Load-bearing bundles have real circular cross sections and receive light.
+    const ribs = [],
+      tri = [];
+    for (let i = 0; i < columns; i += closed ? 14 : 12) {
+      const curve = new T.CatmullRomCurve3(
+        Array.from({ length: rows + 1 }, (_, j) => nodes[id(i, j)]),
+      );
+      const tube = new T.TubeGeometry(curve, rows, closed ? 0.016 : 0.008, 5);
+      const start = ribs.length / 3;
+      ribs.push(...tube.attributes.position.array);
+      for (const q of tube.index.array) tri.push(q + start);
+      tube.dispose();
+    }
+    const supports = new T.BufferGeometry();
+    supports.setAttribute("position", new T.Float32BufferAttribute(ribs, 3));
+    supports.setIndex(tri);
+    supports.computeVertexNormals();
     group.add(
-      new T.LineSegments(
-        lines,
-        new T.LineBasicMaterial({
-          color: 0xe2f1ff,
+      new T.Mesh(
+        supports,
+        new T.MeshStandardMaterial({
+          color: 0xaebccc,
+          roughness: 0.42,
           transparent: true,
-          opacity: opacity * 0.187,
-          depthWrite: false,
+          opacity: 0.58,
         }),
       ),
     );
@@ -174,7 +217,46 @@ export function dragline(scene, start, ground) {
   thread.frustumCulled = false;
   scene.add(thread);
   let length = 0;
+  // Keep paid-out segments after the animal fastens a new dragline to the floor.
+  const origin = start.clone(),
+    trail = new T.BufferGeometry(),
+    history = new T.BufferAttribute(new Float32Array(12000 * 3), 3);
+  trail.setAttribute("position", history);
+  trail.setDrawRange(0, 0);
+  const tracks = new T.LineSegments(trail, thread.material);
+  tracks.frustumCulled = false;
+  scene.add(tracks);
+  let cursor = 0;
+  function tie(point) {
+    for (let i = 0; i < 18; i++)
+      for (let k = 0; k < 2; k++) {
+        const f = (i + k) / 18,
+          a = start.clone().lerp(point, f);
+        a.y = Math.max(
+          ground(a.x, a.z) + 0.018,
+          a.y - 0.44 * Math.sin(f * Math.PI),
+        );
+        history.setXYZ(cursor++ % 12000, ...a.toArray());
+      }
+    trail.setDrawRange(0, Math.min(cursor, 12000));
+    history.needsUpdate = true;
+    start.copy(point);
+    length = 0;
+    nodes.forEach((a, i) => {
+      a.copy(point);
+      old[i].copy(a);
+    });
+  }
+
   return (tip, t, dt) => {
+    if (!tip) {
+      tie(origin);
+      cursor = 0;
+      trail.setDrawRange(0, 0);
+      return;
+    }
+    if (Math.hypot(tip.x - start.x, tip.z - start.z) > 6)
+      tie(V(tip.x, ground(tip.x, tip.z) + 0.034, tip.z));
     const dist = tip.distanceTo(start);
     length = Math.max(dist * 1.012, length - dt * 1.6);
     nodes[count - 1].copy(tip);

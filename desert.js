@@ -1,12 +1,12 @@
 import { seasons, clay, alluvium } from "./seasonal.js";
-import { sampler } from "./canyon.js";
-import { readSurface } from "./erg.js";
+
+import { readSurface } from "./dune-field.js";
 import { weatherPass } from "./dust.js";
 import { hunter } from "./spider.js";
 import { spunSilk, anchors } from "./silk.js";
 import { oasis } from "./oasis.js";
 import * as T from "three";
-import { erg, palettes } from "./erg.js";
+import { erg, palettes } from "./dune-field.js";
 import { createRng } from "./rock2/SpatialNoise3D.js";
 export async function start(report) {
   const el = (id) => document.getElementById(id),
@@ -35,7 +35,8 @@ export async function start(report) {
     camera.updateProjectionMatrix();
   };
   onresize();
-  const field = erg(seed, canyon),
+  const generate = canyon ? (await import("./erg.js")).erg : erg;
+  const field = generate(seed, canyon),
     { shore, n, wind, phase, angle } = field,
     { terrain, rocks } = await new Promise((resolve, reject) => {
       report(4, `Starting terrain worker · seed ${seed}`);
@@ -58,7 +59,9 @@ export async function start(report) {
     { h, size, half, step } = terrain;
   terrain.height = height;
   report(85, "Building render mesh and collision heights");
-  const solid = canyon ? sampler(rocks.grid) : null;
+  const solid = canyon
+    ? (await import("./rock-grid.js")).sampler(rocks.grid)
+    : null;
   const axis = (z) => field.axis(z / 2.45),
     rock = (x, y, z) => (canyon ? solid(x, y / 1.62, z / 2.45) : 100);
 
@@ -597,7 +600,7 @@ export async function start(report) {
       renderer.shadowMap.needsUpdate = true;
     if (response.chase) {
       el("guide").textContent = "SPIDER　/　SPACE TO REPEL";
-      if (response.hit && !flying) water = Math.max(0, water - 12 * dt);
+      if (response.hit && !flying) water = Math.max(0, water - 16);
     }
     el("weather").textContent =
       `${funnel.value > 0.4 ? "TORNADO" : storm > 0.35 ? "DUST STORM" : "TRADE WIND"}　${Math.round(wind * (1 + storm * 1.6))} M/S`;

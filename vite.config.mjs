@@ -1,4 +1,5 @@
 export default {
+  worker: { format: "es" },
   server: { allowedHosts: [".e2b.app"] },
   build: {
     rollupOptions: {

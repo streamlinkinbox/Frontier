@@ -37,6 +37,12 @@ const assert = require("node:assert/strict");
               .dataset.position.split(",")
               .map(Number),
           text = (id) => document.querySelector(id).textContent;
+        down("KeyB");
+        let bound = false;
+        for (let j = 0; j < 165; j++) {
+          window.frame();
+          if (text("#state").startsWith("BINDING")) bound = true;
+        }
         down("KeyL");
         for (let j = 0; j < 240; j++) window.frame();
         const loss = text("#guide");
@@ -73,6 +79,7 @@ const assert = require("node:assert/strict");
           if (text("#guide").startsWith("ESCAPED")) break;
         }
         return {
+          bound,
           loss,
           blocked,
           quest: text("#quest"),
@@ -81,6 +88,7 @@ const assert = require("node:assert/strict");
         };
       });
       console.log(seed, out);
+      assert(out.bound);
       assert.match(out.loss, /CAUGHT/);
       assert(out.blocked);
       assert.match(out.result, /ESCAPED/);
