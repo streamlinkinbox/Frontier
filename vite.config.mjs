@@ -12,6 +12,7 @@ export default {
         "narrows.html",
         "lair.html",
         "carrier.html",
+        "tunnel.html",
       ],
     },
   },
