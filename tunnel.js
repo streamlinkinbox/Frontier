@@ -2,7 +2,7 @@ import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 const V = (...v) => new T.Vector3(...v),
   scene = new T.Scene(),
-  camera = new T.PerspectiveCamera(42, 1, 0.045, 220),
+  camera = new T.PerspectiveCamera(42, 1, 0.045, 400),
   renderer = new T.WebGLRenderer({ antialias: true });
 document.body.append(renderer.domElement);
 renderer.setPixelRatio(Math.min(2, devicePixelRatio));
@@ -34,7 +34,12 @@ const M = 0x858587,
   F = 0xb8b6b4;
 const groups = new Map(),
   edges = [];
+const sections = 5,
+  length = 36 * sections;
+const junctions = [2, 6, 10, 14, 18].map((i) => -9 * (i + 0.5));
+let transform = null;
 function add(g, c, outline = true) {
+  if (transform) g.applyMatrix4(transform);
   if (outline) edges.push(new T.EdgesGeometry(g, 24));
   if (g.index) g = g.toNonIndexed();
   g.deleteAttribute("uv");
@@ -165,7 +170,7 @@ for (const s of [-1, 1]) {
   cheek(Y, -0.18, -0.08, 2.9, 1.45, 0.43, 0.03);
   cheek(Y, -0.18, -0.08, 10, 2.74, 0.43, 0.03);
   // Interior inclined walls, stepped armor and inset service reveals.
-  for (let i = 0; i < 4; i++) {
+  function wall(i) {
     const z = -9 * (i + 1),
       d = 8.94;
     cheek(G, -1.45, 0.15, 0, 13.4, z, d);
@@ -189,6 +194,24 @@ for (const s of [-1, 1]) {
     cheek(G, -3.78, -2.68, 10.46, 1.71, z, d - 0.1);
     cheek(Y, -3.83, -3.66, 10.5, 0.21, z, d - 0.17);
     for (const y of [3.1, 7.45]) cheek(D, -2.92, -2.4, y, 0.12, z, 0.72);
+  }
+  for (let i = 0; i < sections * 4; i++) {
+    const z = -9 * (i + 0.5);
+    if (!junctions.includes(z)) {
+      wall(i);
+      continue;
+    }
+    // Omit the full wall bay at each branch, retaining its upper cladding.
+    cheek(G, -2.65, 0.15, 5.2, 8.2, z - 4.5, 9);
+    cheek(M, -2.79, -2.62, 6.2, 5.1, z - 4.5, 9);
+    cheek(Y, -2.95, -2.64, 5.23, 0.18, z - 4.5, 9);
+    for (const end of [-1, 1]) {
+      box(G, s * 9.05, 2.65, z + end * 3.83, 3.8, 5.3, 1.34);
+      box(Y, s * 7.12, 1.59, z + end * 3.83, 0.1, 0.19, 1.32);
+    }
+    box(G, s * 9.04, 4.98, z, 3.82, 0.51, 6.42);
+    box(D, s * 9.04, 4.7, z, 3.82, 0.085, 6.42);
+    box(Y, s * 7.12, 4.85, z, 0.09, 0.13, 6.4);
   }
   // Heavy diagonal inner jamb and visible hydraulic strut.
   cheek(G, -3.22, -1.18, 0.16, 12.95, -3.16, 1.84);
@@ -217,54 +240,72 @@ for (const s of [-1, 1]) {
   for (const k of [0.08, 0.34, 0.69, 0.91])
     beam(G, A.clone().lerp(C, k), A.clone().lerp(C, k + 0.036), 0.31);
   beam(Y, C.clone(), V(s * 11.54, 4.27, -0.67), 0.115);
-  // Segmented overhead beams and recessed pipe bends.
-  profile(
-    G,
-    [
-      [8.6, 11.28],
-      [12.4, 11.28],
-      [15.3, 13.91],
-      [8.6, 13.91],
-    ],
-    -35.9,
-    34.65,
-  );
-  box(Y, s * 8.84, 11.17, -17.95, 0.52, 0.18, 33.35);
-  box(M, s * 10.21, 12.54, -1.21, 3.23, 2.1, 1.01);
-  for (let k = 0; k < 9; k++)
-    box(D, s * 10.98, 11.83 + 0.13 * k, -0.67, 0.89, 0.058, 0.08);
-  for (const x of [12.24, 14.58]) {
-    pipe(
-      L,
+  function overhead() {
+    // Segmented overhead beams and recessed pipe bends.
+    profile(
+      G,
       [
-        V(s * (x - 0.73), 11.48, -4.7),
-        V(s * (x - 0.73), 11.48, -2.5),
-        V(s * x, 11.69, -2.04),
-        V(s * x, 12.58, -2.02),
-        V(s * x, 13.63, -2.02),
+        [8.6, 11.28],
+        [12.4, 11.28],
+        [15.3, 13.91],
+        [8.6, 13.91],
       ],
-      0.34,
+      -35.9,
+      34.65,
     );
-    for (const y of [12, 13.31]) box(G, s * x, y, -2.02, 0.84, 0.16, 0.85);
-  }
-  box(D, s * 5.7, 13.52, -18, 1.21, 1.19, 35.7);
-  box(M, s * 5.7, 12.96, -18, 1.42, 0.21, 35.8);
-  for (let j = 0; j < 5; j++) {
-    const z = -3.8 - j * 7;
-    box(B, s * 2.84, 13.81, z, 4.02, 0.16, 6.67);
-    for (const k of [-1, 1])
-      beam(
-        M,
-        V(s * 0.97, 13.53, z + k * 3.17),
-        V(s * 4.78, 13.53, z - k * 3.17),
-        0.136,
+    box(Y, s * 8.84, 11.17, -17.95, 0.52, 0.18, 33.35);
+    box(M, s * 10.21, 12.54, -1.21, 3.23, 2.1, 1.01);
+    for (let k = 0; k < 9; k++)
+      box(D, s * 10.98, 11.83 + 0.13 * k, -0.67, 0.89, 0.058, 0.08);
+    for (const x of [12.24, 14.58]) {
+      pipe(
+        L,
+        [
+          V(s * (x - 0.73), 11.48, -4.7),
+          V(s * (x - 0.73), 11.48, -2.5),
+          V(s * x, 11.69, -2.04),
+          V(s * x, 12.58, -2.02),
+          V(s * x, 13.63, -2.02),
+        ],
+        0.34,
       );
-    box(G, s * 2.85, 13.37, z + 3.36, 4.46, 0.34, 0.32);
+      for (const y of [12, 13.31]) box(G, s * x, y, -2.02, 0.84, 0.16, 0.85);
+    }
+    box(D, s * 5.7, 13.52, -18, 1.21, 1.19, 35.7);
+    box(M, s * 5.7, 12.96, -18, 1.42, 0.21, 35.8);
+    for (let j = 0; j < 5; j++) {
+      const z = -3.8 - j * 7;
+      box(B, s * 2.84, 13.81, z, 4.02, 0.16, 6.67);
+      for (const k of [-1, 1])
+        beam(
+          M,
+          V(s * 0.97, 13.53, z + k * 3.17),
+          V(s * 4.78, 13.53, z - k * 3.17),
+          0.136,
+        );
+      box(G, s * 2.85, 13.37, z + 3.36, 4.46, 0.34, 0.32);
+    }
+    for (const x of [0.46, 0.86]) {
+      box(G, s * x, 13, -18, 0.23, 0.48, 35.6);
+      box(L, s * x, 12.74, -18, 0.27, 0.08, 35.6);
+    }
   }
-  for (const x of [0.46, 0.86]) {
-    box(G, s * x, 13, -18, 0.23, 0.48, 35.6);
-    box(L, s * x, 12.74, -18, 0.27, 0.08, 35.6);
+  for (let j = 0; j < sections; j++) {
+    transform = new T.Matrix4().makeTranslation(0, 0, -36 * j);
+    overhead();
   }
+  transform = null;
+  // Same wall and ceiling components rotated out into the lateral corridors.
+  for (const z of junctions)
+    for (const side of [-1, 1]) {
+      transform = new T.Matrix4()
+        .makeTranslation(side * 9, 0, z)
+        .multiply(new T.Matrix4().makeRotationY((-side * Math.PI) / 2))
+        .scale(V(0.245, 0.35, 1));
+      for (let i = 0; i < 4; i++) wall(i);
+      overhead();
+      transform = null;
+    }
   // Roof shoulders.
   profile(
     G,
@@ -285,38 +326,64 @@ for (const s of [-1, 1]) {
 function steelColor(k) {
   return k % 3 === 1 ? L : G;
 }
-box(G, 0, 14.26, -18, 19, 0.56, 36);
+box(G, 0, 14.26, -length / 2, 19, 0.56, length);
+for (const z of junctions)
+  for (const side of [-1, 1]) {
+    box(G, side * 27, 5.01, z, 36, 0.27, 8.95);
+    box(D, side * 28, -0.28, z, 36, 0.38, 8.9);
+    for (let k = 0; k < 7; k++) {
+      const x = side * (12.95 + 5 * k);
+      tile(x, z, 4.9, 3.55, 0.015, L);
+      for (const e of [-1, 1])
+        box(Y, x, 0.055, z + e * 1.6, 4.86, 0.065, 0.075);
+    }
+  }
+
 box(D, 0, 13.38, -0.67, 18.28, 0.65, 1.2);
 for (let i = -3; i <= 3; i++) {
   box(M, i * 2.54, 13.94, 0.08, 2.5, 0.42, 0.31);
   box(G, i * 2.54, 13.37, -0.04, 0.14, 0.69, 0.45);
 }
-// Recessed transverse bulkhead.
-box(G, 0, 7, -25.3, 39, 14, 0.6);
-for (const s of [-1, 1]) {
-  box(D, s * 8.5, 7, -24.86, 16.9, 0.38, 0.41);
-  for (const z of [0, 1, 2]) {
-    box(M, s * (2.33 + z * 4.72), 5.19, -24.47, 4.57, 3.04, 0.78);
-    box(D, s * (2.33 + z * 4.72), 3.9, -23.96, 4.23, 0.31, 0.39);
+function bulkhead() {
+  box(G, 0, 7, -25.3, 39, 14, 0.6);
+  for (const s of [-1, 1]) {
+    box(D, s * 8.5, 7, -24.86, 16.9, 0.38, 0.41);
+    for (const z of [0, 1, 2]) {
+      box(M, s * (2.33 + z * 4.72), 5.19, -24.47, 4.57, 3.04, 0.78);
+      box(D, s * (2.33 + z * 4.72), 3.9, -23.96, 4.23, 0.31, 0.39);
+    }
+    for (let j = 0; j < 6; j++)
+      beam(
+        M,
+        V(s * (1 + j * 1.62), 0, -23.72),
+        V(s * (0.55 + j * 1.62), 3.55, -24.44),
+        0.52,
+        0.6,
+      );
   }
-  for (let j = 0; j < 6; j++)
-    beam(
-      M,
-      V(s * (1 + j * 1.62), 0, -23.72),
-      V(s * (0.55 + j * 1.62), 3.55, -24.44),
-      0.52,
-      0.6,
-    );
+  for (const s of [-1, 1]) {
+    box(M, s * 7, 10.4, -24.88, 13.89, 4.94, 0.17);
+    box(D, s * 7, 8.5, -24.67, 13.84, 0.39, 0.34);
+    box(L, s * 7, 7.67, -24.67, 13.8, 0.09, 0.42);
+    for (const x of [1, 5.6, 10.4]) {
+      box(G, s * x, 5.8, -23.87, 0.19, 4.34, 0.37);
+      box(B, s * x, 7.88, -23.82, 0.34, 0.55, 0.41);
+    }
+  }
 }
-for (const s of [-1, 1]) {
-  box(M, s * 7, 10.4, -24.88, 13.89, 4.94, 0.17);
-  box(D, s * 7, 8.5, -24.67, 13.84, 0.39, 0.34);
-  box(L, s * 7, 7.67, -24.67, 13.8, 0.09, 0.42);
-  for (const x of [1, 5.6, 10.4]) {
-    box(G, s * x, 5.8, -23.87, 0.19, 4.34, 0.37);
-    box(B, s * x, 7.88, -23.82, 0.34, 0.55, 0.41);
+transform = new T.Matrix4().makeTranslation(0, 0, 25 - length);
+bulkhead();
+for (const z of junctions)
+  for (const side of [-1, 1]) {
+    transform = new T.Matrix4()
+      .makeTranslation(side * 20, 0, z)
+      .multiply(new T.Matrix4().makeRotationY((-side * Math.PI) / 2))
+      .scale(V(0.245, 0.35, 1));
+    bulkhead();
   }
-  for (let i = 0; i < 5; i++) {
+transform = null;
+for (const s of [-1, 1]) {
+  for (let i = 0; i < length / 5; i++) {
     const z = -3 - i * 5;
     box(G, s * 9.86, 11.14, z, 2.8, 0.17, 4.75);
     box(Y, s * 9.9, 11.01, z, 2.72, 0.13, 4.68);
@@ -345,15 +412,15 @@ for (const s of [-1, 1]) {
   }
 }
 // Separate deck plates, inset guide channels, and central spine.
-box(D, 0, -0.59, -6, 72, 0.62, 61);
-for (let j = 0; j < 12; j++) {
+box(D, 0, -0.59, (24 - length) / 2, 72, 0.62, length + 24);
+for (let j = 0; j < (length + 24) / 5; j++) {
   const z = 21.5 - j * 5;
   for (const s of [-1, 1]) {
     tile(s * 2.65, z, 5.19, 4.9, 0.02, j % 3 ? L : M);
     tile(s * 7.92, z, 4.91, 4.9, 0, L);
-    tile(s * 15.6, z, 10.25, 4.9, 0, M);
-    tile(s * 27.4, z, 13.22, 4.9, 0, M);
-    if (z < 0) {
+    if (z > 0) tile(s * 15.6, z, 10.25, 4.9, 0, M);
+    if (z > 0) tile(s * 27.4, z, 13.22, 4.9, 0, M);
+    if (z < 0 && !junctions.some((j) => Math.abs(z - j) < 4.5)) {
       box(D, s * 5.34, 0.09, z, 0.29, 0.34, 4.96);
       box(M, s * 5.34, 0.29, z, 0.24, 0.09, 4.88);
       for (let k = 0; k < 8; k++)
@@ -361,7 +428,7 @@ for (let j = 0; j < 12; j++) {
     }
   }
 }
-for (let j = 0; j < 7; j++) {
+for (let j = 0; j < length / 4.5 - 1; j++) {
   const z = -5 - j * 4.5;
   tile(0, z, 2.17, 4.36, 0.31, M);
   for (const s of [-1, 1]) {
@@ -479,8 +546,12 @@ renderer.setAnimationLoop((now) => {
     p[k] += dir[k];
     if (walk) {
       p.y = 1.74 + (p.z < -2.8 && Math.abs(p.x) < 1.24 ? 0.31 : 0);
-      if (p.z < -23 || (p.z < 0.6 && Math.abs(p.x) > (p.z > -4 ? 6.44 : 7.16)))
-        continue;
+      const main =
+        p.z > -length + 1.7 &&
+        (p.z >= 0.6 || Math.abs(p.x) < (p.z > -4 ? 6.44 : 6.92));
+      const branch =
+        Math.abs(p.x) < 43.4 && junctions.some((z) => Math.abs(p.z - z) < 1.46);
+      if (!main && !branch) continue;
     }
     camera.position.copy(p);
   }

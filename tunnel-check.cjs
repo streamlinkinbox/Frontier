@@ -24,7 +24,7 @@ const c = require("@sparticuz/chromium");
               "renderer.render(scene, camera);",
               "if(window.draw)renderer.render(scene, camera);",
             ) +
-          "\nwindow.frame=()=>{tick(last+40);return camera.position.toArray()}",
+          "\nwindow.place=(x,z,a)=>{camera.position.set(x,1.74,z);camera.rotation.set(0,a,0)};window.frame=()=>{tick(last+40);return camera.position.toArray()}",
       });
     });
     await p.goto("http://localhost:5187/");
@@ -45,6 +45,22 @@ const c = require("@sparticuz/chromium");
         return frame();
       }),
     );
+    await p.evaluate(() => {
+      for (let i = 0; i < 5; i++)
+        for (const side of [-1, 1]) {
+          place(0, -22.5 - 36 * i, (-side * Math.PI) / 2);
+          for (let k = 0; k < 232; k++) frame();
+          if (Math.abs(frame()[0] - 43.3 * side) > 0.25)
+            throw Error("branch blocked");
+        }
+      place(0, 0, 0);
+      for (let i = 0; i < 930; i++) frame();
+      if (frame()[2] > -178) throw Error("main blocked");
+      place(-4, -19.5, -1.25);
+      window.draw = true;
+      frame();
+    });
+    await p.screenshot({ path: "junction.jpg" });
   } finally {
     await b.close();
   }
