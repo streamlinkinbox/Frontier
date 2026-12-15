@@ -96,10 +96,15 @@ function anatomy(b) {
       );
     else
       f.push(
-        [-0.85, 0.696, s * 0.407, 0.247, 0.528, 0.209, -0.12, 0.09],
-        [-0.884, 0.316, s * 0.418, 0.169, 0.32, 0.164, 0.11, 0.056],
+        [-0.85, 0.715, s * 0.366, 0.255, 0.526, 0.224, -0.16, 0.09],
+        [-0.819, 0.424, s * 0.379, 0.175, 0.28, 0.175, 0.23, 0.059],
+        [-0.888, 0.234, s * 0.38, 0.149, 0.197, 0.155, -0.09, 0.041],
+        [-0.928, 0.119, s * 0.38, 0.211, 0.119, 0.196, 0.04, 0.042],
         [0.919, 0.845, s * 0.36, 0.353, 0.532, 0.284, -0.26, 0.13],
-        [1.012, 0.424, s * 0.39, 0.195, 0.42, 0.176, 0.19, 0.085],
+        [0.907, 0.594, s * 0.382, 0.216, 0.326, 0.19, 0.53, 0.069],
+        [1.047, 0.384, s * 0.387, 0.155, 0.206, 0.158, 0.12, 0.045],
+        [0.996, 0.217, s * 0.387, 0.136, 0.2, 0.151, -0.24, 0.047],
+        [0.964, 0.118, s * 0.387, 0.211, 0.118, 0.192, 0.06, 0.05],
         [-1.31, 1.456, s * 0.307, 0.184, 0.154, 0.144, -0.2, 0.044],
         [-2.05, 1.246, s * 0.265, 0.139, 0.099, 0.123, 0.13, 0.028],
         [-1.92, 0.98, s * 0.35, 0.258, 0.256, 0.215, 0.06, 0.04],
@@ -113,12 +118,15 @@ export function animal(b) {
     N = createNoise3D(r),
     materials = [],
     cycle = { value: 0 },
-    mode = { value: 0 };
-  const rig = `uniform float cycle,mode;vec3 pivot(vec3 p,vec2 center,float a){vec2 q=p.xy-center;p.xy=center+mat2(cos(a),sin(a),-sin(a),cos(a))*q;return p;}
- vec3 pose(vec3 p,float jaw,float tail,float ear){float t=cycle*6.2831853;bool run=mode==2.;bool walk=mode==1.||run;float B=${b ? "1." : "0."};float front=1.-step(0.,p.x);float side=step(0.,p.z);float ground=1.-smoothstep(.17,.92,p.y);float leg=ground*smoothstep(.18,.49,abs(p.x))*smoothstep(-1.34,-1.02,p.x);float a=t+side*3.14159+front*(run?2.85:1.57);float swing=run?.39:.245;float lift=max(0.,sin(a));float bob=walk?-.044*cos(2.*t):.009*sin(t);float dip=mode==3.?.58+.05*sin(t*2.):.026*sin(t);float show=mode==4.?pow(.5-.5*cos(t),2.):0.;
+    mode = { value: 0 },
+    action = { value: new T.Vector4() };
+  const rig = `uniform float cycle,mode;uniform vec4 action;vec3 pivot(vec3 p,vec2 center,float a){vec2 q=p.xy-center;p.xy=center+mat2(cos(a),sin(a),-sin(a),cos(a))*q;return p;}
+ vec3 pose(vec3 p,float jaw,float tail,float ear){bool attack=mode==5.;float t=(attack?action.z:cycle)*6.2831853;bool run=mode==2.||attack;bool walk=mode==1.||run;float B=${b ? "1." : "0."};float front=1.-step(0.,p.x);float side=step(0.,p.z);float ground=1.-smoothstep(.17,.92,p.y);float leg=(1.-jaw)*ground*smoothstep(.18,.49,abs(p.x))*smoothstep(-1.34,-1.02,p.x);float head=(1.-smoothstep(-1.36,-.86,p.x))*max(smoothstep(.4,1.05,p.y),1.-smoothstep(-1.34,-1.12,p.x));float a=t+side*3.14159+front*(run?2.85:1.57);float strength=attack?action.w:1.;float swing=(run?(.28+.11*B):.245)*strength;float lift=max(0.,sin(a))*strength;float bob=walk?-.044*cos(2.*t)*strength:.009*sin(t);float dip=mode==3.?.58+.05*sin(t*2.):.026*sin(t);float show=mode==4.?pow(.5-.5*cos(t),2.):0.;
+ if(attack){dip=action.y;show=action.x;}
  if(tail>.5){p.z+=.257*sin(t)*smoothstep(1.18,1.63,p.x);p.x+=.056*sin(2.*t)*(1.-smoothstep(.5,.98,p.y));}
  else if(walk){p.x+=leg*swing*cos(a);p.y+=leg*lift*(run?.235:.143);p.x+=sin(a)*leg*(1.-ground)*.17*(front-.5);}
- float head=(1.-smoothstep(-1.36,-.86,p.x))*max(smoothstep(.4,1.05,p.y),1.-smoothstep(-1.34,-1.12,p.x));p=pivot(p,vec2(-1.17,1.),jaw*show*.76);p=pivot(p,vec2(-.75,1.26),head*(dip*(.96-.28*B)-show*(.31-.23*B)));p.z+=head*show*B*.18*sin(3.*t);p.y+=bob*(1.-ground)+ear*.042*sin(4.*t);p.z*=1.+.018*sin(t)*(1.-ground);return p;}`;
+ if(B<.5){float skull=max(head,jaw);p=pivot(p,vec2(-1.19,.94),skull*(show*(jaw*2.02-1.08)+dip));}
+ else p=pivot(p,vec2(-.75,1.26),head*(dip*(attack?1.:.68)-show*.23));p.z+=head*show*B*.18*sin(3.*t);p.y+=bob*(1.-ground)+ear*.022*sin(4.*t)*smoothstep(1.42,1.65,p.y);p.z*=1.+.018*sin(t)*(1.-ground);return p;}`;
   function material(
     color,
     roughness = 0.73,
@@ -142,6 +150,7 @@ export function animal(b) {
     m.customProgramCacheKey = () => [b, j, l, e].join(":");
     m.onBeforeCompile = (u) => {
       u.uniforms.cycle = cycle;
+      u.uniforms.action = action;
       u.uniforms.mode = mode;
       u.vertexShader =
         rig +
@@ -325,8 +334,40 @@ export function animal(b) {
       );
     } else {
       oval(-2.125, 1.278, s * 0.273, 0.067, 0.029, 0.052, black, 0.54);
-      oval(-1.045, 1.51, s * 0.358, 0.077, 0.125, 0.083, ear, -0.37);
-      oval(-1.086, 1.53, s * 0.409, 0.051, 0.082, 0.044, rim, -0.36);
+      // Rolled pinna with a recessed concha and narrow attachment at the skull.
+      const pinna = new T.BufferGeometry();
+      const verts = [],
+        indices = [],
+        colors = [];
+      for (let k = 0; k <= 12; k++)
+        for (let j = 0; j < 36; j++) {
+          const a = (j * PI) / 18,
+            q = k / 12,
+            u = q * cos(a),
+            w = q * sin(a),
+            edge = Math.exp(-(((q - 0.83) / 0.17) ** 2));
+          verts.push(
+            -1.013 - 0.045 * edge + 0.038 * w + 0.025 * u,
+            1.564 + w * 0.115,
+            s * (0.343 + u * 0.082 * (1 + 0.3 * w) + 0.052 * w),
+          );
+          const c = new T.Color(0x492423).lerp(
+            new T.Color(0x987069),
+            0.15 + 0.69 * edge,
+          );
+          colors.push(c.r, c.g, c.b);
+          if (k) {
+            const m = k * 36 + j,
+              n = k * 36 + ((j + 1) % 36);
+            indices.push(m - 36, m, n, n, n - 36, m - 36);
+          }
+        }
+      pinna.setAttribute("position", new T.Float32BufferAttribute(verts, 3));
+      pinna.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+      pinna.setIndex(indices);
+      pinna.computeVertexNormals();
+      add(pinna, material(0xffffff, 0.65, 0, 0, 1, true));
+      oval(-0.971, 1.494, s * 0.309, 0.066, 0.105, 0.066, ear, -0.12);
       sweep(
         [
           [-1.99, 0.845, s * 0.345],
@@ -359,15 +400,15 @@ export function animal(b) {
         );
     }
     for (const X of b ? [-0.635, 0.813] : [-0.929, 0.961]) {
-      const Z = s * (b ? (X < 0 ? 0.34 : 0.297) : 0.41);
+      const Z = s * (b ? (X < 0 ? 0.34 : 0.297) : 0.384);
       for (let i = 0; i < (b ? 2 : 4); i++) {
         const offset = b ? (i - 0.5) * 0.092 : (i - 1.5) * 0.079;
         oval(
-          X,
-          0.078,
+          X - (b ? 0 : 0.154),
+          b ? 0.078 : 0.065,
           Z + offset,
-          b ? 0.133 : 0.193,
-          0.08,
+          b ? 0.133 : 0.091,
+          b ? 0.08 : 0.062,
           b ? 0.046 : 0.052,
           hoof,
           0.045,
@@ -455,7 +496,8 @@ export function animal(b) {
     root,
     fur,
     materials,
-    update(t, k) {
+    update(t, k, a) {
+      if (a) action.value.set(a.gape, a.dip, a.stride, a.drive);
       cycle.value = t;
       mode.value = k;
     },

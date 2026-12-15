@@ -25,7 +25,10 @@ const c = require("@sparticuz/chromium");
       ["bison", 0, 0, "bison"],
       ["bison", 1, 0.25, "walk"],
       ["hippo", 0, 0, "hippo"],
-      ["hippo", 4, 0.5, "gape"],
+      ["hippo", 5, 0.57, "bite"],
+      ["hippo", 5, 0.7, "bite-hit"],
+      ["bison", 5, 0.55, "charge"],
+      ["bison", 5, 0.69, "charge-hit"],
     ]) {
       await p.evaluate(
         ([species, k, t]) => {
