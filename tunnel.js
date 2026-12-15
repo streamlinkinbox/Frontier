@@ -1,3 +1,4 @@
+import { lighting, measure, finish } from "./tunnel-materials.js";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 const V = (...v) => new T.Vector3(...v),
@@ -10,6 +11,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 camera.rotation.order = "YXZ";
 scene.background = new T.Color(0x242424);
+lighting(scene, renderer);
 const key = new T.DirectionalLight(0xfff8ee, 1.58);
 key.position.set(6, 27, 16);
 key.target.position.set(0, 1, -8);
@@ -24,7 +26,7 @@ Object.assign(key.shadow.camera, {
 });
 key.shadow.normalBias = 0.016;
 key.shadow.bias = -0.00012;
-scene.add(key, key.target, new T.HemisphereLight(0xfffbff, 0xd4d0d0, 1.88));
+scene.add(key, key.target, new T.HemisphereLight(0xe1ecff, 0xaca7a1, 1.08));
 const M = 0x858587,
   L = 0xa1a1a2,
   G = 0x626266,
@@ -32,18 +34,18 @@ const M = 0x858587,
   B = 0x29292c,
   Y = 0xedb448,
   F = 0xb8b6b4;
-const groups = new Map(),
-  edges = [];
+const groups = new Map();
 const sections = 5,
   length = 36 * sections;
 const junctions = [2, 6, 10, 14, 18].map((i) => -9 * (i + 0.5));
 let transform = null;
-function add(g, c, outline = true) {
+function add(g, c, flatNormals = true) {
   if (transform) g.applyMatrix4(transform);
-  if (outline) edges.push(new T.EdgesGeometry(g, 24));
+
   if (g.index) g = g.toNonIndexed();
   g.deleteAttribute("uv");
-  g.computeVertexNormals();
+  if (flatNormals) g.computeVertexNormals();
+  measure(g);
   if (!groups.has(c)) groups.set(c, []);
   groups.get(c).push(g);
 }
@@ -506,30 +508,21 @@ add(
   ivory,
   false,
 );
+const finishes = new Map([
+  [M, finish(0x80868a, 0.48, 0.37)],
+  [L, finish(0xa8acae, 0.44, 0.52)],
+  [G, finish(0x575e65, 0.54, 0.47)],
+  [D, finish(0x394148, 0.38, 0.67)],
+  [B, finish(0x1c2227, 0.61, 0.33)],
+  [Y, finish(0xefa923, 0.42, 0.17)],
+  [ivory, new T.MeshStandardMaterial({ color: ivory, emissive: 0x999999 })],
+]);
 for (const [c, gs] of groups) {
-  const o = new T.Mesh(
-    mergeGeometries(gs),
-    new T.MeshStandardMaterial({
-      color: c,
-      side: T.DoubleSide,
-      roughness: 0.88,
-      emissive: c === ivory ? 0x999999 : 0,
-    }),
-  );
+  const o = new T.Mesh(mergeGeometries(gs), finishes.get(c));
   o.castShadow = o.receiveShadow = true;
   scene.add(o);
 }
-scene.add(
-  new T.LineSegments(
-    mergeGeometries(edges),
-    new T.LineBasicMaterial({
-      color: 0x18171b,
-      transparent: true,
-      opacity: 0.54,
-      depthWrite: false,
-    }),
-  ),
-);
+groups.clear();
 function reset() {
   camera.position.set(-10, 3.55, 37);
   camera.lookAt(-0.42, 6.35, 0);
