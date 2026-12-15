@@ -1,3 +1,4 @@
+import { shipping } from "./shipping.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
@@ -334,6 +335,12 @@ function setup(s) {
           );
       };
     }
+    if (type === "cross") {
+      for (let i = -5.8; i < 6; i += 0.29)
+        part(hull, x + i, y, z, 0.12, 2.55, 3.53, steel);
+      for (const k of [-1, 1])
+        part(hull, x, y + 1.27 * k, z, 12, 0.16, 3.62, yellow);
+    }
     if (type === "stack") {
       for (let j = 0; j < 33; j++)
         part(
@@ -389,10 +396,16 @@ function setup(s) {
         part(m, 0, y, 0, 1.17, 0.074, 1.17, dark, tube);
       part(m, 0, 0, 0, 1.13, 0.36, 1.13, white, tube);
     } else {
-      part(m, 0, 0, 0, 1.17, 1.22, 1.18, 0xb88553, rounded);
-      for (const a of [-1, 1]) {
-        part(m, a * 0.33, 0, 0, 0.069, 1.25, 1.21, dark);
-        part(m, 0, a * 0.45, 0, 1.19, 0.14, 1.24, 0xe1ac69);
+      shipping(m, i);
+      if (o.kind === "pallet") {
+        for (const sign of [-1, 1]) {
+          const rack = new T.Group();
+          rack.position.x = sign * 1.218;
+          m.add(rack);
+          shipping(rack, i + sign + 4);
+          part(m, sign * 1.16, 0, 0, 0.064, 1.29, 1.23, dark);
+        }
+        part(m, 0, -0.606, 0, 3.65, 0.084, 1.25, 0x765338);
       }
     }
     batch(m);
@@ -509,6 +522,10 @@ freight(seed).then((s) => {
       follow = +e.key - 1;
     }
     if ("067".includes(e.key)) view(+e.key);
+    if (e.key === "8") {
+      manual = false;
+      follow = -2;
+    }
     if (!manual && "wasdqe".includes(e.key)) follow = -1;
   };
   onkeyup = (e) => keys.delete(e.code);
@@ -534,7 +551,12 @@ freight(seed).then((s) => {
       sync(o.obj, o.B);
       if (o.door) sync(o.door, o.lid);
     }
-    if (follow >= 0) {
+    if (follow === -2) {
+      const item = s.cargo.find((o) => o.kind === "pallet");
+      const p = item.obj.position;
+      cam.position.copy(p).add(v(3.35, 1.85, 4.75).applyQuaternion(s.q));
+      cam.lookAt(p);
+    } else if (follow >= 0) {
       const p = s.cars[follow].obj.position;
       cam.position.copy(p).add(v(0, 4.75, 10).applyQuaternion(s.q));
       cam.lookAt(p.clone().add(v(0, 1, -9).applyQuaternion(s.q)));
@@ -559,9 +581,11 @@ freight(seed).then((s) => {
     document.querySelector("span").textContent =
       (manual
         ? "DRIVING 01"
-        : follow < 0
-          ? "FREE CAMERA"
-          : "FOLLOW 0" + (follow + 1)) +
+        : follow === -2
+          ? "PALLET CAM"
+          : follow < 0
+            ? "FREE CAMERA"
+            : "FOLLOW 0" + (follow + 1)) +
       "　 /　 " +
       seed +
       "　 ·　 ROLL " +
@@ -575,7 +599,7 @@ freight(seed).then((s) => {
       s.cars
         .map(
           (c) =>
-            `0${c.i + 1}　${c.finish ? c.finish.toFixed(2) + " S" : c.out ? "OVERBOARD" : Math.max(0, Math.round(c.p.z - end)) + " M"}`,
+            `0${c.i + 1}　${c.finish ? c.finish.toFixed(2) + " S" : c.out ? (c.health ? "OVERBOARD" : "WRECKED") : Math.max(0, Math.round(c.p.z - end)) + " M　·　" + Math.ceil(c.health) + "%"}`,
         )
         .join("<br>") +
       "<br>" +

@@ -5,7 +5,7 @@ for (const seed of [74, 102]) {
     peak = [0, 0, 0];
   let beforeFinish = 0,
     wet = 0;
-  for (let i = 0; i < 2700; i++) {
+  for (let i = 0; i < 3600; i++) {
     s.step();
     if (i % 30 === 0) wet = Math.max(wet, ...s.water.depth);
     s.angles.forEach((a, k) => (peak[k] = Math.max(peak[k], Math.abs(a))));
@@ -14,7 +14,11 @@ for (const seed of [74, 102]) {
   }
   console.log(
     seed,
-    s.cars.map((c) => c.finish?.toFixed(2)),
+    s.cars.map((c) => [
+      c.finish?.toFixed(2),
+      Math.round(c.health),
+      Math.round(c.p.z),
+    ]),
     beforeFinish,
     peak,
     wet,

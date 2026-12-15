@@ -151,6 +151,25 @@ export async function freight(seed) {
       last: 0,
     });
   }
+  // Unlashed lumber consignments staggered between container rows.
+  for (let i = 0; i < 7; i++) {
+    const z = 86 - 32 * i,
+      side = i % 2 ? 1 : -1;
+    fixed(side * 15, 1.35, z, 12, 2.7, 3.4, "cross");
+    const center = side * (rng() * 6 - 1);
+    for (let j = -1; j <= 1; j++) {
+      const B = dynamic(center + 4.5 * j, 0.72, z);
+      collider(B, 0, 0, 0, 3.65, 1.28, 1.26, 1750, 0.046);
+      cargo.push({ B, kind: "pallet", w: 3.65, d: 1.26 });
+      if (j === 0)
+        for (let k = -1; k <= 1; k++) {
+          const U = dynamic(center + 1.24 * k, 2.04, z);
+          collider(U, 0, 0, 0, 1.17, 1.22, 1.18, 405, 0.09);
+          cargo.push({ B: U, kind: "crate", w: 1.17, d: 1.18 });
+        }
+    }
+  }
+  for (const c of cars) c.health = 100;
   function local(B) {
     return v().copy(B.translation()).sub(pos).applyQuaternion(inv);
   }
@@ -212,7 +231,7 @@ export async function freight(seed) {
       if (o.p.y > -1 && o.p.y < 5) threats.push(o);
     }
     for (const b of boxes)
-      if (b.type === "stack" && abs(b.x) < 18)
+      if (b.type === "cross" || (b.type === "stack" && abs(b.x) < 18))
         threats.push({ p: b, w: b.w, d: b.d });
     for (const o of pods) {
       if (!o.open) {
@@ -255,6 +274,17 @@ export async function freight(seed) {
           .sub(ship.velocityAtPoint(B.translation()))
           .applyQuaternion(inv),
         manual = c.i === 0 && input;
+      if (!c.finish && c.prev) {
+        const shock = Math.hypot(u.x - c.prev.x, u.z - c.prev.z);
+        if (shock > 2.1) {
+          c.health = max(0, c.health - 1.05 * (shock - 1.5) ** 2);
+          if (!c.health) {
+            c.out = true;
+            continue;
+          }
+        }
+      }
+      c.prev = u;
       if (stepId % 9 === c.i) {
         let best = Infinity;
         for (let x = -17; x <= 17; x++) {
@@ -294,7 +324,7 @@ export async function freight(seed) {
             ? input.gas * 17
             : back
               ? -5
-              : c.speed - min(6, abs(dx) * 0.65),
+              : c.speed * (0.72 + 0.0028 * c.health) - min(5, abs(dx) * 0.65),
         heading = v(0, 0, -1)
           .applyQuaternion(B.rotation())
           .applyQuaternion(inv),
