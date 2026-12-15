@@ -5,12 +5,12 @@ const $ = (id) => document.getElementById(id),
   V = (...args) => new T.Vector3(...args),
   tau = Math.PI * 2;
 document.querySelector("h1").textContent = "Orb Weaver";
-document.querySelector("header a").textContent = "FRONTIER   /   INSPECTION 04";
+document.querySelector("header a").textContent = "FRONTIER   /   OBSERVER 05";
 $("quest").textContent = "32 SPOKES   /   26 TURNS";
 $("health").remove();
 $("seed").innerHTML = '<br>CAMERA SAFE · <a href="?cave">CAVE MODE ↗</a>';
 document.querySelector("footer").innerHTML =
-  "<b>WASD</b>FLY　<b>Q E</b>HEIGHT　<b>SHIFT</b>FAST　DRAG TO LOOK<br><b>B</b>REDIRECT DECOY　<b>H</b>HUNT ME　<b>R</b>RESET　<b>P</b>PAUSE";
+  "<b>WASD</b>FLY　<b>Q E</b>HEIGHT　<b>SHIFT</b>FAST　DRAG TO LOOK<br><b>B</b>REDIRECT DECOY　<b>R</b>RESET　<b>P</b>PAUSE";
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(57, 1, 0.04, 600),
   renderer = new T.WebGLRenderer({ antialias: true });
@@ -136,8 +136,7 @@ const glow = new T.PointLight(0xff862a, 7, 4);
 target.add(glow);
 glow.position.y = 0.38;
 const keys = new Set();
-let hunt,
-  paused,
+let paused,
   hits,
   goal,
   impact,
@@ -147,10 +146,10 @@ function reset() {
   camera.position.set(0, 3.6, 13);
   camera.rotation.set(0.02, 0, 0);
   spider.reset();
-  target.position.set(4, 0.44, 4);
-  goal = V(1, 0.44, 6);
+  target.position.set(5, 0.44, 0);
+  goal = V(2, 0.44, -0.5);
   hits = impact = 0;
-  hunt = paused = false;
+  paused = false;
 }
 reset();
 onkeydown = (e) => {
@@ -158,17 +157,8 @@ onkeydown = (e) => {
   if (e.repeat) return;
   if (e.code === "KeyR") reset();
   if (e.code === "KeyP") paused = !paused;
-  if (e.code === "KeyH") hunt = !hunt;
   if (e.code === "KeyB") {
-    hunt = false;
-    goal = camera
-      .getWorldDirection(V())
-      .setY(0)
-      .normalize()
-      .multiplyScalar(7)
-      .add(camera.position);
-    goal.y = 0.44;
-    goal.z = Math.max(-1, goal.z);
+    goal = V(target.position.x > 0 ? -5 : 5, 0.44, 0);
   }
 };
 onkeyup = (e) => keys.delete(e.code);
@@ -207,36 +197,18 @@ renderer.setAnimationLoop((now) => {
     target.rotation.z -= (move * delta.x) / 0.43;
     target.rotation.x += (move * delta.z) / 0.43;
     target.position.y = 0.44 + 0.93 * Math.sin((Math.PI * impact) / 0.65);
-    const s = spider.update(
-      t,
-      dt,
-      camera.position,
-      true,
-      hunt ? null : target.position,
-    );
+    const s = spider.update(t, dt, target.position, true, target.position);
     if (s.lureHit || s.hit) {
       hits++;
       if (s.lureHit) {
         impact = 0.65;
-        goal = V(hits % 2 ? -5 : 5, 0.44, 3 + 2 * Math.cos(hits * 2));
+        goal = V(hits % 2 ? -5 : 5, 0.44, 0.55 * Math.cos(hits * 2));
       }
     }
     $("state").textContent =
-      (hunt ? "PLAYER" : "DECOY") +
-      "  /  " +
-      s.state +
-      "  ·  " +
-      hits +
-      " HITS";
-    $("guide").textContent = impact
-      ? "DECOY STRUCK"
-      : hunt
-        ? "HUNT MODE · H TO DISENGAGE"
-        : "";
+      "DECOY" + "  /  " + s.state + "  ·  " + hits + " HITS";
+    $("guide").textContent = impact ? "DECOY STRUCK" : "";
   } else $("guide").textContent = "SIMULATION PAUSED";
-  $("seed").firstElementChild.nextSibling.textContent = hunt
-    ? "CAMERA TARGETED · "
-    : "CAMERA SAFE · ";
   renderer.render(scene, camera);
   $("loading")?.remove();
 });

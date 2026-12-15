@@ -226,7 +226,7 @@ export function hunter(
         side,
         j,
         segments: Array.from({ length: 7 }, (_, i) => segment(i)),
-        lengths: [0.32, 0.21, 1.63, 0.42, 1.39, 1.27, 0.48].map(
+        lengths: [0.32, 0.21, 1.51, 0.43, 1.31, 1.25, 0.46].map(
           (v) => v * scale * reach,
         ),
         foot: null,
@@ -280,7 +280,7 @@ export function hunter(
       1.95,
       4.1,
     );
-    const ankleAngle = 1.17 - 0.83 * extension;
+    const ankleAngle = 0.94 - 0.54 * extension;
     const shin = along(ankle, -me, -ankleAngle);
     let span = shin.clone().sub(base),
       dist = span.length();
@@ -291,6 +291,12 @@ export function hunter(
         .multiplyScalar((fe + lower - 0.01) / dist);
       correction.sub(span);
       foot.add(correction);
+      if (l.progress === 1) {
+        const dy = ground(foot.x, foot.z) + 0.031 * scale - foot.y;
+        foot.y += dy;
+        ankle.y += dy;
+        shin.y += dy;
+      }
       ankle.add(correction);
       shin.add(correction);
       span = shin.clone().sub(base);
@@ -387,9 +393,9 @@ export function hunter(
       const j = l.j,
         s = l.side;
       const a = at(
-        s * [1.94, 3.18, 3.29, 2.19][j],
+        s * [2.38, 3.81, 3.72, 2.55][j],
         0,
-        [3.62, 1.71, -0.64, -3.09][j],
+        [4.16, 1.99, -0.97, -3.55][j],
         yaw + (dyaw * 0.112) / max(0.01, dt),
       );
       a.addScaledVector(forward, min(speed * 0.155, 0.67 * scale));
