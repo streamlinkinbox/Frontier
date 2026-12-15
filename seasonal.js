@@ -8,57 +8,76 @@ export function seasons(scene, field, height, time, button, initial) {
     dryness = { value: 0 },
     rate = { value: 1 };
   let mode = Math.max(0, labels.indexOf(initial?.toUpperCase()));
-  const geometry = new T.PlaneGeometry(260, 520, 208, 416),
-    a = geometry.attributes.position,
-    distances = [],
-    flows = [];
-  for (let i = 0; i < a.count; i++) {
-    const x = 185 + a.getX(i),
-      z = 105 - a.getY(i),
-      d = shore(x, z);
-    a.setZ(i, stage(z) - 3);
-    distances.push(d);
-    flows.push(center(z), Math.min(1, (stage(z - 1) - stage(z + 1)) * 7));
-  }
-  geometry.setAttribute("bank", new T.Float32BufferAttribute(distances, 1));
-  geometry.setAttribute("current", new T.Float32BufferAttribute(flows, 2));
-  const pool = new Reflector(geometry, {
-    textureWidth: 512,
-    textureHeight: 320,
-    multisample: 0,
-    clipBias: 0.002,
-  });
-  pool.rotation.x = -Math.PI / 2;
-  scene.add(pool);
-  const m = pool.material;
-  const reference = { value: 0 };
-  Object.assign(m.uniforms, { time, rate, shift, reference });
-  m.vertexShader =
-    "uniform float reference;attribute float bank;attribute vec2 current;varying vec3 pond;varying vec3 reach;\n" +
-    m.vertexShader
-      .replaceAll(
-        "vec4( position, 1.0 )",
-        "vec4( position.xy,position.z-reference, 1.0 )",
-      )
-      .replace(
-        "void main() {",
-        "void main(){pond=(modelMatrix*vec4(position.xy,position.z-reference,1.)).xyz;reach=vec3(bank,current);",
+  const basins = [];
+  for (const offset of field.basins) {
+    const geometry = new T.PlaneGeometry(314, 535, 252, 428),
+      a = geometry.attributes.position,
+      depths = [],
+      distances = [],
+      flows = [];
+    for (let i = 0; i < a.count; i++) {
+      const x = 185 + offset + a.getX(i),
+        z = 105 - a.getY(i),
+        d = shore(x, z);
+      a.setZ(i, stage(z) - 3);
+      depths.push(stage(z) - height(x, z));
+      distances.push(d);
+      flows.push(
+        center(z, offset),
+        Math.min(1, (stage(z - 1) - stage(z + 1)) * 7),
       );
-  m.fragmentShader = `uniform float time,rate,shift;uniform sampler2D tDiffuse;varying vec4 vUv;varying vec3 pond,reach;
+    }
+    geometry.setAttribute("bedDepth", new T.Float32BufferAttribute(depths, 1));
+    geometry.setAttribute("bank", new T.Float32BufferAttribute(distances, 1));
+    geometry.setAttribute("current", new T.Float32BufferAttribute(flows, 2));
+    const pool = new Reflector(geometry, {
+      textureWidth: 768,
+      textureHeight: 480,
+      multisample: 0,
+      clipBias: 0.002,
+    });
+    pool.rotation.x = -Math.PI / 2;
+    scene.add(pool);
+    const m = pool.material;
+    const reference = { value: 0 };
+    Object.assign(m.uniforms, { time, rate, shift, reference });
+    basins.push({ pool, reference, offset });
+    m.vertexShader =
+      "attribute float bedDepth;varying float depthBelow;uniform float reference;attribute float bank;attribute vec2 current;varying vec3 pond;varying vec3 reach;\n" +
+      m.vertexShader
+        .replaceAll(
+          "vec4( position, 1.0 )",
+          "vec4( position.xy,position.z-reference, 1.0 )",
+        )
+        .replace(
+          "void main() {",
+          "void main(){depthBelow=bedDepth;pond=(modelMatrix*vec4(position.xy,position.z-reference,1.)).xyz;reach=vec3(bank,current);",
+        );
+    m.fragmentShader = `uniform float time,rate,shift;uniform sampler2D tDiffuse;varying vec4 vUv;varying vec3 pond,reach;varying float depthBelow;
  void main(){if(reach.x>9.)discard;
- float f=pow(1.-abs(normalize(cameraPosition-pond).y),3.);
- float along=pond.z-rate*1.24;float across=pond.x-reach.y;
- vec2 q=vec2(mix(pond.x,across,reach.z),along);
- q+=.23*sin(q.yx*1.65+sin(q*.94));vec2 wave=vec2(0.);float amp=.64;
- for(int i=0;i<6;i++){wave+=amp*sin(q*vec2(2.31,4.37)+sin(q.yx*.87)+time*.37);q=mat2(1.29,-.83,.83,1.29)*q;amp*=.68;}
- float glint=pow(max(0.,wave.x*.53+wave.y*.26),7.);
- vec3 sky=texture2D(tDiffuse,vUv.xy/vUv.w+wave*.0035).rgb;
- float shallows=smoothstep(-5.,.9,reach.x-shift*3.4);
- vec3 water=mix(vec3(.009,.144,.151),vec3(.074,.326,.241),shallows)+.015*wave.x;
- float foam=smoothstep(.8,1.,sin(across*7.+.58*sin(along*2.)))*smoothstep(.49,1.,sin(along*1.72+sin(across*3.)));
- gl_FragColor=vec4(mix(water,sky,.22+.65*f)+.096*min(glint,1.)+.067*reach.z*foam,1.);
+ float depth=max(0.,depthBelow+shift);
+ vec3 eye=normalize(cameraPosition-pond);
+ vec2 current=vec2(0.,rate*.78);vec2 q=pond.xz-current;
+ // Dispersive capillary waves. Attenuate sub-pixel frequencies before reflecting the sky.
+ float footprint=max(length(dFdx(q)),length(dFdy(q)));vec2 slope=vec2(0.);float amp=.029,k=2.83;vec2 dir=vec2(.24,.97);
+ for(int i=0;i<11;i++){
+ float a=k*dot(q,dir)-time*sqrt(9.81*k)+2.*sin(dot(pond.xz,dir.yx)*.53+time*.52)+1.43*sin(q.x*.74+q.y*.39+float(i));
+ slope+=dir*cos(a)*amp*(1.-smoothstep(1.,4.6,footprint*k));dir=mat2(-.616,.788,-.788,-.616)*dir;k*=1.57;amp*=.91;
+ }
+ vec3 N=normalize(vec3(slope.x,1.,slope.y));float mu=max(.035,dot(eye,N));
+ vec2 uv=vUv.xy/vUv.w+slope*.044;float edge=min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y));vec3 reflected=mix(vec3(.48,.59,.64),texture2D(tDiffuse,uv).rgb,smoothstep(.0,.067,edge)*step(.0,vUv.w));
+ float F=.022+.978*pow(1.-mu,5.);
+ vec3 transmission=exp(-vec3(2.05,.93,.81)*depth/sqrt(.44+.56*mu*mu));
+ float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+ vec3 sand=vec3(.51,.359,.203)*(.9+.13*grain+.46*slope.y);
+ vec3 water=mix(vec3(.009,.112,.126),sand,transmission);
+ vec3 sun=normalize(vec3(-.92,.305,.23));float spec=pow(max(0.,dot(reflect(-eye,N),sun)),440.);
+ vec3 color=mix(water,reflected,clamp(F+.073,.08,.94))+vec3(1.,.83,.65)*spec*1.6;
+ color+=.019*(grain-.5)+.053*slope.x;float fog=1.-exp(-pow(distance(cameraPosition,pond)*.00186,2.));
+ gl_FragColor=vec4(mix(color,vec3(.87,.57,.37),fog),1.);
  #include <colorspace_fragment>
  }`;
+  }
   let travel = 0,
     previous = 0;
   function update(p) {
@@ -70,12 +89,14 @@ export function seasons(scene, field, height, time, button, initial) {
     travel += (time.value - previous) * Math.max(0.08, 1 + shift.value * 0.29);
     previous = time.value;
     rate.value = travel;
-    reference.value = stage(p.z) - 3;
-    pool.position.set(185, 3 + reference.value + shift.value, 105);
-    pool.visible =
-      shift.value > -4.6 &&
-      Math.abs(p.x - 185) < 480 &&
-      Math.abs(p.z - 105) < 600;
+    for (const { pool, reference, offset } of basins) {
+      reference.value = stage(p.z) - 3;
+      pool.position.set(185 + offset, 3 + reference.value + shift.value, 105);
+      pool.visible =
+        shift.value > -4.6 &&
+        Math.abs(p.x - 185 - offset) < 900 &&
+        Math.abs(p.z - 105) < 600;
+    }
     const status =
       shift.value > 0
         ? "HIGH"

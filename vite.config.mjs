@@ -9,6 +9,7 @@ export default {
         "reef.html",
         "desert.html",
         "narrows.html",
+        "lair.html",
       ],
     },
   },

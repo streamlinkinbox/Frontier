@@ -2,7 +2,8 @@ import { seasons, clay, alluvium } from "./seasonal.js";
 import { sampler } from "./canyon.js";
 import { readSurface } from "./erg.js";
 import { weatherPass } from "./dust.js";
-import { ripples, ripplePatch } from "./ripples.js";
+import { hunter } from "./spider.js";
+import { spunSilk, anchors } from "./silk.js";
 import { oasis } from "./oasis.js";
 import * as T from "three";
 import { erg, palettes } from "./erg.js";
@@ -60,7 +61,7 @@ export async function start(report) {
   const solid = canyon ? sampler(rocks.grid) : null;
   const axis = (z) => field.axis(z / 2.45),
     rock = (x, y, z) => (canyon ? solid(x, y / 1.62, z / 2.45) : 100);
-  const rippleMap = ripples(phase);
+
   const time = { value: 0 },
     tint = { value: new T.Color() },
     gust = { value: 0 },
@@ -134,7 +135,7 @@ export async function start(report) {
     o.receiveShadow = true;
     return o;
   }
-  // Wind-aligned ripples attenuate with footprint; distant faces retain only their broad transport bands.
+
   function material(stone) {
     const m = new T.MeshStandardMaterial({
       roughness: 0.93,
@@ -154,17 +155,6 @@ export async function start(report) {
           );
         s.fragmentShader =
           "varying float riverbed;\n" + clay + "\n" + s.fragmentShader;
-        s.uniforms.ripples = { value: rippleMap };
-        s.fragmentShader =
-          "uniform sampler2D ripples;\n" +
-          s.fragmentShader.replace(
-            "#include <normal_fragment_maps>",
-            `#include <normal_fragment_maps>
-    vec2 duneUV=mat2(${cos(angle)},${sin(angle)},${-sin(angle)},${cos(angle)})*land.xz/8.;
-    duneUV+=.029*sin(duneUV.yx*2.3);float micro=(texture2D(ripples,duneUV).r-.5)*.043;
-    vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),tx=cross(sy,normal),ty=cross(normal,sx);float det=dot(sx,tx);
-    normal=normalize(abs(det)*normal-sign(det)*(dFdx(micro)*tx+dFdy(micro)*ty));`,
-          );
       }
       s.vertexShader =
         "varying vec3 land;\n" +
@@ -209,7 +199,8 @@ export async function start(report) {
         (0.95 + 0.055 * n(i * 0.032, j * 0.032));
       const d = shore(i * step - half, j * step - half),
         green =
-          (1 - T.MathUtils.smoothstep(d, 6, 21)) *
+          (1 - T.MathUtils.smoothstep(d, 2, 9)) *
+          (0.39 + 0.38 * n(i * 0.12, j * 0.1)) *
           T.MathUtils.smoothstep(d, -1, 2);
       channel[id] = 1 - T.MathUtils.smoothstep(d, 4, 10);
       colors.set(
@@ -224,13 +215,7 @@ export async function start(report) {
   ground.setAttribute("channel", new T.BufferAttribute(channel, 1));
   ground.setAttribute("color", new T.BufferAttribute(colors, 3));
   ground.computeVertexNormals();
-  const detail = ripplePatch(
-    scene,
-    mesh(ground, material(false), false),
-    rippleMap,
-    angle,
-    terrain,
-  );
+  mesh(ground, material(false), false);
   if (canyon) {
     const { positions, indices } = rocks,
       cliff = new T.BufferGeometry(),
@@ -284,7 +269,49 @@ export async function start(report) {
     }
   }
   report(92, "Growing oasis vegetation");
-  const grove = oasis(scene, height, shore, createRng(seed + 14).float, time);
+  const grove = oasis(
+    scene,
+    height,
+    shore,
+    createRng(seed + 14).float,
+    time,
+    field,
+  );
+  // A second habitat: thread the grove between actual points on the palm trunks.
+  const thicket = grove.trees
+    .filter((t) => t.x > 110 && t.x < 240 && Math.abs(t.z - 104) < 49)
+    .sort((a, b) => b.x - a.x)
+    .slice(0, 6);
+  const den = V((thicket[0]?.x ?? 193) + 4, 0, thicket[0]?.z ?? 104);
+  den.y = height(den.x, den.z) + 1;
+  const silk = spunSilk(scene, rand);
+  const threads = [];
+  for (const t of thicket) {
+    const from = den.clone().add(V(0, 2, 0)),
+      toward = V(t.x + t.lean * 0.16, t.y + t.h * 0.4, t.z + t.leanZ * 0.16);
+    const hit = anchors([t.stem], from, [toward.sub(from)])[0];
+    if (hit) threads.push(hit);
+  }
+  for (let i = 1; i < threads.length; i++) {
+    const a = threads[i - 1],
+      b = threads[i];
+    silk.cable(a, b, 0.31);
+    silk.sheet(
+      a,
+      b,
+      V(a.x, height(a.x, a.z), a.z),
+      V(b.x, height(b.x, b.z), b.z),
+      0.55,
+    );
+  }
+  const inhabitant = hunter(scene, {
+    home: den,
+    ground: height,
+    allowed: (q) => !grove.blocked(q) && shore(q.x, q.z) > 1,
+    random: rand,
+    range: 20,
+    scale: 0.78,
+  });
   const stops = canyon
     ? [43, -53, -106, -163, -214, -264].map((z) => [axis(z * 2.45), z * 2.45])
     : [
@@ -331,7 +358,17 @@ export async function start(report) {
   camera.rotation.order = "YXZ";
   function visit(name) {
     flying = name !== "rock";
-    if (name === "oasis") {
+    if (name === "den") {
+      inhabitant.reset();
+      p.set(den.x + 3, height(den.x + 3, den.z + 10) + 2.2, den.z + 10);
+      camera.lookAt(den);
+    } else if (name === "west" || name === "east") {
+      const b = field.basins[name === "west" ? 1 : 2],
+        z = name === "west" ? 203 : 4,
+        x = field.center(z, b);
+      p.set(x + 26, field.stage(z) + 62, z + 56);
+      camera.lookAt(x, field.stage(z), z);
+    } else if (name === "oasis") {
       p.set(180, 19, 146);
       camera.rotation.set(-0.32, 0.55, 0);
     } else if (["river", "source", "delta", "outlet"].includes(name)) {
@@ -367,6 +404,7 @@ export async function start(report) {
   onkeydown = (e) => {
     keys.add(e.code);
     if (e.repeat) return;
+    if (e.code === "Space") inhabitant.repel();
     if (e.code === "KeyH") river.cycle();
     if (e.code === "KeyT") setWeather((mode + 1) % 4);
     if (e.code === "KeyR")
@@ -548,12 +586,19 @@ export async function start(report) {
       : d.length() < 4.5
         ? "F　/　CLAIM WATER CACHE"
         : `${d.z < 0 && abs(d.x) < abs(d.z) * 0.18 ? "↑" : d.x > 0 ? "→" : "←"}　${Math.round(d.length())} M　/　WATER CACHE`;
-    detail(p);
 
     if (!flying && river.muddy(p) && !finished)
       el("guide").textContent = "SOFT MUD　/　REDUCED PACE";
     if (river.near(p) && !finished)
       el("guide").textContent = "F　/　DRINK FROM SPRING";
+    silk.update(t);
+    const response = inhabitant.update(t, dt, p, dir.lengthSq() > 0.001);
+    if (response.chase || p.distanceTo(den) < 21)
+      renderer.shadowMap.needsUpdate = true;
+    if (response.chase) {
+      el("guide").textContent = "SPIDER　/　SPACE TO REPEL";
+      if (response.hit && !flying) water = Math.max(0, water - 12 * dt);
+    }
     el("weather").textContent =
       `${funnel.value > 0.4 ? "TORNADO" : storm > 0.35 ? "DUST STORM" : "TRADE WIND"}　${Math.round(wind * (1 + storm * 1.6))} M/S`;
     el("water").textContent =

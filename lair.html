@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Frontier / The Silk Hollow</title
+  ><style>
+    body {
+      margin: 0;
+      background: #0b1116;
+      color: #eeeae2;
+      overflow: hidden;
+      font: 11px system-ui;
+      letter-spacing: 2px;
+      text-shadow: 0 2px 5px #000;
+    }
+    header,
+    aside,
+    footer,
+    section {
+      position: absolute;
+      z-index: 2;
+      pointer-events: none;
+    }
+    header {
+      left: 4%;
+      top: 5%;
+    }
+    h1 {
+      font: normal clamp(26px, 4vw, 54px) Georgia;
+      letter-spacing: -1px;
+      margin: 8px 0 12px;
+    }
+    a {
+      pointer-events: auto;
+      color: #c7dadc;
+      text-decoration: none;
+    }
+    aside {
+      right: 4%;
+      text-align: right;
+      top: 6%;
+      line-height: 2.25;
+    }
+    footer,
+    section {
+      text-align: center;
+      width: 100%;
+      bottom: 5%;
+      line-height: 2.5;
+    }
+    section {
+      bottom: 14%;
+      color: #ffdeac;
+    }
+    b {
+      padding: 4px 7px;
+      margin: 0 6px;
+      border: 1px solid #fff6;
+      border-radius: 4px;
+      background: #111b24a1;
+    }
+    progress {
+      display: block;
+      height: 5px;
+      width: 160px;
+      accent-color: #e5ab72;
+    }
+    #loading {
+      position: absolute;
+      inset: 0;
+      background: #0b1116;
+      display: grid;
+      place-content: center;
+      z-index: 3;
+    }
+    @media (max-width: 640px) {
+      aside {
+        top: 25%;
+      }
+      footer {
+        font-size: 9px;
+        letter-spacing: 0;
+      }
+    }
+  </style>
+  <header>
+    <a href="./index.html">FRONTIER　/　SPIDER'S LAIR</a>
+    <h1>The Silk Hollow</h1>
+    <div id="quest"></div>
+  </header>
+  <aside id="status">
+    <span id="state"></span
+    ><progress id="health" max="100" value="100"></progress
+    ><span id="seed"></span>
+  </aside>
+  <section id="guide"></section>
+  <footer>
+    <b>WASD</b>MOVE　<b>SHIFT</b>RUN　<b>F</b>CLEAR
+    SILK　<b>SPACE</b>FLASH　<b>L</b>LAMP<br />CLICK OR DRAG TO
+    LOOK　·　<b>G</b>FLY　<b>Q / E</b>DOWN / UP　<b>R</b>NEW SEED
+  </footer>
+  <div id="loading">WEAVING THE HOLLOW…</div>
+  <script type="module">
+    import("./lair.js").catch((e) => {
+      document.getElementById("loading").textContent = e.message;
+      console.error(e);
+    });
+  </script>
+</html>
