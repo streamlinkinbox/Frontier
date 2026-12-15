@@ -1,3 +1,4 @@
+import { laboratory } from "./behavior.js";
 import { filaments } from "./filaments.js";
 import { specimens } from "./specimens.js";
 import * as T from "three";
@@ -12,7 +13,7 @@ const seed =
 const rng = createRng(seed).float,
   phase = rng() * tau;
 document.querySelector("h1").textContent = "Orb Weaver";
-document.querySelector("header a").textContent = "FRONTIER   /   OBSERVER 08";
+document.querySelector("header a").textContent = "FRONTIER   /   OBSERVER 09";
 $("quest").textContent = "1 ORB · 2 COBWEB · 3 ENTRANCE · 4 SHEET";
 $("health").remove();
 $("seed").innerHTML = "<br>SEED " + seed + ' · <a href="?cave">CAVE MODE ↗</a>';
@@ -132,22 +133,24 @@ const spider = hunter(scene, {
   random: createRng(74).float,
   range: 1e6,
 });
-const target = mesh(
+const ball = mesh(
   new T.SphereGeometry(0.43, 48, 32),
   mat(0xef791a, 0.53, 0.23),
   0,
   0,
   0,
 );
-target.castShadow = true;
+ball.castShadow = true;
 for (let i = 0; i < 3; i++) {
   const hoop = new T.Mesh(new T.TorusGeometry(0.44, 0.024, 12, 64), bronze);
   hoop.rotation.y = (i * Math.PI) / 3;
-  target.add(hoop);
+  ball.add(hoop);
 }
 const glow = new T.PointLight(0xff862a, 7, 4);
-target.add(glow);
+ball.add(glow);
 glow.position.y = 0.38;
+const lab = laboratory(scene, ball, spider, () => reset(true)),
+  target = lab.target;
 const keys = new Set();
 let paused,
   hits,
@@ -186,7 +189,7 @@ canvas.onpointerup = (e) => {
   );
   const hit = ray.ray.intersectPlane(plane, V());
   if (!hit || hit.distanceTo(camera.position) > 600) return;
-  goal = hit.setY(0.44);
+  goal = hit.setY(lab.height());
   marker.position.copy(goal).setY(0.02);
   marker.visible = true;
   if (impact) {
@@ -194,14 +197,17 @@ canvas.onpointerup = (e) => {
     spider.repel();
   }
 };
-function reset() {
+function reset(keepCamera = false) {
   marker.visible = false;
-  document.querySelector("h1").textContent = "Orb Weaver";
-  camera.position.set(0, 3.6, 13);
-  camera.rotation.set(0.02, 0, 0);
+  if (!keepCamera) {
+    document.querySelector("h1").textContent = "Orb Weaver";
+    camera.position.set(0, 3.6, 13);
+    camera.rotation.set(0.02, 0, 0);
+  }
   spider.reset();
   target.position.set(5, 0.44, 0);
-  goal = V(2, 0.44, -0.5);
+  lab.reset();
+  goal = V(2, lab.height(), -0.5);
   hits = impact = 0;
   paused = false;
 }
@@ -263,6 +269,7 @@ renderer.setAnimationLoop((now) => {
     t += dt;
     const held = impact > 0;
     if (!held) {
+      goal.y = lab.height();
       const delta = goal.clone().sub(target.position).setY(0);
       if (!marker.visible && delta.length() < 0.2)
         goal = V(5 * Math.cos(t * 1.4), 0.44, 2 + 3 * Math.sin(t * 0.85));
@@ -270,15 +277,15 @@ renderer.setAnimationLoop((now) => {
         delta.length(),
         dt *
           (marker.visible
-            ? 5.8
+            ? lab.speed() * 1.65
             : spider.position.distanceTo(target.position) < 3
-              ? 0.52
-              : 2.15),
+              ? lab.speed() * 0.12
+              : lab.speed()),
       );
       target.position.addScaledVector(delta.normalize(), move);
-      target.rotation.z -= (move * delta.x) / 0.43;
-      target.rotation.x += (move * delta.z) / 0.43;
-      target.position.y = Math.max(0.44, target.position.y - dt * 2);
+      ball.rotation.z -= (move * delta.x) / 0.43;
+      ball.rotation.x += (move * delta.z) / 0.43;
+      target.position.y = Math.max(lab.height(), target.position.y - dt * 2);
     }
     const s = spider.update(
       t,
@@ -288,21 +295,23 @@ renderer.setAnimationLoop((now) => {
       target.position,
       false,
       held,
+      lab.pose(),
     );
     if (
       !held &&
       (!marker.visible || target.position.distanceTo(goal) < 0.15) &&
-      s.lureHit &&
-      spider.grip().distanceTo(target.position) < 0.95
+      (lab.mode === 6
+        ? Math.abs(target.position.x - 2.7) < 0.35 &&
+          Math.abs(target.position.z) < 3
+        : s.lureHit &&
+          (lab.mode !== 1 || spider.grip().distanceTo(target.position) < 0.95))
     ) {
-      impact = 1.65;
+      lab.begin();
+      impact = lab.mode === 1 ? 1.65 : lab.mode === 7 ? 4 : 2.7;
       hits++;
     }
+    lab.draw(impact > 0, dt);
     if (impact > 0) {
-      target.position.lerp(
-        spider.grip(),
-        impact < 1.45 ? 1 : Math.min(1, dt * 18),
-      );
       impact = Math.max(0, impact - dt);
       if (!impact) {
         if (!marker.visible)
@@ -315,9 +324,9 @@ renderer.setAnimationLoop((now) => {
       }
     }
     $("state").textContent =
-      (impact ? "GRIPPING" : s.state) + " · " + hits + " GRABS";
+      (impact ? lab.label() : s.state) + " · " + hits + " GRABS";
     $("guide").textContent = impact
-      ? "DECOY HELD"
+      ? lab.label()
       : marker.visible
         ? "DIRECTED · B FOR AUTO"
         : "";

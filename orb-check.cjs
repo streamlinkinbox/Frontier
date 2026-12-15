@@ -21,7 +21,7 @@ const c = require("@sparticuz/chromium");
               "renderer.render(scene, camera);",
               "if(window.draw)renderer.render(scene, camera);",
             ) +
-          "\nwindow.directed=()=>marker.visible&&target.position.distanceTo(goal)<.15;window.advance=n=>{while(n--){tick(last+40);if(impact>0&&impact<1.3&&target.position.distanceTo(spider.grip())>.001)throw Error('lost grip')}return hits}",
+          "\nwindow.directed=()=>marker.visible&&target.position.distanceTo(goal)<.15;window.advance=n=>{while(n--){tick(last+40);if(lab.mode===1&&impact>0&&impact<1.3&&target.position.distanceTo(spider.grip())>.001)throw Error('lost grip')}return hits}",
       });
     });
     await p.goto("http://localhost:5173/lair.html");
@@ -59,6 +59,28 @@ const c = require("@sparticuz/chromium");
       await p.evaluate(() => advance(1));
       await p.screenshot({ path: name + ".jpg" });
     }
+    await p.evaluate(() => {
+      window.draw = false;
+    });
+    for (let i = 1; i <= 7; i++) {
+      await p.selectOption(
+        "#objectType",
+        i === 1 ? "Ball" : i === 2 ? "Bike" : i === 4 ? "Truck" : "Car",
+      );
+      await p.selectOption("#attack", String(i));
+      const result = await p.evaluate(() => advance(240));
+      console.log("move", i, result);
+      if (!result) throw Error("no contact " + i);
+    }
+    await p.keyboard.press("1");
+    await p.selectOption("#attack", "2");
+    await p.evaluate(() => {
+      for (let i = 0; i < 250 && !advance(1); i++) {}
+      advance(18);
+      window.draw = true;
+      advance(1);
+    });
+    await p.screenshot({ path: "grapple.jpg" });
     if (hits < 2) throw Error("decoy missed");
   } finally {
     await b.close();

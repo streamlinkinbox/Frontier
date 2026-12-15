@@ -327,6 +327,7 @@ export function hunter(
     lure = null,
     stalking = false,
     gripping = false,
+    pose = null,
   ) {
     const target = lure || player,
       d = pos.distanceTo(target);
@@ -336,7 +337,23 @@ export function hunter(
     rest = max(0, rest - dt);
     const chase = alert > 0 && !stun,
       goal = chase ? target : home;
-    const seek = route ? route(pos, goal) : goal,
+    const orbit = gripping && pose?.mode === 7;
+    const radius = orbit ? 2.6 + pose.length : 0;
+    const seek = orbit
+        ? target
+            .clone()
+            .add(
+              pos
+                .clone()
+                .sub(target)
+                .setY(0)
+                .normalize()
+                .applyAxisAngle(up, 0.85)
+                .multiplyScalar(radius),
+            )
+        : route
+          ? route(pos, goal)
+          : goal,
       offset = seek.clone().sub(pos).setY(0),
       distance = offset.length();
     const turn = Math.atan2(offset.x, offset.z) - yaw,
@@ -367,12 +384,13 @@ export function hunter(
       Math.abs(error) < 0.88;
     const crouch = sin(PI * T.MathUtils.clamp((0.83 - strike) / 0.26, 0, 1)),
       push = sin(PI * T.MathUtils.clamp((0.57 - strike) / 0.43, 0, 1));
-    const desired =
-      (!stalking || d > 5.65) &&
-      !stun &&
-      !gripping &&
-      !strike &&
-      distance > (chase ? 1.89 * scale : 0.24)
+    const desired = orbit
+      ? 4.2 * max(0, cos(error))
+      : (!stalking || d > 5.65) &&
+          !stun &&
+          !gripping &&
+          !strike &&
+          distance > (chase ? 1.89 * scale : 0.24)
         ? (stalking ? 1.32 : chase ? 4.86 : 1.85) * max(0, cos(error))
         : 0;
     speed += T.MathUtils.clamp(desired - speed, -dt * 19, dt * 10);
@@ -458,6 +476,8 @@ export function hunter(
           0.21 * crouch +
           0.08 * push -
           (stun ? 0.23 : 0));
+    if (pose?.mode === 3)
+      pos.y += scale * (1.3 * crouch + (gripping ? pose.height * 0.84 : 0));
     actor.rotation.y = yaw;
     thorax.position.set(lean, 0, 0.75 * push - 0.19 * crouch);
     thorax.rotation.x =
@@ -471,7 +491,25 @@ export function hunter(
         (i ? 1 : -1) * (0.045 * sin(t * 2) + (gripping ? -0.11 : push * 0.2));
     }
     actor.updateMatrixWorld();
-    for (const l of legs) solve(l);
+    for (const l of legs) {
+      const planted = l.foot;
+      if (gripping && pose && [2, 3, 5].includes(pose.mode) && l.j < 2) {
+        const contact = target
+          .clone()
+          .add(
+            V(
+              l.side * pose.width * 0.88,
+              pose.height * (pose.mode === 3 ? 0.94 : 0.3),
+              (l.j ? -0.48 : 0.48) * pose.length,
+            ),
+          );
+        const f = T.MathUtils.smoothstep(pose.age, 0, 0.42);
+        l.foot = planted.clone().lerp(contact, f);
+        l.foot.y += 0.75 * sin(f * PI);
+      }
+      solve(l);
+      l.foot = planted;
+    }
     return {
       position: pos,
       chase,
