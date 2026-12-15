@@ -26,3 +26,10 @@ for (let seed = 1; seed <= 100; seed++) {
       assert(rock(x, y, z) > 0.55 && y > floor(x, z) + 0.52);
     }
 }
+for (let seed = 1; seed <= 100; seed++) {
+  const { floor } = geology(seed, true);
+  assert(floor(0, -66) < -26);
+  assert(floor(0, -111) < -7);
+  assert(floor(0, -94) < 0);
+  assert(floor(60, -75) - floor(0, -75) > 34);
+}

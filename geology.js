@@ -1,3 +1,4 @@
+import { relief } from "./abyss.js";
 import { createNoise3D } from "simplex-noise";
 import { smin, smax, createRng } from "./rock2/SpatialNoise3D.js";
 import { evaluateSparseSdf } from "./rock2/SparseSdfBrickGrid.js";
@@ -14,6 +15,7 @@ export function geology(seed, reef = false) {
     bend = rng.range(8, 11),
     shaft = rng.range(-82, -61);
   const floor = (x, z) =>
+    (reef ? relief(n, x, z) : 0) +
     0.94 * n(0.064 * x, 0.055 * z, 7) +
     0.26 * n(0.23 * x, 0.23 * z, 4) +
     0.09 * n(x * 0.83, z * 0.83, 8) -

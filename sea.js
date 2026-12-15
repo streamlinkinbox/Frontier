@@ -1,3 +1,4 @@
+import { abyss } from "./abyss.js";
 import { populate } from "./reef.js";
 const reef =
   location.pathname.endsWith("reef.html") ||
@@ -40,8 +41,18 @@ if (reef) {
   ui("entry").href = "./sea.html";
   ui("entry").textContent = "03 / BLUE VAULT ↗";
 }
+const deep = reef && location.search.includes("entry=basin");
+if (reef) {
+  ui("basin").href =
+    `./reef.html?seed=${seed}&entry=${deep ? "garden" : "basin"}`;
+  if (deep) {
+    scene.fog.color.set(0x032741);
+    p.set(0, 1, -94);
+    ui("basin").textContent = "CORAL GARDENS ↗";
+  }
+}
 camera.rotation.order = "YXZ";
-camera.rotation.x = reef ? -0.22 : -0.076;
+camera.rotation.x = deep ? -0.64 : reef ? -0.22 : -0.076;
 onresize = () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -65,7 +76,7 @@ Object.assign(sun.shadow.camera, {
   right: 49,
   top: 49,
   bottom: -49,
-  far: 105,
+  far: 158,
 });
 sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.mapSize.set(2048, 2048);
@@ -125,6 +136,20 @@ function colorGeo(geo, sand) {
       k = 0.82 + 0.33 * a + 0.18 * b;
     const sheltered = Math.abs(x + 3) < 17 && z < 2 && z > -26 && y < 10;
     const c = new T.Color(sand ? 0x9e9c7d : 0x666b60);
+    if (reef && sand && z < -33) {
+      const band = n(x * 0.11, z * 0.16, y * 0.67);
+      const radius = Math.hypot(x, z + 111);
+      c.set(
+        radius < 29
+          ? 0x45383b
+          : y < -34
+            ? 0x827972
+            : band > 0.16
+              ? 0x986956
+              : 0x565763,
+      );
+      c.multiplyScalar(0.84 + 0.29 * band);
+    }
     if (!sand) c.lerp(new T.Color(0x546e34), Math.max(0, a * 0.83));
     c.multiplyScalar(k * (sheltered ? 0.52 : 1));
     colors.push(...c.toArray());
@@ -135,18 +160,21 @@ colorGeo(g, false);
 const formation = add(g, substrate);
 formation.castShadow = formation.receiveShadow = true;
 const bottom = new T.PlaneGeometry(
-    148,
-    reef ? 148 : 526,
-    340,
-    reef ? 340 : 1060,
+    reef ? 190 : 148,
+    reef ? 268 : 526,
+    reef ? 660 : 340,
+    reef ? 950 : 1060,
   )
     .rotateX(-PI / 2)
-    .translate(0, 0, reef ? 0 : -191),
+    .translate(0, 0, reef ? -62 : -191),
   bp = bottom.attributes.position;
 for (let i = 0; i < bp.count; i++) bp.setY(i, floor(bp.getX(i), bp.getZ(i)));
 bottom.computeVertexNormals();
 colorGeo(bottom, true);
-add(bottom, substrate).receiveShadow = true;
+const seabed = add(bottom, substrate);
+seabed.receiveShadow = true;
+seabed.castShadow = reef;
+const basin = reef ? abyss(scene, terrain, createRng(seed + 39).float) : null;
 // Mineral scree on the sand, with non-uniform erosion of each prototype.
 for (let j = 0; j < 7; j++) {
   const geo = new T.IcosahedronGeometry(1, 3),
@@ -335,7 +363,14 @@ vec3 c=texture2D(image,v).rgb+sum*vec3(.29,.87,.91);gl_FragColor=vec4(c*(1.-.64*
   ),
 );
 const stations = reef
-  ? [V(0, 3, 9), V(9, 2.15, 5), V(-8, 2.15, -5), V(0, 4, -20)]
+  ? [
+      V(0, 3, 9),
+      V(9, 2.15, 5),
+      V(-8, 2.15, -5),
+      V(0, 4, -20),
+      V(0, -25, -66),
+      V(0, -6, -111),
+    ]
   : [-1, -124, -248, -390].map((z) => V(...axis(z), z));
 const tags = stations.map((loc) => {
   const tag = add(
@@ -359,7 +394,7 @@ function scan() {
       tag.position.distanceTo(p) < 2.15
     ) {
       tag.visible = false;
-      air = Math.min(180, air + (reef ? 12 : 110));
+      air = Math.min(180, air + (reef ? 55 : 110));
     }
 }
 onkeydown = (e) => {
@@ -384,13 +419,14 @@ onpointermove = (e) => {
 };
 function clear(v) {
   return (
-    Math.abs(v.x) < 49 &&
+    Math.abs(v.x) < (reef ? 71 : 49) &&
     v.z < 46 &&
-    v.z > (reef ? -46 : -415) &&
+    v.z > (reef ? -169 : -415) &&
     v.y < ceiling - 0.44 &&
     v.y > floor(v.x, v.z) + 0.52 &&
     rock(v.x, v.y, v.z) > 0.55 &&
-    !plants.blocked?.(v)
+    !plants.blocked?.(v) &&
+    !basin?.blocked(v)
   );
 }
 function update(t, dt) {
@@ -434,7 +470,7 @@ function update(t, dt) {
   ui("depth").textContent =
     `${depth.toFixed(1)} M　·　AIR ${Math.ceil(air / 1.8)}%`;
   ui("region").textContent =
-    `${reef ? "CORAL GARDENS" : inside ? `VAULT ${Math.min(3, 1 + Math.floor(Math.max(0, -p.z) / 124))} / 3` : p.x > 8 ? "KELP FOREST" : "OUTER REEF"} · ${seed}`;
+    `${reef ? (p.z < -45 ? (Math.hypot(p.x, p.z + 111) < 29 ? "FIRE MOUNT" : "BASALT CANYON") : "CORAL GARDENS") : inside ? `VAULT ${Math.min(3, 1 + Math.floor(Math.max(0, -p.z) / 124))} / 3` : p.x > 8 ? "KELP FOREST" : "OUTER REEF"} · ${seed}`;
   for (const tag of tags) tag.lookAt(p);
   const remaining = tags
     .filter((o) => o.visible)
@@ -442,7 +478,7 @@ function update(t, dt) {
   const nearest = (reef ? remaining[0] : tags.find((o) => o.visible))?.position;
 
   ui("mission").textContent = remaining.length
-    ? `SURVEY BEACONS　${4 - remaining.length} / 4`
+    ? `SURVEY BEACONS　${tags.length - remaining.length} / ${tags.length}`
     : "ASCEND TO THE SURFACE";
   const delta = nearest
     ?.clone()
@@ -463,13 +499,21 @@ function update(t, dt) {
     ui("guide").textContent =
       (air <= 0 ? "AIR DEPLETED" : "SURVEY COMPLETE") + "　·　R TO DIVE AGAIN";
   }
-  const fog = reef ? 0x0369a7 : inside ? 0x032337 : 0x12667b;
+  const fog = reef
+    ? p.z < -45
+      ? 0x032741
+      : 0x0369a7
+    : inside
+      ? 0x032337
+      : 0x12667b;
   scene.fog.color.lerp(new T.Color(fog), dt * 2);
+  if (reef) scene.background.copy(scene.fog.color);
   scene.fog.density =
-    0.034 + 0.014 * (depth / 21) + 0.004 * sin(t * 0.07 + seed);
+    0.034 + 0.014 * Math.min(1, depth / 21) + 0.004 * sin(t * 0.07 + seed);
   plankton.position.x = sin(t * 0.1) * 2;
   plankton.position.y = 0.4 * cos(t * 0.31);
   renderer.domElement.dataset.position = p.toArray().join(",");
+  basin?.update(t);
   plants(t, dt);
   swim(t, dt);
 }
@@ -482,8 +526,12 @@ renderer.setAnimationLoop((now) => {
   update(time.value, dt);
   rt.setSize(renderer.domElement.width, renderer.domElement.height);
   sea.render(renderer);
-  if (Math.abs(sun.target.position.z - p.z) > 16) {
-    sun.target.position.z = p.z;
+  if (
+    Math.abs(sun.target.position.z - p.z) > 16 ||
+    Math.abs(sun.target.position.x - p.x) > 16
+  ) {
+    sun.target.position.set(p.x, 0, p.z);
+    sun.position.x = p.x + 14;
     sun.target.updateMatrixWorld();
     sun.position.z = p.z - 14;
     renderer.shadowMap.needsUpdate = true;
