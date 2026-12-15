@@ -16,7 +16,7 @@ export const palettes = [
   ["Rose", 0xed9c9b],
   ["Amethyst", 0xb08fc9],
 ];
-export function erg(seed) {
+export function erg(seed, withCanyon = true) {
   const rng = createRng(seed),
     n = createNoise2D(rng.float),
     phase = rng.range(0, 6.28),
@@ -39,7 +39,9 @@ export function erg(seed) {
       0.69,
       0.74,
     );
-    const edge = smoothstep(35, 132, max(abs(x) - 12, abs(z + 102) - 144));
+    const edge = withCanyon
+      ? smoothstep(35, 132, max(abs(x) - 12, abs(z + 254) - 370))
+      : 1;
     const ripple =
       1.9 * n(x * 0.013, z * 0.013) + 0.46 * n(x * 0.043, z * 0.043);
     return (
@@ -105,8 +107,9 @@ export function erg(seed) {
           x = i * step - half,
           z = j * step - half;
         const loose =
-          smoothstep(35, 132, max(abs(x) - 12, abs(z + 102) - 144)) *
-          max(0, h[id] + 12);
+          (withCanyon
+            ? smoothstep(35, 132, max(abs(x) - 12, abs(z + 254) - 370))
+            : 1) * max(0, h[id] + 12);
         h[id] -= loose;
         state.sand[id] += loose;
       }

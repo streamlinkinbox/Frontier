@@ -1,3 +1,5 @@
+import { weatherPass } from "./dust.js";
+import { ripples, ripplePatch } from "./ripples.js";
 import { oasis } from "./oasis.js";
 import * as T from "three";
 import { erg, palettes } from "./erg.js";
@@ -7,7 +9,7 @@ const el = (id) => document.getElementById(id),
   seed =
     Number(args.get("seed")) >>> 0 ||
     crypto.getRandomValues(new Uint32Array(1))[0],
-  canyon = args.get("entry") === "canyon",
+  canyon = document.body.hasAttribute("data-canyon"),
   rand = createRng(seed + 9).float;
 const { sin, cos, PI, abs, max, min } = Math,
   V = (...a) => new T.Vector3(...a),
@@ -28,8 +30,13 @@ onresize = () => {
   camera.updateProjectionMatrix();
 };
 onresize();
-const { shore, bake, rock, cliffs, n, wind, axis, phase, angle } = erg(seed),
-  { h, height, size, half, step } = bake();
+const field = erg(seed, canyon),
+  { shore, bake, cliffs, n, wind, phase, angle } = field,
+  terrain = bake(),
+  { h, height, size, half, step } = terrain;
+const axis = (z) => field.axis(z / 2.45),
+  rock = (x, y, z) => (canyon ? field.rock(x, y / 1.62, z / 2.45) : 100);
+const rippleMap = ripples(phase);
 const time = { value: 0 },
   tint = { value: new T.Color() },
   gust = { value: 0 },
@@ -47,11 +54,9 @@ el("palette").onclick = () => {
   pigment();
 };
 el("seed").textContent = `ERG　/　${seed}`;
-el("entry").textContent = canyon ? "DUNE SEA ↗" : "CANYON TRAIL ↗";
+el("entry").textContent = canyon ? "DUNE SEA ↗" : "06 / RED NARROWS ↗";
 el("entry").onclick = () =>
-  location.assign(
-    `./desert.html?seed=${seed}&entry=${canyon ? "erg" : "canyon"}`,
-  );
+  location.assign(`./${canyon ? "desert" : "narrows"}.html?seed=${seed}`);
 const haze = new T.Color(0xf4c79f);
 scene.fog = new T.FogExp2(haze, 0.00156);
 const sky = new T.Mesh(
@@ -101,6 +106,19 @@ function material(stone) {
   m.customProgramCacheKey = () => (stone ? "beds" : "sand");
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { time, tint, gust });
+    if (!stone) {
+      s.uniforms.ripples = { value: rippleMap };
+      s.fragmentShader =
+        "uniform sampler2D ripples;\n" +
+        s.fragmentShader.replace(
+          "#include <normal_fragment_maps>",
+          `#include <normal_fragment_maps>
+    vec2 duneUV=mat2(${cos(angle)},${sin(angle)},${-sin(angle)},${cos(angle)})*land.xz/8.;
+    duneUV+=.029*sin(duneUV.yx*2.3);float micro=(texture2D(ripples,duneUV).r-.5)*.043;
+    vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),tx=cross(sy,normal),ty=cross(normal,sx);float det=dot(sx,tx);
+    normal=normalize(abs(det)*normal-sign(det)*(dFdx(micro)*tx+dFdy(micro)*ty));`,
+        );
+    }
     s.vertexShader =
       "varying vec3 land;\n" +
       s.vertexShader.replace(
@@ -114,7 +132,7 @@ function material(stone) {
         "#include <color_fragment>",
         `#include <color_fragment>
  float dist=length(cameraPosition-land);float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
- ${stone ? `float b=land.y+.08*land.x+.031*land.z+.28*sin(.25*land.x+land.z*.18);float bed=sin(b*3.4+.67*sin(b*.97));diffuseColor.rgb*=mix(vec3(.39,.161,.079),tint,.23)*(.99+.082*bed+.035*sin(18.*b));` : `float phase=land.x*${cos(angle).toFixed(5)}-land.z*${sin(angle).toFixed(5)};float r=phase*21.+2.3*sin(land.z*1.72+sin(land.x*.81))+.87*sin(land.x*3.1+land.z*3.3);float ripple=sin(r)*.086+sin(2.*r+.64)*.03;float drift=sin(phase*2.8+sin(land.x*.45)+time*2.)*.012;diffuseColor.rgb*=tint*(1.+ripple*(1.-smoothstep(.34,2.9,fwidth(r)))+drift*(1.-smoothstep(10.,61.,dist)));`}
+ ${stone ? `float b=land.y+.08*land.x+.031*land.z+.28*sin(.25*land.x+land.z*.18);float bed=sin(b*3.4+.67*sin(b*.97));diffuseColor.rgb*=mix(vec3(.39,.161,.079),tint,.23)*(.99+.082*bed+.035*sin(18.*b));` : `diffuseColor.rgb*=tint;`}
  diffuseColor.rgb*=.966+.067*grain;`,
       );
   };
@@ -152,66 +170,77 @@ for (let i = 0; i < size; i++)
   }
 ground.setAttribute("color", new T.BufferAttribute(colors, 3));
 ground.computeVertexNormals();
-mesh(ground, material(false), false);
-const { positions, indices } = cliffs(),
-  cliff = new T.BufferGeometry(),
-  c = new Float32Array(positions.length);
-cliff.setAttribute("position", new T.BufferAttribute(positions, 3));
-cliff.setIndex(new T.BufferAttribute(indices, 1));
-cliff.computeVertexNormals();
-for (let i = 0; i < c.length; i += 3) {
-  const x = positions[i],
-    y = positions[i + 1],
-    z = positions[i + 2],
-    b = y + 0.09 * x + 0.035 * z;
-  const k =
-    0.85 +
-    0.29 * n(0.23 * b, z * 0.035) +
-    0.13 * n(x * 0.69 + z * 0.36, b * 0.87) +
-    0.16 * n(x * 0.045, b * 0.07);
-  c.set([k, k, k], i);
-}
-cliff.setAttribute("color", new T.BufferAttribute(c, 3));
-mesh(cliff, material(true));
-// Eroded rubble fans along the cliff toes.
-for (let j = 0; j < 6; j++) {
-  const g = new T.IcosahedronGeometry(1, 2),
-    v = g.attributes.position;
-  for (let i = 0; i < v.count; i++) {
-    const a = V().fromBufferAttribute(v, i);
-    a.multiplyScalar(1 + 0.24 * n(a.x + j + a.z * 0.94, a.y * 2));
-    v.setXYZ(i, a.x, a.y, a.z);
+const detail = ripplePatch(
+  scene,
+  mesh(ground, material(false), false),
+  rippleMap,
+  angle,
+  terrain,
+);
+if (canyon) {
+  const { positions, indices } = cliffs(),
+    cliff = new T.BufferGeometry(),
+    c = new Float32Array(positions.length);
+  cliff.setAttribute("position", new T.BufferAttribute(positions, 3));
+  cliff.setIndex(new T.BufferAttribute(indices, 1));
+  cliff.scale(1, 1.62, 2.45);
+  cliff.computeVertexNormals();
+  for (let i = 0; i < c.length; i += 3) {
+    const x = positions[i],
+      y = positions[i + 1],
+      z = positions[i + 2],
+      b = y + 0.09 * x + 0.035 * z;
+    const k =
+      0.85 +
+      0.29 * n(0.23 * b, z * 0.035) +
+      0.13 * n(x * 0.69 + z * 0.36, b * 0.87) +
+      0.16 * n(x * 0.045, b * 0.07);
+    c.set([k, k, k], i);
   }
-  g.computeVertexNormals();
-  const m = new T.InstancedMesh(
-      g,
-      new T.MeshStandardMaterial({ color: 0xa2583a }),
-      630,
-    ),
-    o = new T.Object3D();
-  scene.add(m);
-  m.receiveShadow = m.castShadow = true;
-  for (let i = 0; i < 630; i++) {
-    const z = -272 + rand() * 318,
-      x = axis(z) + (rand() < 0.5 ? -1 : 1) * (6 + rand() * 14),
-      r = 0.064 + rand() ** 4 * 0.85;
-    o.position.set(x, height(x, z), z);
-    o.rotation.y = rand() * 6;
-    o.scale.set(r, r * 0.57, r * 0.84);
-    o.updateMatrix();
-    m.setMatrixAt(i, o.matrix);
+  cliff.setAttribute("color", new T.BufferAttribute(c, 3));
+  mesh(cliff, material(true));
+  // Eroded rubble fans along the cliff toes.
+  for (let j = 0; j < 6; j++) {
+    const g = new T.IcosahedronGeometry(1, 2),
+      v = g.attributes.position;
+    for (let i = 0; i < v.count; i++) {
+      const a = V().fromBufferAttribute(v, i);
+      a.multiplyScalar(1 + 0.24 * n(a.x + j + a.z * 0.94, a.y * 2));
+      v.setXYZ(i, a.x, a.y, a.z);
+    }
+    g.computeVertexNormals();
+    const m = new T.InstancedMesh(
+        g,
+        new T.MeshStandardMaterial({ color: 0xa2583a }),
+        630,
+      ),
+      o = new T.Object3D();
+    scene.add(m);
+    m.receiveShadow = m.castShadow = true;
+    for (let i = 0; i < 630; i++) {
+      const z = (-272 + rand() * 318) * 2.45,
+        x = axis(z) + (rand() < 0.5 ? -1 : 1) * (6 + rand() * 14),
+        r = 0.064 + rand() ** 4 * 0.85;
+      o.position.set(x, height(x, z), z);
+      o.rotation.y = rand() * 6;
+      o.scale.set(r, r * 0.57, r * 0.84);
+      o.updateMatrix();
+      m.setMatrixAt(i, o.matrix);
+    }
   }
 }
 const grove = oasis(scene, height, shore, createRng(seed + 14).float, time);
 el("spring").onclick = () =>
   location.assign(`./desert.html?seed=${seed}&entry=oasis`);
-const stops = [
-  [194, 84],
-  [0, 43],
-  [axis(-53), -53],
-  [axis(-163), -163],
-  [axis(-264), -264],
-];
+const stops = canyon
+  ? [43, -53, -106, -163, -214, -264].map((z) => [axis(z * 2.45), z * 2.45])
+  : [
+      [194, 84],
+      [44, 12],
+      [-83, -161],
+      [-211, -254],
+      [12, -372],
+    ];
 const flags = stops.map(([x, z], i) => {
   const base = height(x, z),
     pole = mesh(
@@ -252,13 +281,13 @@ if (args.get("entry") === "oasis") {
   camera.rotation.y = 0.55;
   camera.rotation.x = -0.236;
 } else if (canyon) {
-  p.set(0, height(0, 59) + 1.78, 59);
+  p.set(0, height(0, 122) + 1.78, 122);
   camera.rotation.y = Math.atan2(p.x - axis(-9), 30);
-  camera.rotation.x = 0.265;
+  camera.rotation.x = 0.295;
 } else {
   p.set(342, height(342, 216) + 49, 216);
   camera.rotation.y = 0.804;
-  camera.rotation.x = -0.235;
+  camera.rotation.x = args.get("weather") === "tornado" ? 0.055 : -0.235;
 }
 function nearest() {
   return flags
@@ -268,7 +297,9 @@ function nearest() {
 onkeydown = (e) => {
   keys.add(e.code);
   if (e.repeat) return;
-  if (e.code === "KeyR") location.assign("./desert.html");
+  if (e.code === "KeyT") setWeather((mode + 1) % 4);
+  if (e.code === "KeyR")
+    location.assign(canyon ? "./narrows.html" : "./desert.html");
   if (e.code === "KeyG" && rock(p.x, height(p.x, p.z) + 1.78, p.z) > 1)
     flying = !flying;
   if (e.code === "KeyF" && !finished) {
@@ -308,17 +339,51 @@ const dust = new T.Points(
 );
 dust.frustumCulled = false;
 scene.add(dust);
+const core = V(),
+  funnel = { value: 0 },
+  draw = weatherPass(
+    renderer,
+    scene,
+    camera,
+    seed,
+    terrain,
+    time,
+    gust,
+    tint,
+    core,
+    funnel,
+  );
+const modes = ["AUTO", "CLEAR", "SANDSTORM", "TORNADO"];
+let mode = Math.max(
+  0,
+  modes.indexOf((args.get("weather") || "").toUpperCase()),
+);
+function setWeather(i) {
+  mode = i;
+  el("mode").textContent = modes[i] + " ↻";
+}
+setWeather(mode);
+el("mode").onclick = () => setWeather((mode + 1) % 4);
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
   const dt = min(0.08, max(0, (now - last) / 1000));
   last = now;
   const t = (time.value += dt);
-  const storm = (gust.value = T.MathUtils.smoothstep(
-    sin(t * 0.047 + phase * 0.16 - 0.4),
-    0.76,
-    1,
-  ));
-  scene.fog.density = 0.00186 + storm * 0.009;
+  const pulse = sin(t * 0.047 + phase * 0.16 - 0.4);
+  const storm = (gust.value =
+    mode === 0
+      ? T.MathUtils.smoothstep(pulse, 0.76, 1)
+      : [0, 0, 1, 0.15][mode]);
+  funnel.value =
+    mode === 3
+      ? 1
+      : mode === 0
+        ? T.MathUtils.smoothstep(-pulse, 0.68, 0.96)
+        : 0;
+  const cx = 187 + 67 * sin(t * 0.075),
+    cz = 45 + 54 * sin(t * 0.096);
+  core.set(cx, height(cx, cz), cz);
+  scene.fog.density = 0.00186;
   sun.intensity = 3.37 - storm * 2.1;
   const fast = keys.has("ShiftLeft"),
     dir = V(
@@ -332,6 +397,13 @@ renderer.setAnimationLoop((now) => {
     .multiplyScalar(
       dt * (flying ? (fast ? 69 : 24) : fast ? 9 : 4.6) * (1 - storm * 0.32),
     );
+  const rel = p.clone().sub(core),
+    radius = Math.hypot(rel.x, rel.z),
+    force =
+      (funnel.value * (1 - T.MathUtils.smoothstep(radius, 9, 68)) * dt) /
+      max(1, radius);
+  dir.x += force * (-rel.z * 16 - rel.x * 4);
+  dir.z += force * (rel.x * 16 - rel.z * 4);
   if (!flying && grove.near(p)) dir.multiplyScalar(0.52);
   const count = max(1, Math.ceil(dir.length() / 0.48));
   for (let i = 0; i < count; i++)
@@ -400,11 +472,12 @@ renderer.setAnimationLoop((now) => {
     : d.length() < 4.5
       ? "F　/　CLAIM WATER CACHE"
       : `${d.z < 0 && abs(d.x) < abs(d.z) * 0.18 ? "↑" : d.x > 0 ? "→" : "←"}　${Math.round(d.length())} M　/　WATER CACHE`;
+  detail(p);
   grove.update(p);
   if (grove.near(p) && !finished)
     el("guide").textContent = "F　/　DRINK FROM SPRING";
   el("weather").textContent =
-    `${storm > 0.35 ? "DUST STORM" : "TRADE WIND"}　${Math.round(wind * (1 + storm * 1.6))} M/S`;
+    `${funnel.value > 0.4 ? "TORNADO" : storm > 0.35 ? "DUST STORM" : "TRADE WIND"}　${Math.round(wind * (1 + storm * 1.6))} M/S`;
   el("water").textContent =
     `${flying ? "FLIGHT" : "ON FOOT"}　·　WATER ${Math.ceil(water)}%`;
   el("supply").value = water;
@@ -412,6 +485,6 @@ renderer.setAnimationLoop((now) => {
     `CACHES　${flags.filter((f) => f.found).length} / ${flags.length}`;
   sky.position.copy(p);
   canvas.dataset.position = p.toArray().join(",");
-  renderer.render(scene, camera);
+  draw();
   el("loading")?.remove();
 });

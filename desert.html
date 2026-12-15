@@ -78,7 +78,7 @@
       pointer-events: none;
     }
     #guide {
-      bottom: 12%;
+      bottom: 18%;
       font-weight: bold;
     }
     b {
@@ -104,7 +104,7 @@
       accent-color: #aefff5;
       margin-left: auto;
     }
-    @media (max-width: 720px) {
+    @media (max-width: 950px) {
       aside {
         top: 26%;
       }
@@ -117,26 +117,29 @@
       }
     }
   </style>
-  <header>
-    <a href="./index.html">FRONTIER　/　05</a>
-    <h1>The Shifting Sea</h1>
-    <button id="entry">CANYON TRAIL ↗</button>
-    <button id="spring">OASIS ↗</button>
-    <button id="palette"><i id="swatch"></i><span></span> ↻</button>
-    <div id="mission"></div>
-  </header>
-  <aside>
-    <div id="seed"></div>
-    <div id="weather"></div>
-    <div id="water"></div>
-    <progress id="supply" max="100" value="100"></progress>
-  </aside>
-  <div id="guide"></div>
-  <footer>
-    <b>WASD</b>MOVE　<b>SHIFT</b>FAST　<b>G</b>WALK / FLY　<b>Q E</b>DOWN /
-    UP　<b>F</b>REFILL　<b>R</b>NEW SEED<br />CLICK OR DRAG TO LOOK　·　ESC
-    RELEASE
-  </footer>
-  <div id="loading">05　/　SCULPTING THE WINDWARD SLOPES…</div>
-  <script type="module" src="./desert.js"></script>
+  <body>
+    <header>
+      <a href="./index.html">FRONTIER　/　05</a>
+      <h1>The Shifting Sea</h1>
+      <button id="entry">06 / RED NARROWS ↗</button>
+      <button id="spring">OASIS ↗</button>
+      <button id="palette"><i id="swatch"></i><span></span> ↻</button>
+      <button id="mode">AUTO ↻</button>
+      <div id="mission"></div>
+    </header>
+    <aside>
+      <div id="seed"></div>
+      <div id="weather"></div>
+      <div id="water"></div>
+      <progress id="supply" max="100" value="100"></progress>
+    </aside>
+    <div id="guide"></div>
+    <footer>
+      <b>WASD</b>MOVE　<b>SHIFT</b>FAST　<b>G</b>WALK / FLY　<b>Q E</b>DOWN /
+      UP　<b>F</b>REFILL　<b>T</b>WEATHER　<b>R</b>NEW SEED<br />CLICK OR DRAG
+      TO LOOK　·　ESC RELEASE
+    </footer>
+    <div id="loading">05　/　SCULPTING THE WINDWARD SLOPES…</div>
+    <script type="module" src="./desert.js"></script>
+  </body>
 </html>
