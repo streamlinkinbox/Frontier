@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import { erg, palettes } from "./erg.js";
+const seen = new Set();
+let margin = Infinity;
+for (let seed = 1; seed <= 100; seed++) {
+  const { axis, bake, rock, cliffs } = erg(seed);
+  seen.add(palettes[seed % 6][1]);
+  for (let z = -275; z <= 56; z += 0.5)
+    for (let y = 1; y <= 6; y += 1)
+      margin = Math.min(margin, rock(axis(z), y, z));
+  if (seed === 73) {
+    const { indices, positions } = cliffs();
+    assert(positions.every(Number.isFinite));
+    assert(indices.every((i) => i < positions.length / 3));
+    console.log("cliff triangles", indices.length / 3);
+  }
+  if (seed <= 6) {
+    const { h, step, size, abraded, height } = bake(241);
+    assert(h.every(Number.isFinite) && abraded > 0);
+    assert.equal(height(0, 0), h[(size * size - 1) / 2]);
+    assert.deepEqual(h, erg(seed).bake(size, step).h);
+  }
+}
+assert.equal(seen.size, 6);
+console.log("min centreline clearance", margin);
+assert(margin > 0.84);

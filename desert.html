@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Frontier / 05 — The Shifting Sea</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #fff9eb;
+      background: #402c28;
+      font: 11px system-ui;
+      letter-spacing: 1.9px;
+      text-shadow: 0 1px 5px #371c12;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      touch-action: none;
+    }
+    header,
+    aside,
+    footer,
+    #guide,
+    #loading {
+      position: absolute;
+      z-index: 2;
+    }
+    header {
+      top: 5%;
+      left: 4%;
+    }
+    h1 {
+      font: normal clamp(27px, 4vw, 58px) Georgia;
+      letter-spacing: -1px;
+      margin: 8px 0 13px;
+    }
+    a,
+    button {
+      font: inherit;
+      color: inherit;
+      text-shadow: inherit;
+      text-decoration: none;
+      letter-spacing: inherit;
+    }
+    button {
+      border: 1px solid #fffa;
+      background: #37232148;
+      border-radius: 20px;
+      padding: 7px 11px;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #422612aa;
+    }
+    aside {
+      top: 5%;
+      right: 4%;
+      text-align: right;
+      line-height: 2.3;
+    }
+    #swatch {
+      display: inline-block;
+      border-radius: 50%;
+      width: 10px;
+      height: 10px;
+      margin-right: 7px;
+    }
+    footer,
+    #guide {
+      bottom: 4%;
+      width: 100%;
+      text-align: center;
+      line-height: 2.5;
+      pointer-events: none;
+    }
+    #guide {
+      bottom: 12%;
+      font-weight: bold;
+    }
+    b {
+      background: #3c251942;
+      padding: 5px 8px;
+      border: 1px solid #fff6;
+      border-radius: 4px;
+      margin: 0 6px;
+    }
+    #loading {
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: #382521;
+    }
+    #mission {
+      margin: 12px 0;
+    }
+    progress {
+      display: block;
+      width: 160px;
+      height: 6px;
+      accent-color: #aefff5;
+      margin-left: auto;
+    }
+    @media (max-width: 720px) {
+      aside {
+        top: 26%;
+      }
+      footer {
+        font-size: 9px;
+        letter-spacing: 0;
+      }
+      #guide {
+        bottom: 16%;
+      }
+    }
+  </style>
+  <header>
+    <a href="./index.html">FRONTIER　/　05</a>
+    <h1>The Shifting Sea</h1>
+    <button id="entry">CANYON TRAIL ↗</button>
+    <button id="palette"><i id="swatch"></i><span></span> ↻</button>
+    <div id="mission"></div>
+  </header>
+  <aside>
+    <div id="seed"></div>
+    <div id="weather"></div>
+    <div id="water"></div>
+    <progress id="supply" max="100" value="100"></progress>
+  </aside>
+  <div id="guide"></div>
+  <footer>
+    <b>WASD</b>MOVE　<b>SHIFT</b>FAST　<b>G</b>WALK / FLY　<b>Q E</b>DOWN /
+    UP　<b>F</b>REFILL　<b>R</b>NEW SEED<br />CLICK OR DRAG TO LOOK　·　ESC
+    RELEASE
+  </footer>
+  <div id="loading">05　/　SCULPTING THE WINDWARD SLOPES…</div>
+  <script type="module" src="./desert.js"></script>
+</html>
