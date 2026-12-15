@@ -326,6 +326,7 @@ export function hunter(
     vibration = false,
     lure = null,
     stalking = false,
+    gripping = false,
   ) {
     const target = lure || player,
       d = pos.distanceTo(target);
@@ -346,6 +347,7 @@ export function hunter(
         : 0;
     yaw += dyaw;
     if (
+      !gripping &&
       !stalking &&
       !rest &&
       chase &&
@@ -368,6 +370,7 @@ export function hunter(
     const desired =
       (!stalking || d > 5.65) &&
       !stun &&
+      !gripping &&
       !strike &&
       distance > (chase ? 1.89 * scale : 0.24)
         ? (stalking ? 1.32 : chase ? 4.86 : 1.85) * max(0, cos(error))
@@ -459,12 +462,13 @@ export function hunter(
     thorax.position.set(lean, 0, 0.75 * push - 0.19 * crouch);
     thorax.rotation.x =
       -pitch(forward.x * scale, forward.z * scale) +
-      0.16 * push -
+      (gripping ? -0.12 : 0.16 * push) -
       0.18 * crouch;
     thorax.rotation.z = lean + pitch(forward.z * scale, -forward.x * scale);
     for (const [i, o] of palps.entries()) {
       o.rotation.x = 0.06 * sin(t * 3 + i) - 0.4 * crouch + 0.23 * push;
-      o.rotation.y = (i ? 1 : -1) * (0.045 * sin(t * 2) + push * 0.2);
+      o.rotation.y =
+        (i ? 1 : -1) * (0.045 * sin(t * 2) + (gripping ? -0.11 : push * 0.2));
     }
     actor.updateMatrixWorld();
     for (const l of legs) solve(l);
@@ -491,6 +495,7 @@ export function hunter(
     reset,
     legs,
     position: pos,
+    grip: () => thorax.localToWorld(V(0, -0.39, 1.86)),
     spinneret: () => thorax.localToWorld(V(0, 0.16, -2.48)),
     repel: () => {
       alert = strike = 0;

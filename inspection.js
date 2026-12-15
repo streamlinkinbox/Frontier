@@ -1,3 +1,4 @@
+import { specimens } from "./specimens.js";
 import * as T from "three";
 import { hunter } from "./spider.js";
 import { createRng } from "./rock2/SpatialNoise3D.js";
@@ -5,8 +6,8 @@ const $ = (id) => document.getElementById(id),
   V = (...args) => new T.Vector3(...args),
   tau = Math.PI * 2;
 document.querySelector("h1").textContent = "Orb Weaver";
-document.querySelector("header a").textContent = "FRONTIER   /   OBSERVER 05";
-$("quest").textContent = "32 SPOKES   /   26 TURNS";
+document.querySelector("header a").textContent = "FRONTIER   /   OBSERVER 06";
+$("quest").textContent = "1 ORB · 2 COBWEB · 3 ENTRANCE · 4 SHEET";
 $("health").remove();
 $("seed").innerHTML = '<br>CAMERA SAFE · <a href="?cave">CAVE MODE ↗</a>';
 document.querySelector("footer").innerHTML =
@@ -113,6 +114,7 @@ for (let i = 0; i < N * turns; i++) {
   if (i === N * turns - 1) spiral.push(b);
 }
 strand(new T.CatmullRomCurve3(spiral), 0.009, spiral.length * 2);
+specimens(scene);
 const spider = hunter(scene, {
   ground: () => 0,
   home: V(-2, 0, 0),
@@ -143,6 +145,7 @@ let paused,
   t = 0,
   last = performance.now();
 function reset() {
+  document.querySelector("h1").textContent = "Orb Weaver";
   camera.position.set(0, 3.6, 13);
   camera.rotation.set(0.02, 0, 0);
   spider.reset();
@@ -155,6 +158,17 @@ reset();
 onkeydown = (e) => {
   keys.add(e.code);
   if (e.repeat) return;
+  if (/^Digit[1-4]$/.test(e.code)) {
+    const i = Number(e.code.slice(-1)) - 1;
+    camera.position.set([0, -20, 20, 40][i], i ? 3 : 3.6, i ? 10 : 13);
+    camera.rotation.set(i ? -0.04 : 0.02, 0, 0);
+    document.querySelector("h1").textContent = [
+      "Orb Weaver",
+      "Cobweb",
+      "Funnel Entrance",
+      "Heavy Sheet",
+    ][i];
+  }
   if (e.code === "KeyR") reset();
   if (e.code === "KeyP") paused = !paused;
   if (e.code === "KeyB") {
@@ -190,24 +204,55 @@ renderer.setAnimationLoop((now) => {
   floor.position.set(camera.position.x, 0, camera.position.z);
   if (!paused) {
     t += dt;
-    impact = Math.max(0, impact - dt);
-    const delta = goal.clone().sub(target.position).setY(0);
-    const move = Math.min(delta.length(), dt * (impact ? 12 : 1.35));
-    target.position.addScaledVector(delta.normalize(), move);
-    target.rotation.z -= (move * delta.x) / 0.43;
-    target.rotation.x += (move * delta.z) / 0.43;
-    target.position.y = 0.44 + 0.93 * Math.sin((Math.PI * impact) / 0.65);
-    const s = spider.update(t, dt, target.position, true, target.position);
-    if (s.lureHit || s.hit) {
+    const held = impact > 0;
+    if (!held) {
+      const delta = goal.clone().sub(target.position).setY(0);
+      if (delta.length() < 0.2)
+        goal = V(5 * Math.cos(t * 1.4), 0.44, 2 + 3 * Math.sin(t * 0.85));
+      const move = Math.min(
+        delta.length(),
+        dt * (spider.position.distanceTo(target.position) < 3 ? 0.52 : 2.15),
+      );
+      target.position.addScaledVector(delta.normalize(), move);
+      target.rotation.z -= (move * delta.x) / 0.43;
+      target.rotation.x += (move * delta.z) / 0.43;
+      target.position.y = Math.max(0.44, target.position.y - dt * 2);
+    }
+    const s = spider.update(
+      t,
+      dt,
+      target.position,
+      true,
+      target.position,
+      false,
+      held,
+    );
+    if (
+      !held &&
+      s.lureHit &&
+      spider.grip().distanceTo(target.position) < 0.95
+    ) {
+      impact = 1.65;
       hits++;
-      if (s.lureHit) {
-        impact = 0.65;
-        goal = V(hits % 2 ? -5 : 5, 0.44, 0.55 * Math.cos(hits * 2));
+    }
+    if (impact > 0) {
+      target.position.lerp(
+        spider.grip(),
+        impact < 1.45 ? 1 : Math.min(1, dt * 18),
+      );
+      impact = Math.max(0, impact - dt);
+      if (!impact) {
+        goal = V(
+          target.position.x > 0 ? -6 : 6,
+          0.44,
+          2 + 3 * Math.sin(hits * 2),
+        );
+        spider.repel();
       }
     }
     $("state").textContent =
-      "DECOY" + "  /  " + s.state + "  ·  " + hits + " HITS";
-    $("guide").textContent = impact ? "DECOY STRUCK" : "";
+      (impact ? "GRIPPING" : s.state) + " · " + hits + " GRABS";
+    $("guide").textContent = impact ? "DECOY HELD" : "";
   } else $("guide").textContent = "SIMULATION PAUSED";
   renderer.render(scene, camera);
   $("loading")?.remove();

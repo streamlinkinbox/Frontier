@@ -20,7 +20,8 @@ const c = require("@sparticuz/chromium");
             .replace(
               "renderer.render(scene, camera);",
               "if(window.draw)renderer.render(scene, camera);",
-            ) + "\nwindow.advance=n=>{while(n--)tick(last+40);return hits}",
+            ) +
+          "\nwindow.advance=n=>{while(n--){tick(last+40);if(impact>0&&impact<1.3&&target.position.distanceTo(spider.grip())>.001)throw Error('lost grip')}return hits}",
       });
     });
     await p.goto("http://localhost:5173/lair.html");
@@ -33,6 +34,12 @@ const c = require("@sparticuz/chromium");
     await p.screenshot({ path: "orb.jpg" });
     const hits = await p.evaluate(() => advance(350));
     console.log(hits);
+    await p.keyboard.press("3");
+    await p.evaluate(() => {
+      window.draw = true;
+      advance(1);
+    });
+    await p.screenshot({ path: "entrance.jpg" });
     if (hits < 2) throw Error("decoy missed");
   } finally {
     await b.close();
