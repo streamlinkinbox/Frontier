@@ -25,15 +25,36 @@ export function wakes(scene, time, noise) {
       side: T.DoubleSide,
       forceSinglePass: true,
       vertexShader: `attribute vec3 velocity;attribute vec4 info;uniform float time;varying vec4 wake;
- void main(){float age=max(0.,time-info.x);vec3 p=position+age*vec3(-1.65,1.25,.22*sin(position.y*.08+age*.14));
- vec3 side=normalize(cross(velocity,cameraPosition-p));p+=side*info.y*(info.z+age*.34);
- vec4 q=viewMatrix*vec4(p,1.);wake=vec4(info.y,info.w,age,-q.z);gl_Position=projectionMatrix*q;}`,
-      fragmentShader:
-        noise +
-        `varying vec4 wake;void main(){float age=wake.z;if(age>25.)discard;
- float f=fb(vec2(wake.x*1.45,wake.y*.12-age*.16));float edge=1.-smoothstep(.05,.98,abs(wake.x)+(f-.5)*.7);
- float density=edge*(.28+.46*f)*(1.-smoothstep(2.,25.,age))*smoothstep(.5,6.,wake.w)*exp(-wake.w*wake.w*.000013);
- vec3 c=mix(vec3(.018,.023,.031),vec3(1.,.17,.016),exp(-age*4.)*edge);gl_FragColor=vec4(c,density);
+ varying float seed;
+ void main(){
+   float age=max(0.,time-info.x);
+   seed=info.w;
+   float spread=1.-exp(-age*.21);
+   vec3 p=position+age*vec3(-1.65,1.25,.18);
+   p.xz+=spread*vec2(2.2*sin(position.y*.09+age*.23+seed),1.4*sin(position.x*.12+age*.21));
+   vec3 side=normalize(cross(velocity,cameraPosition-p));
+   float width=info.z*(1.15+spread*1.6)+age*.22;
+   p+=side*info.y*width;
+   vec4 q=viewMatrix*vec4(p,1.);
+   wake=vec4(info.y,dot(position,normalize(velocity)),age,-q.z);
+   gl_Position=projectionMatrix*q;}`,
+      fragmentShader: noise +
+        `varying vec4 wake;varying float seed;
+ void main(){
+   float age=wake.z;
+   if(age>22.)discard;
+   float spread=1.-exp(-age*.3);
+   vec2 uv=vec2(wake.x*1.7+seed,wake.y*.19-age*.16);
+   float curl=fb(uv*.66+vec2(age*.09,seed))-.52;
+   float billow=fb(uv*1.9+vec2(curl*2.7,age*.22));
+   float x=wake.x+curl*(.24+.59*spread);
+   float plume=.61-abs(x)+(billow-.54)*.92;
+   float mask=smoothstep(-.18,.28,plume)*(1.-smoothstep(.64,1.,abs(wake.x)));
+   float density=mask*mix(.89,.13,spread)*smoothstep(.28,.69,billow+.14)*(1.-smoothstep(7.,22.,age));
+   density*=smoothstep(3.,18.,wake.w)*exp(-wake.w*wake.w*.000021);
+   vec3 c=mix(vec3(.007,.011,.018),vec3(.085,.102,.125),smoothstep(.44,.94,billow+.19*x));
+   c+=vec3(1.,.14,.012)*exp(-age*7.-abs(x)*7.);
+   gl_FragColor=vec4(c,density);
  #include <colorspace_fragment>
  }`,
     }),
@@ -52,7 +73,7 @@ export function wakes(scene, time, noise) {
           p: o.p.clone(),
           v: o.v.clone(),
           t,
-          d: a ? a.d + a.p.distanceTo(o.p) : 0,
+          d: a ? a.d : (t * 17.3) % 53,
         };
       o.lastWake = b;
       if (!a) return;
