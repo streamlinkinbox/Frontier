@@ -1,0 +1,133 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1" /><title>
+  Wildlife · Form & motion</title
+><style>
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    background: #292f31;
+    color: #faf4e7;
+    font: 12px system-ui;
+  }
+  canvas {
+    display: block;
+  }
+  header,
+  aside,
+  footer {
+    position: absolute;
+    left: 4%;
+    right: 4%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  header {
+    top: 5%;
+  }
+  aside {
+    top: 15%;
+    pointer-events: none;
+    display: block;
+  }
+  h1 {
+    font: normal 38px Georgia;
+    margin: 0;
+  }
+  small {
+    letter-spacing: 2px;
+    color: #dfc89e;
+  }
+  footer {
+    bottom: 5%;
+    background: #141817d9;
+    padding: 14px 20px;
+    border-radius: 14px;
+  }
+  button,
+  select {
+    cursor: pointer;
+    color: inherit;
+    background: #383e3d;
+    border: 1px solid #ffffff29;
+    padding: 9px 14px;
+    border-radius: 8px;
+  }
+  button.active {
+    background: #e4cba0;
+    color: #161d20;
+  }
+  input {
+    accent-color: #e4cba0;
+    vertical-align: middle;
+  }
+  #time {
+    flex: 1;
+    min-width: 95px;
+  }
+  label {
+    white-space: nowrap;
+  }
+  #info {
+    opacity: 0.73;
+  }
+  @media (max-width: 650px) {
+    footer {
+      padding: 8px;
+      gap: 5px;
+    }
+    aside {
+      top: 18%;
+    }
+    h1 {
+      font-size: 24px;
+    }
+    header {
+      top: 2%;
+    }
+    button {
+      padding: 6px;
+    }
+  }
+</style>
+<header>
+  <small>FRONTIER　 /　 WILDLIFE STUDIES</small>
+  <div>
+    <button id="bison" class="active">Bison</button>
+    <button id="hippo">Hippo</button>
+  </div>
+</header>
+<aside>
+  <h1 id="name">American bison</h1>
+  <p id="info">Building surface…</p>
+</aside>
+<footer>
+  <select id="motion">
+    <option>Idle</option>
+    <option>Walk</option>
+    <option>Run</option>
+    <option>Graze</option>
+    <option>Display</option></select
+  ><button id="play">Pause</button
+  ><input
+    type="range"
+    id="time"
+    min="0"
+    max="1"
+    step=".001"
+    value="0"
+    aria-label="Cycle"
+  /><select id="speed">
+    <option value=".25">¼ speed</option>
+    <option value=".5">½ speed</option>
+    <option value="1" selected>1× speed</option></select
+  ><label id="coat"><input type="checkbox" checked id="fur" /> Fur</label
+  ><label><input id="wire" type="checkbox" /> Wire</label
+  ><button id="side">Side</button><button id="face">Head</button
+  ><button id="reset">Reset</button>
+</footer>
+<script type="module" src="animal-view.js"></script>
