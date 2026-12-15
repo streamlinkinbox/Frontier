@@ -1,9 +1,9 @@
 import { filaments } from "./filaments.js";
 import * as T from "three";
 import { createRng } from "./rock2/SpatialNoise3D.js";
-export function specimens(scene) {
+export function specimens(scene, seed) {
   const V = (...a) => new T.Vector3(...a),
-    r = createRng(109).float,
+    r = createRng(seed).float,
     tau = 2 * Math.PI;
   const wood = new T.MeshStandardMaterial({ color: 0x664936 }),
     stone = new T.MeshStandardMaterial({ color: 0x525661, flatShading: true }),
@@ -83,6 +83,20 @@ export function specimens(scene) {
     if (d > 0.14 && d < 1.8 + 3 * Math.exp(-i / 350))
       spans.push(thread(a, b, d * 0.055 * r()));
   }
+  // Fine secondary curtains suspended between neighboring support runs.
+  for (let i = 0; i < 8; i++) {
+    const a = spans[i % 6],
+      b = spans[6 + Math.floor(r() * 18)],
+      start = r() * 0.72;
+    for (let j = 0; j < 38; j++) {
+      const f = j / 38;
+      thread(
+        a.getPoint(start + 0.23 * f),
+        b.getPoint(0.05 + 0.44 * f),
+        0.22 + 0.3 * f + 0.06 * r(),
+      );
+    }
+  }
   // Flared silk collar narrowing into a rock opening.
   for (let i = 0; i < 18; i++) {
     const a = (tau * i) / 18;
@@ -109,7 +123,20 @@ export function specimens(scene) {
       lay(path, 0.002 + r() ** 3 * 0.007, 0.48 + 0.5 * r());
     }
   }
-  sweep(3500, () => {
+  const twist = r() * tau;
+  for (let layer = 1; layer <= 3; layer++)
+    sweep(360, () => {
+      const a = twist + layer * 2 + r() * 1.6,
+        b = (r() - 0.5) * 2.1,
+        depth = layer * 0.31 + r() * 0.13;
+      return (t) => {
+        const p = throat(a + b * t, t * 0.73);
+        p.z += depth * Math.sin(Math.PI * t);
+        p.y -= depth * 0.46 * Math.sin(Math.PI * t);
+        return p;
+      };
+    });
+  sweep(2900, () => {
     const a = (Math.floor(r() * 46) * tau) / 46,
       b = (r() - 0.5) * 2.2,
       w = r() * 6;
@@ -144,20 +171,22 @@ export function specimens(scene) {
       0.03,
     );
   }
-  sweep(3100, () => {
+  const holes = [
+    [0.24 + r() * 0.14, 0.35 + r() * 0.24, 0.085 + r() * 0.05],
+    [0.63 + r() * 0.14, 0.51 + r() * 0.22, 0.055 + r() * 0.04],
+  ];
+  const folds = [-0.8 - r() * 0.45, -0.35, 0, 0.38 + r() * 0.4];
+  sweep(3300, () => {
     const a = r() < 0.52 ? Math.round(r()) : r(),
       b = r(),
       cross = r() < 0.34,
       phase = r() * tau,
-      loft = r() ** 3 * 0.17;
+      loft = folds[r() < 0.52 ? 2 : Math.floor(r() * 4)] + r() ** 3 * 0.13;
     return (t) => {
       let u = t,
         v = a + (b - a) * t;
       if (cross) [u, v] = [v, u];
-      for (const [x, y, size] of [
-        [0.33, 0.48, 0.102],
-        [0.71, 0.67, 0.064],
-      ]) {
+      for (const [x, y, size] of holes) {
         const dx = u - x,
           dy = v - y,
           d = Math.hypot(dx, dy);
@@ -169,7 +198,10 @@ export function specimens(scene) {
         }
       }
       const p = hammock(u, v);
-      p.y += Math.sin(t * Math.PI) * (loft + 0.032 * Math.sin(8 * t + phase));
+      p.y +=
+        Math.sin(Math.PI * u) *
+        Math.sin(Math.PI * v) *
+        (loft + 0.032 * Math.sin(8 * t + phase));
       return p;
     };
   });

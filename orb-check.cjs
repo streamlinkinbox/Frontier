@@ -21,7 +21,7 @@ const c = require("@sparticuz/chromium");
               "renderer.render(scene, camera);",
               "if(window.draw)renderer.render(scene, camera);",
             ) +
-          "\nwindow.advance=n=>{while(n--){tick(last+40);if(impact>0&&impact<1.3&&target.position.distanceTo(spider.grip())>.001)throw Error('lost grip')}return hits}",
+          "\nwindow.directed=()=>marker.visible&&target.position.distanceTo(goal)<.15;window.advance=n=>{while(n--){tick(last+40);if(impact>0&&impact<1.3&&target.position.distanceTo(spider.grip())>.001)throw Error('lost grip')}return hits}",
       });
     });
     await p.goto("http://localhost:5173/lair.html");
@@ -34,6 +34,17 @@ const c = require("@sparticuz/chromium");
     await p.screenshot({ path: "orb.jpg" });
     const hits = await p.evaluate(() => advance(350));
     console.log(hits);
+    await p.mouse.click(780, 530);
+    await p.evaluate(() => {
+      let reached = false;
+      const before = advance(0);
+      for (let i = 0; i < 350; i++) {
+        const grabs = advance(1);
+        reached ||= directed();
+        if (reached && grabs > before) return;
+      }
+      throw Error("directed capture failed");
+    });
     await p.keyboard.press("3");
     await p.evaluate(() => {
       window.draw = true;

@@ -6,13 +6,18 @@ import { createRng } from "./rock2/SpatialNoise3D.js";
 const $ = (id) => document.getElementById(id),
   V = (...args) => new T.Vector3(...args),
   tau = Math.PI * 2;
+const seed =
+  Number(new URLSearchParams(location.search).get("seed")) ||
+  crypto.getRandomValues(new Uint32Array(1))[0];
+const rng = createRng(seed).float,
+  phase = rng() * tau;
 document.querySelector("h1").textContent = "Orb Weaver";
-document.querySelector("header a").textContent = "FRONTIER   /   OBSERVER 07";
+document.querySelector("header a").textContent = "FRONTIER   /   OBSERVER 08";
 $("quest").textContent = "1 ORB · 2 COBWEB · 3 ENTRANCE · 4 SHEET";
 $("health").remove();
-$("seed").innerHTML = '<br>CAMERA SAFE · <a href="?cave">CAVE MODE ↗</a>';
+$("seed").innerHTML = "<br>SEED " + seed + ' · <a href="?cave">CAVE MODE ↗</a>';
 document.querySelector("footer").innerHTML =
-  "<b>WASD</b>FLY　<b>Q E</b>HEIGHT　<b>SHIFT</b>FAST　DRAG TO LOOK<br><b>B</b>REDIRECT DECOY　<b>R</b>RESET　<b>P</b>PAUSE";
+  "<b>WASD</b>FLY　<b>Q E</b>HEIGHT　<b>SHIFT</b>FAST　DRAG TO LOOK<br>CLICK GROUND TO SEND BALL　<b>B</b>AUTO　<b>N</b>NEW SILK　<b>R</b>RESET　<b>P</b>PAUSE";
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(57, 1, 0.04, 600),
   renderer = new T.WebGLRenderer({ antialias: true });
@@ -66,12 +71,13 @@ scene.add(rim);
 // One continuous capture spiral. Integer steps land exactly on radial threads.
 const { lay, finish } = filaments(scene),
   bronze = mat(0xa47747, 0.72, 0.32),
-  N = 32,
-  turns = 26;
+  N = 28 + 4 * Math.floor(rng() * 3),
+  turns = 23 + Math.floor(rng() * 8);
 function point(i, r) {
   const angle = (tau * i) / N,
-    a = angle + 0.038 * Math.sin(3 * angle) + 0.02 * Math.cos(5 * angle);
-  r *= 1 + 0.055 * Math.cos(4 * a) + 0.032 * Math.sin(3 * a);
+    a =
+      angle + 0.038 * Math.sin(3 * angle + phase) + 0.02 * Math.cos(5 * angle);
+  r *= 1 + 0.055 * Math.cos(4 * a + phase) + 0.032 * Math.sin(3 * a);
   return V(
     -0.45 + 6.5 * r * Math.cos(a),
     5.78 + 4.86 * r * Math.sin(a),
@@ -119,7 +125,7 @@ for (let i = 0; i < N * turns; i++) {
 }
 lay(spiral, 0.012);
 finish();
-specimens(scene);
+specimens(scene, seed);
 const spider = hunter(scene, {
   ground: () => 0,
   home: V(-2, 0, 0),
@@ -149,7 +155,47 @@ let paused,
   impact,
   t = 0,
   last = performance.now();
+const marker = mesh(
+  new T.RingGeometry(0.46, 0.51, 64),
+  new T.MeshBasicMaterial({ color: 0xffbd52, side: T.DoubleSide }),
+  0,
+  0.02,
+  0,
+);
+marker.rotation.x = -Math.PI / 2;
+const ray = new T.Raycaster(),
+  plane = new T.Plane(V(0, 1, 0), 0);
+let press;
+canvas.style.cursor = "crosshair";
+canvas.onpointerdown = (e) => {
+  if (e.button === 0) press = [e.clientX, e.clientY];
+};
+canvas.onpointerup = (e) => {
+  if (!press || e.button !== 0) return;
+  const [x, y] = press;
+  press = null;
+  if (Math.hypot(x - e.clientX, y - e.clientY) > 5) return;
+  const box = canvas.getBoundingClientRect();
+  camera.updateMatrixWorld();
+  ray.setFromCamera(
+    new T.Vector2(
+      (2 * (x - box.left)) / box.width - 1,
+      1 - (2 * (y - box.top)) / box.height,
+    ),
+    camera,
+  );
+  const hit = ray.ray.intersectPlane(plane, V());
+  if (!hit || hit.distanceTo(camera.position) > 600) return;
+  goal = hit.setY(0.44);
+  marker.position.copy(goal).setY(0.02);
+  marker.visible = true;
+  if (impact) {
+    impact = 0;
+    spider.repel();
+  }
+};
 function reset() {
+  marker.visible = false;
   document.querySelector("h1").textContent = "Orb Weaver";
   camera.position.set(0, 3.6, 13);
   camera.rotation.set(0.02, 0, 0);
@@ -176,7 +222,13 @@ onkeydown = (e) => {
   }
   if (e.code === "KeyR") reset();
   if (e.code === "KeyP") paused = !paused;
+  if (e.code === "KeyN") {
+    const url = new URL(location.href);
+    url.searchParams.set("seed", crypto.getRandomValues(new Uint32Array(1))[0]);
+    location.assign(url);
+  }
   if (e.code === "KeyB") {
+    marker.visible = false;
     goal = V(target.position.x > 0 ? -5 : 5, 0.44, 0);
   }
 };
@@ -212,11 +264,16 @@ renderer.setAnimationLoop((now) => {
     const held = impact > 0;
     if (!held) {
       const delta = goal.clone().sub(target.position).setY(0);
-      if (delta.length() < 0.2)
+      if (!marker.visible && delta.length() < 0.2)
         goal = V(5 * Math.cos(t * 1.4), 0.44, 2 + 3 * Math.sin(t * 0.85));
       const move = Math.min(
         delta.length(),
-        dt * (spider.position.distanceTo(target.position) < 3 ? 0.52 : 2.15),
+        dt *
+          (marker.visible
+            ? 5.8
+            : spider.position.distanceTo(target.position) < 3
+              ? 0.52
+              : 2.15),
       );
       target.position.addScaledVector(delta.normalize(), move);
       target.rotation.z -= (move * delta.x) / 0.43;
@@ -234,6 +291,7 @@ renderer.setAnimationLoop((now) => {
     );
     if (
       !held &&
+      (!marker.visible || target.position.distanceTo(goal) < 0.15) &&
       s.lureHit &&
       spider.grip().distanceTo(target.position) < 0.95
     ) {
@@ -247,17 +305,22 @@ renderer.setAnimationLoop((now) => {
       );
       impact = Math.max(0, impact - dt);
       if (!impact) {
-        goal = V(
-          target.position.x > 0 ? -6 : 6,
-          0.44,
-          2 + 3 * Math.sin(hits * 2),
-        );
+        if (!marker.visible)
+          goal = V(
+            target.position.x > 0 ? -6 : 6,
+            0.44,
+            2 + 3 * Math.sin(hits * 2),
+          );
         spider.repel();
       }
     }
     $("state").textContent =
       (impact ? "GRIPPING" : s.state) + " · " + hits + " GRABS";
-    $("guide").textContent = impact ? "DECOY HELD" : "";
+    $("guide").textContent = impact
+      ? "DECOY HELD"
+      : marker.visible
+        ? "DIRECTED · B FOR AUTO"
+        : "";
   } else $("guide").textContent = "SIMULATION PAUSED";
   renderer.render(scene, camera);
   $("loading")?.remove();
