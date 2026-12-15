@@ -1,3 +1,4 @@
+import { wakes } from "./wakes.js";
 import { observer } from "./observer.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -29,22 +30,13 @@ sun.position.set(9, 5, -4);
 scene.add(sun);
 const time = { value: 0 };
 const noise = `float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+31.32);return fract((q.x+q.y)*q.z);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}float fb(vec2 p){float a=.53,v=0.;for(int i=0;i<5;i++){v+=a*n(p);p=mat2(1.7,1.19,-1.19,1.7)*p+17.;a*=.5;}return v;}`;
-const sky = new T.Mesh(
-  new T.SphereGeometry(1100, 40, 24),
-  new T.ShaderMaterial({
-    side: T.BackSide,
-    depthWrite: false,
-    uniforms: { time },
-    vertexShader: `varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`,
-    fragmentShader:
-      noise +
-      `uniform float time;varying vec3 dir;void main(){vec3 d=normalize(dir);vec2 p=vec2(d.x,d.y+d.z*.22);float a=fb(p*3.8+vec2(time*.009,0));float rays=fb(vec2((p.x+.31*p.y)*11.,p.y*1.2)+a*.64);float t=smoothstep(-.72,.85,d.x+.32*d.y+.5*a+.36*rays-.4);vec3 c=mix(vec3(.012,.021,.038),vec3(.36,.46,.51),t*t);c*=.49+.53*a+.41*rays;c=mix(vec3(.165,.215,.264),c,smoothstep(-.22,.25,d.y));gl_FragColor=vec4(c,1.);
-#include <colorspace_fragment>
-}`,
-  }),
+const ribbons = wakes(scene, time, noise);
+const panorama = new T.TextureLoader().load(
+  new URL("./ashfall-sky.jpg", import.meta.url).href,
 );
-sky.frustumCulled = false;
-scene.add(sky);
+panorama.colorSpace = T.SRGBColorSpace;
+panorama.mapping = T.EquirectangularReflectionMapping;
+scene.background = panorama;
 const smoke = [],
   lights = [],
   fires = [];
@@ -64,17 +56,10 @@ function puff(p, size, age, speed, kind = 0) {
 function glow(p, size, life, kind = 1) {
   lights.push({ p: p.clone(), size, life, age: 0, kind });
 }
-function event(kind, p, s, v, sample) {
+function event(kind, p, s, v, o, t) {
   if (kind === "trail") {
-    // Keep every fifth sample as a broad, slowly dispersing wind wake.
-    const wake = sample % 5 === 1;
-    puff(
-      p,
-      max(0.92, s * 0.92),
-      wake ? 19 + r() * 6 : 2.5 + r(),
-      1.15 + r() * 0.38,
-      wake ? 1 : -1,
-    );
+    if (o.samples % 4 === 1) ribbons.add(o, t);
+    puff(p, max(0.92, s * 0.92), 1.4 + r(), 1.15 + r() * 0.38, -1);
     return;
   }
   const impact = kind === "impact",
@@ -348,17 +333,15 @@ function particles(dt) {
   smoke.sort((a, b) => b.dist - a.dist);
   for (const p of smoke) {
     const f = p.age / p.life;
-    const wake = p.kind === 1;
-    if ((wake || p.kind === -1) && p.age < 0.48)
+
+    if (p.kind === -1 && p.age < 0.48)
       fire.push(p.x, p.y, p.z, p.size * 1.65, 1.24 * (1 - p.age / 0.48) ** 2);
     soot.push(
       p.x,
       p.y,
       p.z,
-      wake
-        ? p.size + 5.8 * (1 - exp(-p.age * 0.27)) + p.age * 0.15
-        : p.size * (1 + f * 1.8) + 0.67 * p.age,
-      (wake ? 0.17 + 0.25 * exp(-p.age) : 0.42) * (1 - f) ** 1.3,
+      p.size * (1 + f * 1.8) + 0.67 * p.age,
+      0.42 * (1 - f) ** 1.3,
       p.key,
       p.kind,
     );
@@ -454,6 +437,7 @@ function start() {
       m.dispose();
     }
     settled.clear();
+    ribbons.reset();
     sim = simulation(seed, event);
     car = sim.car;
     ground.attributes.burn.array = sim.burn;
