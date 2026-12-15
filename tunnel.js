@@ -1,4 +1,4 @@
-import { lighting, measure, finish } from "./tunnel-materials.js";
+import { lighting, controls, finish } from "./tunnel-materials.js";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 const V = (...v) => new T.Vector3(...v),
@@ -45,7 +45,6 @@ function add(g, c, flatNormals = true) {
   if (g.index) g = g.toNonIndexed();
   g.deleteAttribute("uv");
   if (flatNormals) g.computeVertexNormals();
-  measure(g);
   if (!groups.has(c)) groups.set(c, []);
   groups.get(c).push(g);
 }
@@ -523,6 +522,7 @@ for (const [c, gs] of groups) {
   scene.add(o);
 }
 groups.clear();
+controls([M, L, G, D, B, Y].map((c) => finishes.get(c)));
 function reset() {
   camera.position.set(-10, 3.55, 37);
   camera.lookAt(-0.42, 6.35, 0);
