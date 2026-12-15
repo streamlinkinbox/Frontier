@@ -1,3 +1,4 @@
+import { Sky } from "three/addons/objects/Sky.js";
 import { wakes } from "./wakes.js";
 import { observer } from "./observer.js";
 import * as T from "three";
@@ -31,12 +32,31 @@ scene.add(sun);
 const time = { value: 0 };
 const noise = `float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+31.32);return fract((q.x+q.y)*q.z);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}float fb(vec2 p){float a=.53,v=0.;for(int i=0;i<5;i++){v+=a*n(p);p=mat2(1.7,1.19,-1.19,1.7)*p+17.;a*=.5;}return v;}`;
 const ribbons = wakes(scene, time, noise);
-const panorama = new T.TextureLoader().load(
-  new URL("./ashfall-sky.jpg", import.meta.url).href,
+const sky = new Sky();
+sky.scale.setScalar(1000);
+scene.add(sky);
+const atmosphere = sky.material.uniforms;
+atmosphere.time = time;
+atmosphere.turbidity.value = 7;
+atmosphere.rayleigh.value = 1.7;
+atmosphere.mieCoefficient.value = 0.009;
+atmosphere.cloudCoverage.value = 0.68;
+atmosphere.cloudDensity.value = 0.85;
+atmosphere.cloudSpeed.value = 0.000006;
+// Compress the sky radiance without changing exposure on the fire sprites.
+sky.material.fragmentShader = sky.material.fragmentShader.replace(
+  "gl_FragColor = vec4( texColor, 1.0 );",
+  `vec3 radiance = max(texColor,vec3(0.))*vec3(.34,.42,.53);
+   gl_FragColor=vec4(mix(vec3(.168,.216,.262),radiance/(1.+radiance),smoothstep(-.015,.15,direction.y)),1.);`,
 );
-panorama.colorSpace = T.SRGBColorSpace;
-panorama.mapping = T.EquirectangularReflectionMapping;
-scene.background = panorama;
+function daylight() {
+  const azimuth = 0.4 + time.value * 0.0015;
+  sun.position
+    .set(sin(azimuth), 0.29 + 0.09 * sin(time.value * 0.003), -cos(azimuth))
+    .normalize();
+  atmosphere.sunPosition.value.copy(sun.position);
+  sky.position.copy(camera.position);
+}
 const smoke = [],
   lights = [],
   fires = [];
@@ -546,5 +566,6 @@ renderer.setAnimationLoop((now) => {
   surface();
   pov(dt);
   particles(dt);
+  daylight();
   renderer.render(scene, camera);
 });
