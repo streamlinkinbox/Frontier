@@ -1,0 +1,323 @@
+import R from "@dimforge/rapier3d-compat";
+import { Vector3 as V, Quaternion, Euler } from "three";
+import { createRng } from "./rock2/SpatialNoise3D.js";
+export const dt = 1 / 60,
+  v = (...a) => new V(...a),
+  end = -118;
+const { sin, cos, abs, min, max } = Math,
+  clamp = (x, n) => min(n, max(-n, x));
+// Wave components shared with the ocean mesh, in metres and seconds.
+export const sea = [
+  [0.051, 0.013, 3.8, 0.74],
+  [-0.016, 0.023, 3.4, 0.53],
+  [0.083, -0.047, 1.26, 1.08],
+  [0.12, 0.19, 0.54, 1.47],
+  [0.42, -0.26, 0.23, 2.24],
+];
+export function swell(x, z, t) {
+  let h = 0;
+  for (const [a, b, c, d] of sea) h += sin(x * a + z * b + t * d) * c;
+  return h;
+}
+export async function freight(seed) {
+  await R.init();
+  const world = new R.World(v(0, -9.81, 0)),
+    rng = createRng(seed).float,
+    ship = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased()),
+    boxes = [],
+    cars = [],
+    cargo = [],
+    pods = [],
+    phase = rng() * 60;
+  world.timestep = dt;
+  world.numSolverIterations = 7;
+  const pos = v(),
+    q = new Quaternion(),
+    inv = q.clone();
+  let time = 0,
+    roll = 0,
+    pitch = 0,
+    yaw = 0;
+  function collider(b, x, y, z, w, h, d, mass = 0, f = 0.22) {
+    const desc = R.ColliderDesc.cuboid(w / 2, h / 2, d / 2)
+      .setTranslation(x, y, z)
+      .setFriction(f);
+    if (mass) desc.setMass(mass);
+    return world.createCollider(desc, b);
+  }
+  function fixed(x, y, z, w, h, d, type) {
+    collider(ship, x, y, z, w, h, d);
+    boxes.push({ x, y, z, w, h, d, type });
+  }
+  function dynamic(x, y, z) {
+    return world.createRigidBody(
+      R.RigidBodyDesc.dynamic()
+        .setTranslation(x, y, z)
+        .setCcdEnabled(true)
+        .setAngularDamping(0.41),
+    );
+  }
+  fixed(0, -0.6, 0, 52, 1.2, 280, "deck");
+  fixed(0, 6, 131, 44, 12, 15, "bridge");
+  for (const side of [-1, 1]) {
+    fixed(side * 25.8, 0.62, 0, 0.42, 1.24, 280, "rail");
+    for (let i = 0; i < 17; i++) {
+      let z = 111 - i * 13;
+      for (let k = 0; k < 1 + Math.floor(rng() * 3); k++)
+        fixed(side * 23, 1.35 + k * 2.7, z, 3.4, 2.7, 12.4, "stack");
+    }
+    for (const z of [81, 0, -81]) fixed(side * 19.8, 6, z, 1.65, 12, 3, "leg");
+    fixed(side * 16, 1.1, end, 20, 2.2, 1, "gate");
+  }
+  for (let i = 0; i < 13; i++) {
+    const side = i % 2 ? 1 : -1,
+      z = 94 - i * 16,
+      x = side * (7 + rng() * 8),
+      B = dynamic(x, 1.68, z),
+      w = 3.5,
+      h = 3.24,
+      d = 7.3;
+    // Open-sided freight cage. A hinged full-height panel is restrained by a breakable latch.
+    for (const a of [-1, 1]) {
+      collider(B, 0, a * 1.53, 0, w, 0.18, d, 560, 0.025);
+      collider(B, 0, 0, a * 3.57, w, h, 0.16, 210);
+    }
+    collider(B, side * 1.67, 0, 0, 0.16, h, d, 380);
+    const lid = dynamic(x - side * 1.72, 1.68, z);
+    collider(lid, 0, 0, 0, 0.14, 3.02, 7.01, 184);
+    const hinge = world.createImpulseJoint(
+      R.JointData.revolute(
+        v(-side * 1.72, -1.51, 0),
+        v(0, -1.51, 0),
+        v(0, 0, 1),
+      ),
+      B,
+      lid,
+      true,
+    );
+    hinge.setContactsEnabled(false);
+    const latch = world.createImpulseJoint(
+      R.JointData.rope(0.035, v(-side * 1.72, 1.48, 0), v(0, 1.48, 0)),
+      B,
+      lid,
+      true,
+    );
+    const pod = {
+      B,
+      lid,
+      latch,
+      side,
+      x,
+      z,
+      w,
+      h,
+      d,
+      kind: "cage",
+      threshold: 0.045 + rng() * 0.71,
+      load: 0,
+      open: false,
+      items: [],
+    };
+    cargo.push(pod);
+    pods.push(pod);
+    for (let a = 0; a < 5; a++) {
+      const barrel = (a + i) % 3 === 0,
+        U = dynamic(x - side * 0.84, 2.05, z + (a - 2) * 1.32);
+      if (barrel)
+        world.createCollider(
+          R.ColliderDesc.cylinder(0.77, 0.56).setMass(240).setFriction(0.055),
+          U,
+        );
+      else collider(U, 0, 0, 0, 1.17, 1.22, 1.18, 320, 0.055);
+      const item = { B: U, kind: barrel ? "drum" : "crate", w: 1.16, d: 1.18 };
+      cargo.push(item);
+      pod.items.push(item);
+    }
+    if (i % 3 === 1) fixed(-side * 13, 1.35, z, 3.4, 2.7, 12, "stack");
+  }
+  for (let i = 0; i < 5; i++) {
+    let B = dynamic((i - 2) * 4, 0.84, 111 + (i % 2) * 5);
+    collider(B, 0, 0, 0, 2, 1.44, 4.2, 1520, 0.09);
+    B.setAngularDamping(3);
+    cars.push({
+      B,
+      i,
+      speed: 8.5 + rng() * 3,
+      lane: (i - 2) * 4,
+      aim: (i - 2) * 4,
+      brake: false,
+      p: v(),
+      last: 0,
+    });
+  }
+  function local(B) {
+    return v().copy(B.translation()).sub(pos).applyQuaternion(inv);
+  }
+  function update() {
+    const t = time + phase,
+      fade = min(1, time * 0.33);
+    roll = fade * (0.29 * sin(0.74 * t) + 0.068 * sin(1.08 * t));
+    pitch = fade * (0.042 * sin(0.53 * t + 1.5) + 0.013 * sin(0.74 * t));
+    yaw = fade * 0.062 * sin(0.27 * t);
+    ship.setNextKinematicRotation(
+      new Quaternion().setFromEuler(new Euler(pitch, yaw, roll, "YXZ")),
+    );
+    ship.setNextKinematicTranslation(
+      v(
+        2 * fade * sin(t * 0.54),
+        fade * (1.87 * sin(t * 0.53) + 1.15 * sin(t * 0.74)),
+        0,
+      ),
+    );
+  }
+  let stepId = 0;
+  function step(input = null) {
+    time += dt;
+    stepId++;
+    update();
+    pos.copy(ship.translation());
+    q.copy(ship.rotation());
+    inv.copy(q).invert();
+    const threats = [];
+    for (const o of cargo) {
+      o.p = local(o.B);
+      if (o.p.y > -1 && o.p.y < 5) threats.push(o);
+    }
+    for (const b of boxes)
+      if (b.type === "stack" && abs(b.x) < 18)
+        threats.push({ p: b, w: b.w, d: b.d });
+    for (const o of pods) {
+      if (!o.open) {
+        const tilt = o.side * v(0, 1, 0).applyQuaternion(o.B.rotation()).x;
+        const shift = abs(o.p.x - o.x);
+        o.load += dt * max(0, -tilt + 0.024 * shift - 0.035);
+        if (o.load > o.threshold) {
+          world.removeImpulseJoint(o.latch, true);
+          o.open = true;
+          o.lid.applyImpulse(
+            v(-o.side * 270, 0, 0).applyQuaternion(o.B.rotation()),
+            true,
+          );
+        }
+      } else {
+        const iq = new Quaternion().copy(o.B.rotation()).invert();
+        for (const item of o.items)
+          if (
+            abs(
+              v()
+                .copy(item.B.translation())
+                .sub(o.B.translation())
+                .applyQuaternion(iq).x,
+            ) > 2.2
+          )
+            item.released = true;
+      }
+    }
+    for (const c of cars) c.p = local(c.B);
+    for (const c of cars) {
+      let { p, B } = c;
+      if (c.out) continue;
+      if (p.y < -2 || abs(p.x) > 27) {
+        c.out = true;
+        continue;
+      }
+      if (!c.finish && p.z < end && abs(p.x) < 6) c.finish = time;
+      const u = v()
+          .copy(B.linvel())
+          .sub(ship.velocityAtPoint(B.translation()))
+          .applyQuaternion(inv),
+        manual = c.i === 0 && input;
+      if (stepId % 9 === c.i) {
+        let best = Infinity;
+        for (let x = -17; x <= 17; x++) {
+          let cost =
+            abs(x - c.aim) * 0.26 +
+            abs(x - p.x) * 0.53 +
+            abs(x - c.lane) * 0.12 +
+            abs(x) * max(0, 1 - (p.z - end) / 55) * 2.2;
+          for (const o of [...threats, ...cars]) {
+            if (o === c) continue;
+            const dz = p.z - o.p.z;
+            if (dz < -3 || dz > 37) continue;
+            const gap =
+              abs(p.x + (x - p.x) * min(1, max(0.2, dz / 12)) - o.p.x) -
+              (o.w ?? 2) * 0.5;
+            if (gap < 2.4) cost += (2.4 - gap) * (1.4 - dz / 36) * 5;
+          }
+          if (cost < best) {
+            best = cost;
+            c.aim = x;
+          }
+        }
+        if (p.z < end + 19) c.aim = clamp(c.aim, 4);
+        if (abs(u.z) > 2) c.last = time;
+      }
+      const onDeck =
+        p.y < 1.15 &&
+        p.y > -0.15 &&
+        v(0, 1, 0).applyQuaternion(B.rotation()).applyQuaternion(inv).y > 0.45;
+      if (!onDeck) continue;
+      const back = time - c.last > 2.3 && time - c.last < 3.8;
+      if (time - c.last >= 3.8) c.last = time;
+      const dx = manual ? input.turn * 7 : c.aim - p.x,
+        speed = c.finish
+          ? 0
+          : manual
+            ? input.gas * 17
+            : back
+              ? -5
+              : c.speed - min(6, abs(dx) * 0.65),
+        heading = v(0, 0, -1)
+          .applyQuaternion(B.rotation())
+          .applyQuaternion(inv),
+        spin = v().copy(B.angvel()).applyQuaternion(inv);
+      const impulse = v(
+        clamp(dx * 3 - u.x * 2, 8),
+        0,
+        clamp((-speed - u.z) * 2, manual && input.gas === 0 ? 7 : 5.8),
+      )
+        .multiplyScalar(1520 * dt)
+        .applyQuaternion(q);
+      B.applyImpulse(impulse, true);
+      B.applyTorqueImpulse(
+        v(
+          0,
+          dt * (18000 * (heading.x - clamp(dx * 0.095, 0.52)) - 6200 * spin.y),
+          0,
+        ).applyQuaternion(q),
+        true,
+      );
+    }
+    world.step();
+    q.copy(ship.rotation());
+    pos.copy(ship.translation());
+    inv.copy(q).invert();
+    for (const c of cars) {
+      if (c.finish || c.out) continue;
+      if (c.p.y > 0.62 && c.p.y < 1.1) {
+        const U = c.B;
+        const vel = U.linvel();
+        if (vel.y < ship.velocityAtPoint(U.translation()).y + 0.5)
+          U.applyImpulse(v(0, -1520 * dt * 3, 0).applyQuaternion(q), true);
+      }
+    }
+  }
+  return {
+    world,
+    step,
+    cars,
+    cargo,
+    boxes,
+    pods,
+    ship,
+    q,
+    pos,
+    phase,
+    get time() {
+      return time;
+    },
+    get angles() {
+      return [roll, pitch, yaw];
+    },
+  };
+}

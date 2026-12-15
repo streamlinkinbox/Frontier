@@ -18,6 +18,7 @@ export default {
         "ruins.html",
         "steel.html",
         "whiteout.html",
+        "roll.html",
         "specimens-view.html",
       ],
     },
