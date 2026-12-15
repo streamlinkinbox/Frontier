@@ -1,0 +1,341 @@
+import { createRng } from "./rock2/SpatialNoise3D.js";
+// Stylised flexible span for gameplay. Distances along the crossing increase towards -Z.
+export const length = 2080,
+  ds = 16,
+  count = length / ds,
+  dt = 1 / 60,
+  width = 18;
+const { sin, cos, min, max, abs, hypot, PI, floor } = Math,
+  clamp = (x, a = 0, b = 1) => max(a, min(b, x)),
+  smooth = (t) => clamp(t) ** 2 * (3 - 2 * clamp(t)),
+  fixed = (i) => i === 0 || i === 25 || i === 105 || i === count;
+export const laneX = (i) => (i - 2.5) * 6;
+const curve = (a, b, c, d, t) =>
+  b +
+  0.5 *
+    t *
+    (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+export function span(seed) {
+  const r = createRng(seed).float,
+    phase = r() * 6.28,
+    sections = [],
+    nodes = [],
+    cars = [],
+    traffic = [],
+    events = [];
+  let time = 0,
+    force = 0,
+    storm = 0,
+    broken = 0;
+  for (let j = 0; j < 4; j++) {
+    const layout = [
+      [0, 1, -1, 0],
+      [1, 0, 0, -1],
+      [-1, 0, 1, 0],
+      [0, -1, 0, 1],
+    ][(j + seed) % 4];
+    const start = 204 + j * 444 + r() * 46;
+    sections.push({ start, layout: [0, ...layout, 0], end: start + 308 });
+  }
+  function route(s, lane) {
+    for (const a of sections)
+      if (s > a.start && s < a.end)
+        return (
+          a.layout[lane] *
+          8.4 *
+          smooth((s - a.start) / 90) *
+          smooth((a.end - s) / 90)
+        );
+    return 0;
+  }
+  for (let i = 0; i <= count; i++) {
+    const u = abs(i - 65),
+      height = u <= 40 ? 16 + 133 * (u / 40) ** 2 : 149 - (140 * (u - 40)) / 25;
+    nodes.push({
+      x: 0,
+      y: 0,
+      roll: 0,
+      vx: 0,
+      vy: 0,
+      vr: 0,
+      load: 0,
+      torque: 0,
+      h: height,
+      fixed: fixed(i),
+      damage: 0,
+      free: false,
+      cables: [-1, 1].map((side) => ({
+        side,
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        wear: 0,
+        tension: 1,
+        cut: false,
+        fall: 0,
+      })),
+    });
+  }
+  function sample(s, key) {
+    const u = clamp(s / ds, 0, count - 0.00001),
+      i = floor(u);
+    return curve(
+      nodes[max(0, i - 1)][key],
+      nodes[i][key],
+      nodes[i + 1][key],
+      nodes[min(count, i + 2)][key],
+      u - i,
+    );
+  }
+  function point(s, x, h = 0) {
+    const a = sample(s, "roll");
+    return [
+      sample(s, "x") + x * cos(a) - h * sin(a),
+      sample(s, "y") + h * cos(a) + x * sin(a),
+      length / 2 - s,
+    ];
+  }
+  function gap(s) {
+    return nodes[clamp(Math.round(s / ds), 0, count)].free;
+  }
+  for (let i = 0; i < 5; i++) {
+    const lane = 1 + (i % 4);
+    cars.push({
+      i,
+      lane,
+      x: laneX(lane),
+      s: 34 - (i === 4 ? 23 : i * 3),
+      speed: 0,
+      max: 23 + r() * 6,
+      dir: 1,
+      vx: 0,
+      tilt: 0,
+      slip: 0,
+    });
+  }
+  for (let j = 0; j < 31; j++) {
+    let lane = j % 2 ? 0 : 5;
+    traffic.push({
+      i: j,
+      lane,
+      x: laneX(lane),
+      s: 30 + j * 65 + r() * 25,
+      speed: 14 + r() * 7,
+      dir: -1,
+      vx: 0,
+      tilt: 0,
+    });
+  }
+  const all = cars.concat(traffic);
+  function physics() {
+    const front = sin(time * 0.44 + phase);
+    storm = 0.44 + 0.69 * smooth(time / 88) + 0.11 * front + force;
+    force = max(0, force - dt * 0.24);
+    // Tension-only hangers couple the two main cable strings to deck heave and twist.
+    for (let i = 1; i < count; i++) {
+      const a = nodes[i - 1],
+        b = nodes[i],
+        c = nodes[i + 1];
+      if (b.fixed) continue;
+      const envelope = 0.52 + 0.48 * sin((i * PI) / count) ** 2,
+        wind =
+          storm *
+          envelope *
+          (sin(time * 1.17 + i * 0.047 + phase) +
+            0.37 * sin(time * 2.14 - i * 0.14));
+      let lift = 0,
+        moment = 0,
+        pull = 0;
+      for (let k = 0; k < 2; k++) {
+        const wire = b.cables[k],
+          side = wire.side,
+          prev = a.cables[k],
+          next = c.cables[k],
+          edgeY = b.y + side * width * sin(b.roll),
+          edgeX = b.x + side * width * (cos(b.roll) - 1);
+        const stretch = hypot(b.h + wire.y - edgeY, wire.x - edgeX) - b.h;
+        const tension = wire.cut
+          ? 0
+          : max(
+              0,
+              1 +
+                0.145 * stretch +
+                0.035 * (wire.vy - b.vy - side * width * b.vr),
+            );
+        wire.tension = tension;
+        if (!wire.cut) {
+          wire.wear += dt * max(0, tension - 1.27) ** 2 * 1.45;
+          if (wire.wear > 1) {
+            wire.cut = true;
+            broken++;
+            events.push({ i, side, time });
+          }
+        } else
+          wire.fall = min(b.h, wire.fall + dt * min(30, 3 + wire.fall * 3));
+        const lateral = (tension * (wire.x - edgeX)) / max(6, b.h);
+        wire.vx +=
+          dt *
+          (13 * (prev.x + next.x - 2 * wire.x) -
+            0.6 * wire.vx -
+            0.37 * wire.x +
+            wind * 1.4 -
+            lateral * 3);
+        wire.vy +=
+          dt *
+          (15 * (prev.y + next.y - 2 * wire.y) -
+            0.78 * wire.vy -
+            0.64 * wire.y +
+            2.65 * (1 - tension));
+        lift += 4.905 * tension;
+        moment += 0.24 * side * tension;
+        pull += 4.905 * lateral;
+      }
+      const bend = (key) =>
+        (a.free !== b.free ? b[key] : a[key]) +
+        (c.free !== b.free ? b[key] : c[key]) -
+        2 * b[key];
+      b.vx +=
+        dt * (wind * 3.85 + pull + 10 * bend("x") - 0.41 * b.vx - 0.25 * b.x);
+      b.vy +=
+        dt *
+        (lift - 9.81 + 15 * bend("y") - 0.44 * b.vy + wind * 1.92 - b.load);
+      b.vr +=
+        dt *
+        (wind * 0.31 +
+          moment +
+          12 * bend("roll") -
+          0.49 * b.vr -
+          0.46 * b.roll +
+          b.torque);
+      b.load = b.torque = 0;
+      if (b.cables.some((w) => w.cut)) {
+        b.damage += dt * (0.035 + abs(b.roll) * 0.38 + abs(bend("y")) * 0.032);
+        if (b.damage > 1 && !b.free) {
+          b.free = true;
+          for (const w of b.cables)
+            if (!w.cut) {
+              w.cut = true;
+              broken++;
+            }
+        }
+      }
+    }
+    for (const b of nodes) {
+      if (b.fixed) continue;
+      for (const w of b.cables) {
+        w.x += w.vx * dt;
+        w.y += w.vy * dt;
+      }
+      b.y = max(-79, b.y + b.vy * dt);
+      b.x += b.vx * dt;
+      b.roll = clamp(b.roll + dt * b.vr, -1.2, 1.2);
+      if (b.y <= -79) b.vy = 0;
+    }
+  }
+  function drive(o) {
+    if (o.finish) return;
+    if (o.out) {
+      o.fall -= dt * 9.81;
+      o.pos[1] = max(-77, o.pos[1] + dt * o.fall);
+      o.pos[2] -= dt * o.speed * o.dir;
+      return;
+    }
+    const lane = o.lane;
+    let target = laneX(lane);
+    const roll = sample(o.s, "roll"),
+      sway = sample(o.s, "vx");
+    if (o.dir > 0) {
+      for (const a of sections)
+        if (o.s > a.start - 108 && o.s < a.start - 99 && o.chosen !== a) {
+          o.chosen = a;
+          let best = Infinity;
+          for (let j = 1; j <= 4; j++) {
+            const cost =
+              abs(j - lane) * 0.41 +
+              r() * 1.6 +
+              cars.filter(
+                (b) => b !== o && !b.out && b.lane === j && abs(b.s - o.s) < 33,
+              ).length *
+                2;
+            if (cost < best) {
+              best = cost;
+              o.lane = j;
+            }
+          }
+        }
+      let speed = o.max * (1 - 0.31 * abs(roll));
+      for (const other of all)
+        if (
+          !other.out &&
+          other !== o &&
+          other.s > o.s &&
+          other.s - o.s < 12 &&
+          abs(other.x - o.x) < 2.65
+        )
+          speed = min(speed, max(3, other.speed - 2));
+      o.speed += clamp(speed - o.speed, -7 * dt, 5 * dt);
+    }
+    const h = route(o.s, lane),
+      drift =
+        -9.81 * sin(roll) -
+        0.49 * sway +
+        storm * sin(time * 1.53 + o.s * 0.014) * 2.15;
+    o.vx += dt * (drift + clamp((target - o.x) * 3.7 - o.vx * 2.8, -8, 8));
+    o.x += o.vx * dt;
+    if (abs(h) > 0.1 && abs(o.x - target) > 1.93) {
+      o.x = target + Math.sign(o.x - target) * 1.93;
+      o.vx *= -0.33;
+      o.speed *= 0.95;
+    }
+    o.s += dt * o.speed * o.dir;
+    const n = nodes[clamp(Math.round(o.s / ds), 0, count)];
+    n.load += 0.095;
+    n.torque -= o.x * 0.00045;
+    o.tilt += dt * 5 * (drift * 0.026 - o.tilt);
+    o.pos = point(o.s, o.x, route(o.s, o.lane) + 0.82);
+    o.roll = roll + o.tilt;
+    const f = point(o.s + 1, o.x, route(o.s + 1, o.lane)),
+      b = point(o.s - 1, o.x, route(o.s - 1, o.lane));
+    o.pitch = Math.atan2(f[1] - b[1], 2);
+    o.yaw =
+      Math.atan2(b[0] - f[0] - ((2 * o.vx) / max(3, o.speed)) * o.dir, 2) +
+      (o.dir < 0 ? PI : 0);
+    if (gap(o.s) || abs(o.x) > 18 || o.pos[1] < -25) {
+      o.out = true;
+      o.fall = 0;
+    }
+    if (o.s > length - 20) o.finish = time;
+    if (o.dir < 0 && o.s < 0) o.s = length;
+  }
+  function step() {
+    time += dt;
+    physics();
+    for (const o of all) drive(o);
+  }
+  return {
+    step,
+    point,
+    nodes,
+    cars,
+    traffic,
+    all,
+    sample,
+    sections,
+    route,
+    gap,
+    events,
+    gust() {
+      force = 1.8;
+    },
+    get time() {
+      return time;
+    },
+    get storm() {
+      return storm;
+    },
+    get broken() {
+      return broken;
+    },
+  };
+}

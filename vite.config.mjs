@@ -20,6 +20,7 @@ export default {
         "steel.html",
         "whiteout.html",
         "roll.html",
+        "gate.html",
         "specimens-view.html",
       ],
     },
