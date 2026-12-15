@@ -1,3 +1,4 @@
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import * as T from "three";
 import { MarchingCubes } from "three/addons/objects/MarchingCubes.js";
 import { MeshSurfaceSampler } from "three/addons/math/MeshSurfaceSampler.js";
@@ -121,11 +122,16 @@ export function animal(b) {
     mode = { value: 0 },
     action = { value: new T.Vector4() };
   const rig = `uniform float cycle,mode;uniform vec4 action;vec3 pivot(vec3 p,vec2 center,float a){vec2 q=p.xy-center;p.xy=center+mat2(cos(a),sin(a),-sin(a),cos(a))*q;return p;}
- vec3 pose(vec3 p,float jaw,float tail,float ear){bool attack=mode==5.;float t=(attack?action.z:cycle)*6.2831853;bool run=mode==2.||attack;bool walk=mode==1.||run;float B=${b ? "1." : "0."};float front=1.-step(0.,p.x);float side=step(0.,p.z);float ground=1.-smoothstep(.17,.92,p.y);float leg=(1.-jaw)*ground*smoothstep(.18,.49,abs(p.x))*smoothstep(-1.34,-1.02,p.x);float head=(1.-smoothstep(-1.36,-.86,p.x))*max(smoothstep(.4,1.05,p.y),1.-smoothstep(-1.34,-1.12,p.x));float a=t+side*3.14159+front*(run?2.85:1.57);float strength=attack?action.w:1.;float swing=(run?(.28+.11*B):.245)*strength;float lift=max(0.,sin(a))*strength;float bob=walk?-.044*cos(2.*t)*strength:.009*sin(t);float dip=mode==3.?.58+.05*sin(t*2.):.026*sin(t);float show=mode==4.?pow(.5-.5*cos(t),2.):0.;
+ vec3 pose(vec3 p,float jaw,float tail,float ear){bool attack=mode==5.;float t=(attack?action.z:cycle)*6.2831853;bool run=mode==2.||attack;bool walk=mode==1.||run;float B=${b ? "1." : "0."};float front=1.-step(0.,p.x);float side=step(0.,p.z);float ground=1.-smoothstep(.17,.92,p.y);float membrane=step(1.5,jaw);if(membrane>.5)jaw=clamp((.985-p.y)/.12,0.,1.);float leg=(1.-jaw)*(1.-membrane)*ground*smoothstep(.18,.49,abs(p.x))*smoothstep(-1.34,-1.02,p.x);float head=(1.-smoothstep(-1.36,-.86,p.x))*max(smoothstep(.4,1.05,p.y),1.-smoothstep(-1.34,-1.12,p.x));float a=t+side*3.14159+front*(run?2.85:1.57);float strength=attack?action.w:1.;float swing=(run?(.28+.11*B):.245)*strength;float lift=max(0.,sin(a))*strength;float bob=walk?-.044*cos(2.*t)*strength:.009*sin(t);float dip=mode==3.?.58+.05*sin(t*2.):.026*sin(t);float show=mode==4.?pow(.5-.5*cos(t),2.):0.;
  if(attack){dip=action.y;show=action.x;}
  if(tail>.5){p.z+=.257*sin(t)*smoothstep(1.18,1.63,p.x);p.x+=.056*sin(2.*t)*(1.-smoothstep(.5,.98,p.y));}
  else if(walk){p.x+=leg*swing*cos(a);p.y+=leg*lift*(run?.235:.143);p.x+=sin(a)*leg*(1.-ground)*.17*(front-.5);}
- if(B<.5){float skull=max(head,jaw);p=pivot(p,vec2(-1.19,.94),skull*(show*(jaw*2.02-1.08)+dip));}
+ if(B<.5){float skull=max(membrane,max(head,jaw));skull=max(skull,smoothstep(1.18,1.42,p.y)*(1.-smoothstep(-1.29,-.58,p.x)));
+ float liftHead=1.21*show;float dropJaw=.60*smoothstep(0.,.83,show);
+ float gape=mix(-liftHead,dropJaw,jaw);
+ p.z*=1.-.13*show*skull*(1.-smoothstep(1.17,1.4,p.y))*exp(-16.*pow(abs(p.x+1.35),2.));
+ p=pivot(p,vec2(-1.19,.94),skull*(gape+dip));
+ p.y+=skull*show*.13;p.x-=skull*show*.135;}
  else p=pivot(p,vec2(-.75,1.26),head*(dip*(attack?1.:.68)-show*.23));p.z+=head*show*B*.18*sin(3.*t);p.y+=bob*(1.-ground)+ear*.022*sin(4.*t)*smoothstep(1.42,1.65,p.y);p.z*=1.+.018*sin(t)*(1.-ground);return p;}`;
   function material(
     color,
@@ -265,11 +271,17 @@ export function animal(b) {
     iris = material(0x512b13, 0.17),
     gloss = material(0x090704, 0.1),
     hoof = material(b ? 0x241f1b : 0x665753),
-    horn = material(0xb7a384),
+    horn = material(0xc7cbd0, 0.24),
+    steel = material(0x555e65, 0.28),
+    brass = material(0xd19853, 0.31),
     inside = material(0x411e21, 0.61, 1),
     enamel = material(0xe4ce9e, 0.42, 1),
     ear = material(b ? 0x352017 : 0x513c3b, 0.69, 0, 0, 1),
     tail = material(b ? 0x50321e : 0x644c43, 0.77, 0, 1);
+  for (const m of [horn, steel, brass]) {
+    m.metalness = 0.92;
+    m.envMapIntensity = 2.25;
+  }
   if (!b) {
     skin(
       surface([
@@ -281,7 +293,17 @@ export function animal(b) {
     );
     oval(-1.71, 0.882, 0, 0.49, 0.092, 0.446, inside);
     oval(-1.72, 0.94, 0, 0.41, 0.075, 0.32, material(0xb86c72, 0.43, 1));
-    oval(-1.75, 0.869, 0, 0.453, 0.075, 0.413, material(0x502328));
+    oval(-1.75, 0.774, 0, 0.449, 0.107, 0.406, material(0x672835, 0.51));
+    for (let k = 0; k < 6; k++)
+      oval(
+        -1.55 - k * 0.076,
+        0.687,
+        0,
+        0.026,
+        0.024,
+        0.251,
+        material(0x974f4f, 0.56),
+      );
   }
   for (const s of [-1, 1]) {
     const x = b ? -1.527 : -1.387,
@@ -300,17 +322,42 @@ export function animal(b) {
       material(0xffedd3),
     );
     if (b) {
-      sweep(
-        [
-          [-1.29, 1.399, s * 0.28],
-          [-1.34, 1.443, s * 0.469],
-          [-1.37, 1.578, s * 0.569],
-          [-1.372, 1.738, s * 0.561],
-          [-1.414, 1.808, s * 0.51],
-        ],
-        [0.108, 0.083, 0.058, 0.025, 0.001],
-        horn,
-      );
+      const path = [
+        [-1.29, 1.406, s * 0.265],
+        [-1.324, 1.455, s * 0.474],
+        [-1.412, 1.473, s * 0.722],
+        [-1.57, 1.559, s * 0.913],
+        [-1.679, 1.759, s * 0.974],
+        [-1.724, 1.968, s * 0.925],
+      ];
+      sweep(path, [0.132, 0.123, 0.093, 0.065, 0.032, 0.001], horn);
+      const axis = new T.CatmullRomCurve3(path.map((p) => V(...p)));
+      for (const [u, w, len, m] of [
+        [0.075, 0.159, 0.132, steel],
+        [0.144, 0.149, 0.029, brass],
+        [0.195, 0.136, 0.055, steel],
+        [0.304, 0.115, 0.027, steel],
+        [0.47, 0.098, 0.018, steel],
+        [0.62, 0.071, 0.014, brass],
+      ]) {
+        const tangent = axis.getTangentAt(u),
+          pos = axis.getPointAt(u),
+          q = new T.Quaternion().setFromUnitVectors(V(0, 1, 0), tangent);
+        add(
+          new T.CylinderGeometry(w, w * 1.04, len, 36)
+            .applyQuaternion(q)
+            .translate(...pos.toArray()),
+          m,
+        );
+        if (u === 0.075)
+          for (let k = 0; k < 8; k++) {
+            const a = (k * PI) / 4;
+            const bolt = V(cos(a) * w, 0, sin(a) * w)
+              .applyQuaternion(q)
+              .add(pos);
+            oval(...bolt.toArray(), 0.019, 0.019, 0.019, horn);
+          }
+      }
       sweep(
         [
           [-1.16, 1.29, s * 0.292],
@@ -333,6 +380,38 @@ export function animal(b) {
         black,
       );
     } else {
+      // Fan of cheek tissue with continuously blended mandibular weights.
+      const web = [],
+        faces = [];
+      for (let j = 0; j <= 26; j++)
+        for (let i = 0; i <= 14; i++) {
+          const u = i / 14,
+            t = j / 26;
+          web.push(
+            -1.17 - u * (0.33 - 0.12 * sin(PI * t)),
+            0.985 - 0.12 * t,
+            s * (0.32 + 0.109 * u - 0.044 * sin(PI * t)),
+          );
+          const k = j * 15 + i;
+          if (i && j) faces.push(k - 16, k - 15, k, k - 16, k, k - 1);
+        }
+      const cheek = new T.BufferGeometry();
+      cheek.setAttribute("position", new T.Float32BufferAttribute(web, 3));
+      cheek.setIndex(faces);
+      cheek.computeVertexNormals();
+      add(cheek, material(0x883c40, 0.47, 2));
+      const upper = material(0xd5b488, 0.38);
+      sweep(
+        [
+          [-1.873, 0.871, s * 0.347],
+          [-1.911, 0.753, s * 0.356],
+          [-1.951, 0.68, s * 0.352],
+        ],
+        [0.069, 0.052, 0.009],
+        upper,
+      );
+      for (let k = 0; k < 2; k++)
+        oval(-2.092, 0.821, s * (0.062 + k * 0.123), 0.063, 0.102, 0.05, upper);
       oval(-2.125, 1.278, s * 0.273, 0.067, 0.029, 0.052, black, 0.54);
       // Rolled pinna with a recessed concha and narrow attachment at the skull.
       const pinna = new T.BufferGeometry();
@@ -401,6 +480,40 @@ export function animal(b) {
     }
     for (const X of b ? [-0.635, 0.813] : [-0.929, 0.961]) {
       const Z = s * (b ? (X < 0 ? 0.34 : 0.297) : 0.384);
+      if (b) {
+        // Paired toe shells, independent tread blocks and fetlock collar.
+        for (const side of [-1, 1]) {
+          const z = Z + side * 0.069;
+          for (const [y, w, h, d, m] of [
+            [0.025, 0.34, 0.047, 0.131, steel],
+            [0.108, 0.319, 0.139, 0.128, horn],
+            [0.173, 0.25, 0.045, 0.115, steel],
+          ]) {
+            const g = new RoundedBoxGeometry(w, h, d, 3, 0.022),
+              p = g.attributes.position;
+            for (let i = 0; i < p.count; i++)
+              p.setX(i, p.getX(i) + p.getY(i) * 0.37);
+            g.computeVertexNormals();
+            add(g.translate(X - 0.017, y, z), m);
+          }
+          for (const dx of [-0.092, 0.048])
+            oval(X + dx, 0.103, z + side * 0.065, 0.018, 0.018, 0.011, brass);
+        }
+        for (const [y, w, h, m] of [
+          [0.212, 0.126, 0.075, steel],
+          [0.246, 0.128, 0.017, brass],
+          [0.269, 0.113, 0.024, horn],
+        ])
+          add(
+            new T.CylinderGeometry(w * 0.91, w, h, 28).translate(
+              X + 0.032,
+              y,
+              Z,
+            ),
+            m,
+          );
+        continue;
+      }
       for (let i = 0; i < (b ? 2 : 4); i++) {
         const offset = b ? (i - 0.5) * 0.092 : (i - 1.5) * 0.079;
         oval(

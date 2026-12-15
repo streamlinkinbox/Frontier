@@ -102,12 +102,12 @@ export function encounter(b, offset) {
       // Keep clearance for the width of the vehicle until the head releases it.
       const release = 0.76,
         hold = ease(t, hit, 0.645) * (1 - ease(t, release, 0.85));
-      a.gape = Math.max(a.gape, 0.48 * hold);
+      a.gape = Math.max(a.gape, 0.395 * hold);
       const anchor = attack(Math.min(t, release), false),
         mix = ease(t, hit, 0.642),
         flight = Math.max(0, t - release) * 5;
       const mx = anchor.x - 1.19 - 0.96 * Math.cos(anchor.dip),
-        my = 0.87 - 0.96 * Math.sin(anchor.dip);
+        my = 1.005 - 0.96 * Math.sin(anchor.dip);
       car.position.set(
         -3.4 + (mx + 3.4) * mix - 1.86 * flight,
         Math.max(h, h + (my - h) * mix + flight * (1.6 - 4.9 * flight)),
