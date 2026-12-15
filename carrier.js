@@ -260,35 +260,6 @@ function ring(y, w, d, c = 1.6, z = Z, x = X) {
     [-w, -d + c],
   ].map(([a, b]) => V(x + a, y, z + b));
 }
-function slab(y, w, d, h, m, z = Z, x = X, c = 1.6) {
-  const a = ring(y, w, d, c, z, x);
-  skin(m, [a, ring(y + h, w, d, c, z, x)]);
-  const g = new T.ShapeGeometry(
-    new T.Shape(a.map((p) => new T.Vector2(p.x, -p.z))),
-  ).rotateX(-pi / 2);
-  put(g, m, 0, y + h);
-  put(g.clone(), m, 0, -h);
-}
-function gallery(y, w, d, z = Z, x = X) {
-  slab(y - 0.27, w, d, 0.27, steel, z, x);
-  const points = ring(y, w, d, 1.6, z, x);
-  points.forEach((a, i) => {
-    const b = points[(i + 1) % 8];
-    rails(a, b);
-    for (let j = 0; j < a.distanceTo(b); j += 2.6) {
-      const q = a.clone().lerp(b, j / a.distanceTo(b));
-      rod(
-        steel,
-        q,
-        q
-          .clone()
-          .lerp(V(x, y, z), 0.26)
-          .setY(y - 1.85),
-        0.105,
-      );
-    }
-  });
-}
 const doors = [];
 function rounded(w, h, r) {
   const a = w / 2,
@@ -451,16 +422,41 @@ function nearest() {
   return doors.find((d) => cam.position.distanceTo(V(d.x, d.y, d.z)) < 4.5);
 }
 
-skin(paint, [ring(9.8, 12, 32), ring(17, 10, 28)]);
-slab(16.9, 10, 28, 3, paint);
+function slab(y, w, d, h, m, z = Z, x = X, c = 1.6) {
+  const a = ring(y, w, d, c, z, x);
+  skin(m, [a, ring(y + h, w, d, c, z, x)]);
+  const g = new T.ShapeGeometry(
+    new T.Shape(a.map((p) => new T.Vector2(p.x, -p.z))),
+  ).rotateX(-pi / 2);
+  put(g, m, 0, y + h);
+  put(g.clone(), m, 0, -h);
+}
+function gallery(y, w, d, z = Z, x = X) {
+  slab(y - 0.27, w, d, 0.27, steel, z, x);
+  const points = ring(y, w, d, 1.6, z, x);
+  points.forEach((a, i) => {
+    const b = points[(i + 1) % 8];
+    rails(a, b);
+    for (let j = 0; j < a.distanceTo(b); j += 2.6) {
+      const q = a.clone().lerp(b, j / a.distanceTo(b));
+      rod(
+        steel,
+        q,
+        q
+          .clone()
+          .lerp(V(x, y, z), 0.26)
+          .setY(y - 1.85),
+        0.105,
+      );
+    }
+  });
+}
 gallery(5.2, 14.5, 34);
-gallery(10.1, 15, 34);
-gallery(16.2, 14.7, 32);
 for (const s of [-1, 1]) {
   const x = X + s * 6;
   for (const z of [12, 17, 22, 30, 36, 38]) {
     box(steel, x, 2.25, z, 0.22, 4.5, 0.13);
-    for (let j = 0; j < 3; j++) {
+    for (let j = 0; j < 2; j++) {
       if (s < 0 && j === 1 && z === 22) continue;
       const y = 1.9 + j * 5.15;
       box(dark, x - s * (j === 2 ? 0.4 : 0), y, z, 0.24, 1.65, 1.36);
@@ -487,13 +483,13 @@ for (const s of [-1, 1]) {
     route.add(
       new T.QuadraticBezierCurve3(p(0.48, offset - 0.28), p(0.48), p(0.76)),
     );
-    line(p(0.76), p(14.75));
+    line(p(0.76), p(8.65));
     route.add(
-      new T.QuadraticBezierCurve3(p(14.75), p(15.1), p(15.1, offset - 0.35)),
+      new T.QuadraticBezierCurve3(p(8.65), p(15.1), p(9.05, offset - 0.35)),
     );
-    line(p(15.1, offset - 0.35), p(15.1, -1));
+    line(p(9.05, offset - 0.35), p(9.05, -1));
     put(new T.TubeGeometry(route, 320, R, 20), index % 2 ? pale : steel);
-    for (const y of [1.03, 2.05, 6.3, 11.42]) {
+    for (const y of [1.03, 2.05, 6.3]) {
       for (const side of [-1, 1])
         rod(
           paint,
@@ -509,7 +505,7 @@ for (const s of [-1, 1]) {
         rod(dark, p(y - 0.085).add(v), p(y + 0.085).add(v), 0.014, 0.014, 6);
       }
     }
-    for (const y of [2.54, 4.18, 7.3, 9.3, 12.4, 14.4]) {
+    for (const y of [2.54, 4.18, 7.3]) {
       rod(dark, p(y - 0.036), p(y + 0.036), R + 0.018, R + 0.018, 20);
       box(steel, px - s * 0.36, y, z, 0.72, 0.088, 0.108);
     }
@@ -541,8 +537,8 @@ for (const s of [-1, 1]) {
   }
   for (const z of [16, 32]) {
     for (const a of [-0.34, 0.34])
-      rod(pale, V(x + s * 1.1, 0.2, z + a), V(x + s * 1.1, 16.9, z + a), 0.043);
-    for (let y = 0.3; y < 16.9; y += 0.31)
+      rod(pale, V(x + s * 1.1, 0.2, z + a), V(x + s * 1.1, 9.6, z + a), 0.043);
+    for (let y = 0.3; y < 9.6; y += 0.31)
       rod(
         steel,
         V(x + s * 1.1, y, z - 0.34),
@@ -575,74 +571,133 @@ function cap(loop, m) {
   ).rotateX(-pi / 2);
   put(g, m, 0, loop[0].y);
 }
-function bridge(y, w, d, z, x) {
-  const r = Math.min(3.7, d * 0.34);
-  const path = (h, b) => sweep(y + h, w + 2 * b, d + 2 * b, z, x, r + b);
-  const base = path(-0.65, -1.15),
-    sill = path(0.81, 0),
-    lo = path(0.98, 0.04),
-    hi = path(3.12, 0.54),
-    visor = path(3.19, 1.03),
-    roof = path(3.51, 0.74);
-  skin(paint, [base, path(0.21, -0.14), sill]);
-  cap(base, steel);
-  skin(steel, [sill, lo]);
-  skin(glass, [lo, hi]);
-  skin(dark, [hi, visor]);
-  skin(pale, [visor, roof]);
-  cap(roof, steel);
-  lo.forEach((a, i) => {
-    const k = (i + 1) % lo.length,
-      b = lo[k],
-      n = Math.ceil(a.distanceTo(b) / 1.85);
-    rod(dark, a, b, 0.062);
-    rod(steel, hi[i], hi[k], 0.058);
-    for (let j = 0; j < n; j++) {
-      if (i % 11 !== 10 && (i % 11) % 2 !== 0) continue;
-      const A = a.clone().lerp(b, j / n),
-        B = hi[i].clone().lerp(hi[k], j / n);
-      rod(pale, A, B, 0.064);
-      if (n > 1)
-        rod(
-          dark,
-          A.clone().lerp(B, 0.88),
-          A.clone()
-            .lerp(b, 0.68 / n)
-            .setY(y + 1.19),
-          0.021,
-        );
-    }
-  });
+// One long observation room with a continuous sill and a deep glare shield.
+const ceramic = mat(0xd9dfdf),
+  graphite = mat(0x202b32),
+  signal = mat(0xff730e),
+  glazing = mat(0x143341, { roughness: 0.2, metalness: 0.48 });
+function loft(m, ...sections) {
+  const rows = sections.map((v) => sweep(...v));
+  skin(m, rows);
+  cap(rows[0], m);
+  cap(rows.at(-1), m);
 }
-function walkway(y, w, d, z, x) {
-  const outside = sweep(y, w, d, z, x, 4.45),
-    under = outside.map((p) => p.clone().setY(y - 0.23));
-  skin(steel, [under, outside]);
-  cap(outside, steel);
-  cap(under, paint);
-  outside.forEach((a, i) => {
-    const b = outside[(i + 1) % outside.length];
-    for (const h of [0.52, 1.08])
-      rod(pale, a.clone().setY(y + h), b.clone().setY(y + h), 0.035);
-    const n = Math.ceil(a.distanceTo(b) / 1.42);
-    for (let j = 0; j < n; j++) {
-      const p = a.clone().lerp(b, j / n);
-      rod(steel, p, p.clone().setY(y + 1.08), 0.039);
-    }
-  });
+loft(
+  graphite,
+  [9.78, 12.6, 32.4, 25, 25, 2],
+  [10.38, 12.6, 32.4, 25, 25, 2],
+  [11, 10.4, 25, 26, 25, 3],
+);
+loft(
+  paint,
+  [10.38, 10.8, 25, 26, 25, 3],
+  [13.4, 9, 20, 28, 25, 3],
+  [17.6, 10.4, 22, 27, 24, 3],
+);
+// Outboard inclined spine and recessed ventilation slots.
+for (const s of [-1, 1]) {
+  const x = 25 + s * 4.65;
+  for (let j = 0; j < 9; j++)
+    box(graphite, x, 12.1 + j * 0.29, 27, 0.22, 0.125, 8.6);
+  for (const z of [18, 32])
+    loft(
+      ceramic,
+      [10.25, 1.12, 3, z, 25 + s * 5.1, 0.48],
+      [13.2, 1.04, 2.35, z + 3, 25 + s * 4.8, 0.45],
+      [16.6, 1.4, 3.6, z + 1, 23 + s * 6, 0.55],
+    );
 }
-bridge(17.1, 17, 17, 18, 23.6);
-walkway(21.1, 20, 20, 18, 23.6);
-bridge(21.1, 14.8, 15.1, 18, 23.6);
-bridge(17.1, 14, 10, 34, 24.6);
-walkway(21, 16, 12, 34, 24.6);
-slab(20.8, 8, 7.5, 5, paint, 31);
-slab(25.8, 8.6, 8, 0.42, dark, 31);
-for (const z of [29.4, 32.6]) {
-  rod(steel, V(25, 25.8, z), V(25, 27.5, z), 1.54, 1.68, 32);
-  rod(black, V(25, 27.51, z), V(25, 27.55, z), 1.52, 1.52, 32);
+loft(graphite, [15.1, 11.4, 24, 26, 24, 4], [17, 18.6, 34, 22.7, 22.1, 6]);
+loft(
+  ceramic,
+  [16.23, 17.7, 32, 23, 22.4, 5.6],
+  [17.14, 20.6, 36.6, 22, 21.6, 6.5],
+  [18.02, 20.7, 36.7, 22, 21.6, 6.6],
+);
+loft(
+  signal,
+  [18.025, 20.7, 36.7, 22, 21.6, 6.6],
+  [18.18, 20.7, 36.7, 22, 21.6, 6.6],
+);
+const low = sweep(18.19, 19.35, 35.35, 22, 21.6, 6),
+  high = sweep(22.48, 21.2, 37.2, 22, 21.6, 6.9);
+skin(glazing, [low, high]);
+loft(
+  graphite,
+  [18.18, 20.65, 36.65, 22, 21.6, 6.6],
+  [18.42, 19.48, 35.48, 22, 21.6, 6],
+);
+low.forEach((a, i) => {
+  const k = (i + 1) % low.length,
+    b = low[k],
+    n = Math.ceil(a.distanceTo(b) / 3.25);
+  if ((i % 11) % 2 === 1) return;
+  for (let j = 0; j < n; j++)
+    rod(
+      graphite,
+      a.clone().lerp(b, j / n),
+      high[i].clone().lerp(high[k], j / n),
+      0.084,
+      0.075,
+      12,
+    );
+});
+loft(
+  graphite,
+  [22.38, 21.2, 37.2, 22, 21.6, 6.9],
+  [22.62, 23.2, 39.2, 22, 21.6, 7.8],
+);
+loft(
+  ceramic,
+  [22.63, 23.2, 39.2, 22, 21.6, 7.8],
+  [23.09, 22.9, 38.9, 22, 21.6, 7.6],
+  [23.68, 18, 34, 22, 21.6, 5.5],
+);
+// Raked service fin, with a single short crossarm instead of open trusses.
+loft(graphite, [23.66, 8, 15, 28, 24, 3.4], [24.58, 7, 13, 28.5, 24, 3]);
+loft(
+  ceramic,
+  [24.58, 6.8, 12.6, 28.5, 24, 2.8],
+  [28, 5.4, 9.2, 30, 24, 2.4],
+  [36.5, 3.1, 4.8, 33.3, 24, 1.45],
+);
+loft(
+  graphite,
+  [36.51, 3.12, 4.82, 33.3, 24, 1.45],
+  [37.42, 2.92, 4.5, 33.4, 24, 1.3],
+);
+loft(
+  signal,
+  [37.43, 2.92, 4.5, 33.4, 24, 1.3],
+  [37.65, 2.8, 4.4, 33.4, 24, 1.3],
+);
+loft(
+  graphite,
+  [31.45, 5, 6, 31.5, 24, 2],
+  [32.3, 13, 3.1, 31.5, 24, 1.4],
+  [32.48, 13, 3.1, 31.5, 24, 1.4],
+);
+for (const s of [-1, 1]) {
+  rod(
+    steel,
+    V(24 + s * 5.4, 32.4, 31.5),
+    V(24 + s * 5.4, 35, 31.5),
+    0.078,
+    0.04,
+  );
+  for (let j = 0; j < 5; j++)
+    box(
+      graphite,
+      24 + s * (3.22 - 0.055 * j),
+      25.2 + j * 0.28,
+      28.55 + j * 0.14,
+      0.15,
+      0.14,
+      5.2,
+    );
 }
-// Cut metal numerals on island.
+rod(steel, V(24, 37.5, 33.4), V(24, 41, 33.4), 0.15, 0.062);
+put(new T.SphereGeometry(0.14, 16, 12), red, 24, 41, 33.4);
 const seven = new T.Shape(
   [
     [0, 4],
@@ -673,103 +728,7 @@ for (const [shape, u, v] of [
   }).translate(u, v, 0);
   put(g.clone().rotateY(-pi / 2), pale, 18.965, 7.65, 23.45);
 }
-for (const z of [18, 35])
-  for (const s of [-1, 1]) {
-    const x = 25 + s * (z === 18 ? 7.3 : 5.2),
-      y = z === 18 ? 24.8 : 21;
-    rod(paint, V(x, y, z), V(x, y + 1.35, z), 0.7, 0.57);
-    put(new T.SphereGeometry(1.17, 32, 24), pale, x, y + 2.05, z);
-    rod(steel, V(x, y, z - 2), V(x, y + 7, z - 2), 0.092, 0.033);
-  }
-const rotors = [];
-for (const [z, start, h, r] of [
-  [21, 24.7, 21, 2.6],
-  [36, 21, 14, 1.55],
-]) {
-  const p = (i, j) =>
-    V(
-      25 + Math.sign(Math.cos(((i + 0.5) * pi) / 2)) * r * (1 - j * 0.11),
-      start + (h * j) / 7,
-      z + Math.sign(Math.sin(((i + 0.5) * pi) / 2)) * r * (1 - j * 0.11),
-    );
-  for (let j = 0; j < 7; j++)
-    for (let i = 0; i < 4; i++) {
-      const a = p(i, j);
-      rod(steel, a, p(i, j + 1), 0.15, 0.116);
-      rod(paint, a, p(i + 1, j + 1), 0.067);
-      rod(steel, a, p(i + 1, j), 0.09);
-      rod(paint, p(i + 1, j), p(i, j + 1), 0.062);
-    }
-  for (const j of [2, 4, 6]) {
-    const y = start + (h * j) / 7;
-    gallery(y, 8 - j * 0.35, 5, z);
-    for (const s of [-1, 1]) {
-      rod(steel, V(25, y, z), V(25 + s * 6, y, z), 0.14, 0.08);
-      rod(steel, V(25, y - 2, z), V(25 + s * 5, y, z), 0.08);
-      for (let l = 0; l < 3; l++) {
-        const x = 25 + s * (4.5 + l * 0.75);
-        rod(pale, V(x, y, z), V(x, y + 1 + rand() * 3, z), 0.052, 0.018);
-      }
-    }
-  }
-  rod(paint, V(25, start, z), V(25, start + h + 3, z), 0.53, 0.22);
-  const rotor = new T.Group();
-  rotor.position.set(25, start + h + 0.6, z);
-  scene.add(rotor);
-  rotors.push(rotor);
-  for (let i = -8; i <= 8; i++) {
-    const o = new T.Mesh(
-      new T.BoxGeometry(0.36, 1.04, 0.23),
-      i % 4 === 0 ? steel : pale,
-    );
-    o.position.x = i * 0.39;
-    rotor.add(o);
-  }
-  rod(red, V(25, start + h + 3, z), V(25, start + h + 3.36, z), 0.115);
-}
-// Forward service facade, raised seams and conduit runs beneath the overhang.
-for (const y of [0, 5.2, 10.1]) {
-  const z = 9 - (y > 10 ? -0.58 : 0);
-  for (let i = -3; i <= 3; i++) {
-    const x = X + i * 1.12;
-    box(steel, x, y + 2.36, z, 0.041, 4.68, 0.08);
-    if (y < 10) {
-      box(black, x, y + 3.52, z - 0.07, 0.82, 0.59, 0.14);
-      box(pale, x, y + 3.9, z - 0.16, 0.99, 0.065, 0.37);
-      box(steel, x, y + 3.52, z - 0.16, 0.038, 0.6, 0.08);
-    }
-  }
-  for (const k of [-1, 1]) {
-    box(steel, X + k * 2.8, y + 1.53, z - 0.18, 1.52, 1.53, 0.31);
-    for (let i = 0; i < 10; i++)
-      box(pale, X + k * 2.8, y + 0.91 + i * 0.138, z - 0.36, 1.41, 0.064, 0.11);
-  }
-  for (let i = 0; i < 3; i++)
-    rod(
-      paint,
-      V(21, y + 0.4 + i * 0.16, z - 0.18),
-      V(29, y + 0.4 + i * 0.16, z - 0.18),
-      0.058,
-    );
-  box(dark, 25, y + 1.6, z - 0.21, 1.38, 1.75, 0.18);
-  box(paint, 25, y + 1.6, z - 0.34, 1.22, 1.6, 0.12);
-  box(gold, 25, y + 2.04, z - 0.42, 0.42, 0.22, 0.045);
-}
-for (const z of [11, 18, 25, 32, 39])
-  for (const y of [5.2, 10.1, 16.2]) {
-    const x = 17.6;
-    box(steel, x, y + 0.92, z, 0.22, 0.25, 0.34);
-    box(pale, x - 0.12, y + 0.94, z, 0.056, 0.18, 0.3);
-  }
 for (const s of [-1, 1]) {
-  for (const y of [4.76, 9.62, 15.86])
-    for (let k = 0; k < 3; k++)
-      rod(
-        steel,
-        V(X + s * (6.55 + k * 0.16), y, 10),
-        V(X + s * (6.55 + k * 0.16), y, 40),
-        0.062,
-      );
   // Outboard catwalks with flotation canisters and diagonal brackets.
   for (let i = 1; i < stations.length; i++) {
     const a = stations[i - 1],
@@ -812,7 +771,7 @@ for (const [m, gs] of batches) {
 }
 batches.clear();
 const views = [
-  [-28, 29, -19, 24, 18, 23],
+  [-28, 24, -16, 23, 17, 22],
   [-174, 106, -220, 0, 0, 0],
   [-6, 1.8, -32, 23, 12, 21],
   [3, 23, 3, 22, 21, 17],
@@ -899,7 +858,7 @@ renderer.setAnimationLoop((now) => {
       dt,
     );
   }
-  rotors.forEach((o, i) => (o.rotation.y += dt * (0.45 + i * 0.3)));
+
   sun.value
     .set(-0.8, [0.67, 0.16, 1.4][day], [-0.45, 0.53, 0.28][day])
     .normalize();
