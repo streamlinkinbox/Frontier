@@ -59,7 +59,7 @@ function span(preset, z, width, radius) {
   };
 }
 // Keep only the final scalar grid for player queries, not erosion work buffers.
-function sampler({
+export function sampler({
   originX,
   originY,
   originZ,
@@ -155,12 +155,14 @@ export function canyon(seed, n, phase, angle) {
   let sample;
   const rock = (x, y, z) =>
     sample ? sample(x, y, z) : fine(x, y, z, macro(x, y, z));
-  function cliffs() {
+  function cliffs(report = () => {}) {
+    report(62, "Constructing rock volume and arches");
     const grid = evaluateSparseSdf(
       { minX: -91, maxX: 91, minY: -6, maxY: 65, minZ: -278, maxZ: 48 },
       1.04,
       { evalMacro: macro, evalFine: fine, fineDisplacementBound: 6.6 },
     );
+    report(68, "Calculating strata hardness");
     const tool = createPersistentSdfProcessTool(grid, {
       seed,
       rockHardnessType: "sedimentary_hetero",
@@ -172,6 +174,7 @@ export function canyon(seed, n, phase, angle) {
       maxDepositDepth: 0.65,
     });
     tool.bakeStructuralHardnessBand();
+    report(73, "Hydraulic erosion on rock");
     const drops = createLiveRainDropletSwarm(2400),
       grains = createLiveWindParticleSwarm(2200);
     const stats = { rainHits: 0, windHits: 0 };
@@ -188,6 +191,7 @@ export function canyon(seed, n, phase, angle) {
         depositionRate: 0.31,
         groundY: 2,
       }).impactCount;
+    report(78, "Wind abrasion on rock");
     stats.rain = tool.computeChangeMetrics();
     for (let i = 0; i < 36; i++)
       stats.windHits += stepLiveWindParticleSwarm(grains, tool, {
@@ -204,9 +208,15 @@ export function canyon(seed, n, phase, angle) {
     stats.combined = tool.computeChangeMetrics();
     tool.redistance(4.5, 1);
     sample = sampler(grid);
+    report(82, "Extracting rock surfaces");
     const raw = extractDualContourMesh(grid, { qefRegularization: 0.1 });
     return {
       ...removeFloatingSpeckles(raw.positions, raw.indices, raw.crease, 100),
+      grid: Object.fromEntries(
+        Object.entries(grid).filter(
+          ([key, v]) => typeof v === "number" || key === "values",
+        ),
+      ),
       stats,
     };
   }

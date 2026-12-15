@@ -47,6 +47,10 @@ export function ripplePatch(scene, ground, map, angle, terrain) {
   const g = new T.PlaneGeometry(8 * step, 8 * step, segments, segments).rotateX(
     -Math.PI / 2,
   );
+  g.setAttribute(
+    "channel",
+    new T.BufferAttribute(new Float32Array(g.attributes.position.count), 1),
+  );
   const m = ground.material.clone();
   m.customProgramCacheKey = () => "rippleRelief";
   m.onBeforeCompile = (s) => {
@@ -91,6 +95,10 @@ export function ripplePatch(scene, ground, map, angle, terrain) {
           z = v * step - half,
           q = j * (segments + 1) + i;
         g.attributes.position.setXYZ(q, x, height(x, z), z);
+        g.attributes.channel.setX(
+          q,
+          base.channel.getX(Math.round(u) + size * Math.round(v)),
+        );
         const a = u % 1,
           b = v % 1,
           k = Math.floor(u) + size * Math.floor(v),
@@ -110,7 +118,7 @@ export function ripplePatch(scene, ground, map, angle, terrain) {
           }
         }
       }
-    for (const name of ["position", "normal", "color"])
+    for (const name of ["position", "normal", "color", "channel"])
       g.attributes[name].needsUpdate = true;
   };
 }

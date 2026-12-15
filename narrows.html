@@ -3,7 +3,7 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1"
-  /><title>Frontier / 06 — Red Narrows</title>
+  /><title>Frontier / 06 — Rock Formation Editor</title>
   <style>
     * {
       box-sizing: border-box;
@@ -119,12 +119,33 @@
   </style>
   <body data-canyon>
     <header>
-      <a href="./index.html">FRONTIER　/　06</a>
-      <h1>Red Narrows</h1>
+      <a href="./index.html">PROGRESS REPORT　/　06</a>
+      <h1>Rock Formation Editor</h1>
       <button id="entry">DUNE SEA ↗</button>
-      <button id="spring">OASIS ↗</button>
+      <select
+        aria-label="Visit location"
+        id="spring"
+        style="
+          color: white;
+          background: #43271eb8;
+          border: 1px solid #fff9;
+          border-radius: 20px;
+          padding: 7px;
+          font: inherit;
+          letter-spacing: 1px;
+        "
+      >
+        <option value="rock">ARCH TRAIL</option>
+        <option value="erg">DUNE SEA</option>
+        <option value="source">UPPER LAKE</option>
+        <option value="river">INLET RIVER</option>
+        <option value="oasis">OASIS</option>
+        <option value="outlet">OUTLET RIVER</option>
+        <option value="delta">LOWER LAKE</option>
+      </select>
       <button id="palette"><i id="swatch"></i><span></span> ↻</button>
       <button id="mode">AUTO ↻</button>
+      <button id="season">WATER · AUTO</button>
       <div id="mission"></div>
     </header>
     <aside>
@@ -136,10 +157,74 @@
     <div id="guide"></div>
     <footer>
       <b>WASD</b>MOVE　<b>SHIFT</b>FAST　<b>G</b>WALK / FLY　<b>Q E</b>DOWN /
-      UP　<b>F</b>REFILL　<b>T</b>WEATHER　<b>R</b>NEW SEED<br />CLICK OR DRAG
-      TO LOOK　·　ESC RELEASE
+      UP　<b>F</b>REFILL　<b>T</b>WEATHER　<b>H</b>WATER　<b>R</b>NEW SEED<br />CLICK
+      OR DRAG TO LOOK　·　ESC RELEASE
     </footer>
-    <div id="loading">06　/　SCULPTING THE WINDWARD SLOPES…</div>
-    <script type="module" src="./desert.js"></script>
+    <div id="loading">
+      <div style="width: min(90vw, 480px); line-height: 1.8">
+        <strong>FRONTIER　/　PROGRESS REPORT</strong>
+        <div id="loadTime"></div>
+        <progress
+          style="width: 100%; height: 10px; margin: 12px 0"
+          id="buildProgress"
+          max="100"
+          value="1"
+        ></progress>
+        <div
+          id="events"
+          style="
+            max-height: 48vh;
+            overflow: auto;
+            letter-spacing: 1px;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+          "
+        ></div>
+        <button onclick="location.reload()">RETRY</button>
+      </div>
+    </div>
+    <script>
+      (() => {
+        const start = performance.now(),
+          by = (id) => document.getElementById(id),
+          events = by("events");
+        let failed = false;
+        const elapsed = () => ((performance.now() - start) / 1000).toFixed(1);
+        const timer = setInterval(() => {
+          if (!by("loading")) return clearInterval(timer);
+          by("loadTime").textContent =
+            `${by("buildProgress").value}%　·　${elapsed()}s elapsed`;
+        }, 200);
+        window.report = (pct, text) => {
+          if (!by("loading") || failed) return;
+          by("buildProgress").value = pct;
+          const line = `${elapsed()}s　${text}`;
+          events.textContent += line + "\n";
+          events.scrollTop = events.scrollHeight;
+          console.info("[Frontier]", line);
+        };
+        window.loadError = (e) => {
+          if (!by("loading") || failed) return;
+          report(
+            by("buildProgress").value,
+            "STOPPED · " + (e?.message || String(e)),
+          );
+          failed = true;
+          clearInterval(timer);
+          events.style.color = "#ffbc95";
+          console.error(e);
+        };
+        window.addEventListener("error", (e) => {
+          if (e.filename?.includes(location.host))
+            loadError(e.error || e.message);
+        });
+        report(1, "Loading terrain modules…");
+      })();
+    </script>
+    <script type="module">
+      import("./desert.js")
+        .then((m) => m.start(window.report))
+        .catch(window.loadError);
+    </script>
   </body>
 </html>

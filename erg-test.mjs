@@ -75,3 +75,15 @@ console.log(
   after.rain,
   after.h.reduce((a, b) => Math.max(a, b), 0),
 );
+// Sample the actual triangulated bed along the high-water route.
+for (const seed of [73, 74, 75, 76]) {
+  const field = erg(seed, false),
+    { height } = field.bake(321, 2.5, 2);
+  for (let z = -108; z <= 311; z += 0.5) {
+    const y = field.stage(z),
+      bed = height(field.center(z), z);
+    assert(y >= field.stage(z + 0.5));
+    assert(bed < y + 0.78, `dry gap ${seed} ${z}`);
+    assert(bed > y - 5);
+  }
+}

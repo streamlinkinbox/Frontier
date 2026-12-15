@@ -1,12 +1,10 @@
+import { shapeErg } from "./wind-transport.js";
+import { watershed } from "./watershed.js";
 import { canyon } from "./canyon.js";
 import { runoff } from "./rain.js";
 import { createNoise2D } from "simplex-noise";
 import { createRng, smoothstep } from "./rock2/SpatialNoise3D.js";
-import {
-  EvalAsymmetricDuneWave as wave,
-  StepWind,
-  shapeErg,
-} from "./landscape.js";
+import { EvalAsymmetricDuneWave as wave, StepWind } from "./landscape.js";
 const { sin, cos, abs, max, min } = Math;
 export const palettes = [
   ["Ivory", 0xfff4de],
@@ -23,11 +21,7 @@ export function erg(seed, withCanyon = true) {
     angle = rng.range(0.19, 0.67),
     period = rng.range(136, 205),
     wind = rng.range(7, 10);
-  const shore = (x, z) =>
-    Math.hypot((x - 157) * 0.81, (z - 104) * 1.22) +
-    3 * n(x * 0.057, z * 0.057) +
-    1.6 * n(x * 0.104, z * 0.104) -
-    22;
+  const hydro = watershed(n, phase);
   function dune(x, z) {
     const u = (x * cos(angle) - z * sin(angle)) / period,
       v = (z * cos(angle) + x * sin(angle)) / period;
@@ -58,7 +52,8 @@ export function erg(seed, withCanyon = true) {
     );
   }
   // The rendered grid and walker sample the same transported sand layer.
-  function bake(size = 1025, step = 2.5, passes = 36) {
+  function bake(size = 1025, step = 2.5, passes = 36, report = () => {}) {
+    report(8, "Building dune height field");
     const count = size * size,
       arr = () => new Float32Array(count),
       h = arr(),
@@ -113,42 +108,17 @@ export function erg(seed, withCanyon = true) {
         h[id] -= loose;
         state.sand[id] += loose;
       }
-    shapeErg(state, angle, wind, passes);
+    shapeErg(state, angle, wind, passes, report);
     for (let i = 0; i < count; i++) h[i] += state.sand[i];
+    report(54, "Routing storm runoff and sediment");
     const rain = runoff(h, size, step);
-    // A groundwater-fed hollow with shallow shelves and an irregular strandline.
-    for (let j = 0; j < size; j++)
-      for (let i = 0; i < size; i++) {
-        const x = i * step - half,
-          z = j * step - half;
-        if (abs(x - 157) > 109 || abs(z - 104) > 77) continue;
-        const d = shore(x, z),
-          id = i + j * size,
-          bank =
-            3 +
-            max(-4, d * (d < 0 ? 0.26 : 0.115)) +
-            0.34 * n(0.124 * x, 0.124 * z);
-        h[id] = bank + (h[id] - bank) * smoothstep(18, 62, d);
-      }
-    function height(x, z) {
-      const u = (x + half) / step,
-        v = (z + half) / step,
-        i = Math.floor(u),
-        j = Math.floor(v),
-        id = i + j * size,
-        a = u - i,
-        b = v - j;
-      if (i < 0 || j < 0 || i >= size - 1 || j >= size - 1) return dune(x, z);
-      return a + b < 1
-        ? h[id] * (1 - a - b) + a * h[id + 1] + b * h[id + size]
-        : h[id + size + 1] * (a + b - 1) +
-            (1 - b) * h[id + 1] +
-            (1 - a) * h[id + size];
-    }
+    report(59, "Carving channels and lake basins");
+    hydro.carve(h, size, step);
+    const height = readSurface({ size, step, half, h });
     return { rain, height, h, half, step, size, abraded: state.stats.incisedM };
   }
   return {
-    shore,
+    ...hydro,
     bake,
     n,
     wind,
@@ -156,4 +126,23 @@ export function erg(seed, withCanyon = true) {
     angle,
     ...canyon(seed, n, phase, angle),
   };
+}
+
+export function readSurface({ size, step, half, h }) {
+  function height(x, z) {
+    const u = (x + half) / step,
+      v = (z + half) / step,
+      i = Math.floor(u),
+      j = Math.floor(v),
+      id = i + j * size,
+      a = u - i,
+      b = v - j;
+    if (i < 0 || j < 0 || i >= size - 1 || j >= size - 1) return 0;
+    return a + b < 1
+      ? h[id] * (1 - a - b) + a * h[id + 1] + b * h[id + size]
+      : h[id + size + 1] * (a + b - 1) +
+          (1 - b) * h[id + 1] +
+          (1 - a) * h[id + size];
+  }
+  return height;
 }

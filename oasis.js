@@ -1,5 +1,5 @@
 import * as T from "three";
-import { Reflector } from "three/addons/objects/Reflector.js";
+
 const { sin, cos, PI } = Math,
   V = (...a) => new T.Vector3(...a);
 // Mesh strips for recurved, pinnate date palm fronds and grass blades.
@@ -90,33 +90,6 @@ function foliage(r, grass) {
   return g;
 }
 export function oasis(scene, height, shore, r, time) {
-  const pool = new Reflector(new T.PlaneGeometry(80, 56), {
-    textureWidth: 512,
-    textureHeight: 320,
-    clipBias: 0.002,
-  });
-  pool.rotation.x = -PI / 2;
-  pool.position.set(157, 3, 104);
-  scene.add(pool);
-  const m = pool.material;
-  m.uniforms.time = time;
-  m.vertexShader =
-    "varying vec3 pond;\n" +
-    m.vertexShader.replace(
-      "void main() {",
-      "void main(){pond=(modelMatrix*vec4(position,1.)).xyz;",
-    );
-  m.fragmentShader =
-    "varying vec3 pond;uniform float time;\n" +
-    m.fragmentShader
-      .replace(
-        "vec4 base = texture2DProj( tDiffuse, vUv );",
-        `vec2 p=pond.xz;float f=pow(1.-abs(normalize(cameraPosition-pond).y),3.);vec2 wave=sin(p*vec2(4.,8.)+time+sin(p.yx*2.3))+sin(p.yx*15.-time*1.4)*.36;vec4 base=texture2D(tDiffuse,vUv.xy/vUv.w+wave*.0035);`,
-      )
-      .replace(
-        "blendOverlay( base.rgb, color )",
-        "mix(vec3(.012,.225,.196)+.013*wave.x,base.rgb,.26+.61*f)",
-      );
   const trees = [];
   const o = new T.Object3D();
   for (let k = 0; k < 4; k++) {
@@ -192,7 +165,6 @@ export function oasis(scene, height, shore, r, time) {
     }
   }
   return {
-    near: (p) => shore(p.x, p.z) < 3 && p.y < 6,
     blocked: (p) =>
       trees.some((t) => {
         const f = (p.y - t.y) / t.h;
@@ -202,8 +174,5 @@ export function oasis(scene, height, shore, r, time) {
             0.66
         );
       }),
-    update: (p) => {
-      pool.visible = Math.hypot(p.x - 157, p.z - 104) < 380;
-    },
   };
 }
