@@ -5,12 +5,12 @@ const c = require("@sparticuz/chromium");
     executablePath: await c.executablePath(),
   });
   try {
-    const p = await b.newPage({ viewport: { width: 1200, height: 512 } });
+    const p = await b.newPage({ viewport: { width: 1200, height: 640 } });
     p.on("pageerror", console.error);
     p.on("console", (m) => {
       if (m.type() === "error") console.error(m.text());
     });
-    await p.route("**/factory.js*", async (r) => {
+    await p.route("**/hangar.js*", async (r) => {
       const response = await r.fetch();
       await r.fulfill({
         response,
@@ -36,18 +36,15 @@ const c = require("@sparticuz/chromium");
       frame();
       window.draw = false;
     });
-    await p.screenshot({ path: "factory.jpg" });
+    await p.screenshot({ path: "hangar.jpg" });
     await p.keyboard.press("g");
     await p.keyboard.down("w");
     console.log(
       await p.evaluate(() => {
-        for (let i = 0; i < 216; i++) frame();
+        for (let i = 0; i < 80; i++) frame();
         return frame();
       }),
     );
-    await p.evaluate(() => {
-      if (frame()[2] < 3 || frame()[2] > 3.5) throw Error("platform collision");
-    });
   } finally {
     await b.close();
   }

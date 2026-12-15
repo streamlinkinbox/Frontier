@@ -7,11 +7,11 @@ const server = await createServer({
   },
   plugins: [
     {
-      name: "factory-preview",
+      name: "hangar-preview",
       configureServer(vite) {
         vite.middlewares.use((req, res, next) => {
           if (req.url.split("?")[0] === "/")
-            req.url = req.url.replace("/", "/factory.html");
+            req.url = req.url.replace("/", "/hangar.html");
           next();
         });
       },
