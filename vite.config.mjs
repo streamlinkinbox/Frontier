@@ -15,6 +15,7 @@ export default {
         "tunnel.html",
         "root-collapse.html",
         "ashfall.html",
+        "ruins.html",
       ],
     },
   },

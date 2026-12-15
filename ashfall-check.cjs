@@ -24,7 +24,7 @@ const c = require("@sparticuz/chromium");
               "renderer.render(scene, camera);",
               "if(window.draw)renderer.render(scene, camera);",
             ) +
-          "\nwindow.run=n=>{while(n--){window.draw=!n;window.tick(last+40)}return [car.p.z,sim.stats,car.state]}",
+          "\nwindow.run=n=>{while(n--){window.draw=!n;window.tick(last+40)}return [car.p.z,sim.stats,car.state,camera.position.z]}",
       });
     });
     await p.goto("http://localhost:5189/?seed=74");
@@ -34,6 +34,9 @@ const c = require("@sparticuz/chromium");
     console.log(await p.evaluate(() => run(1)));
     await p.screenshot({ path: "ashfall.jpg" });
     await p.keyboard.down("w");
+    const free = await p.evaluate(() => run(12));
+    if (free[2] !== "ready" || free[3] >= 5) throw Error("camera");
+    await p.keyboard.press("Enter");
     console.log(await p.evaluate(() => run(75)));
     await p.screenshot({ path: "crossing.jpg" });
     const result = await p.evaluate(() => run(450));

@@ -1,3 +1,4 @@
+import { observer } from "./observer.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { simulation, nx, nz, top, cell, finish } from "./impact.js";
@@ -372,9 +373,19 @@ for (const s of [-1, 1]) {
 }
 const keys = new Set();
 let view = 0;
+camera.position.set(0, 3.1, 5);
+camera.lookAt(0, 11.2, -34);
+const fly = observer(
+  camera,
+  renderer.domElement,
+  keys,
+  () => car.state === "ready",
+);
 function start() {
   if (car.state === "ready") {
     // Preview duration must not change the race seed's starting conditions.
+    $("controls").textContent =
+      "WASD DRIVE · SPACE BRAKE · C VIEW · V OBSERVE · R NEW SEED";
     sim = simulation(seed, event);
     car = sim.car;
     ground.attributes.burn.array = sim.burn;
@@ -386,13 +397,14 @@ function start() {
     $("msg").innerHTML = "";
   } else if (car.state !== "running") location.search = "?seed=" + seed;
 }
-$("msg").innerHTML = "<button>ENTER　 /　 CROSS THE PLAIN　 ·　 720 M</button>";
+$("msg").innerHTML = "<button>ENTER　 /　 OPTIONAL RACE</button>";
 $("msg").onclick = start;
 onkeydown = (e) => {
   keys.add(e.code);
   if (e.repeat) return;
-  if (e.code === "Enter" || (e.code === "KeyW" && car.state === "ready"))
-    start();
+  if (e.code === "KeyV" && car.state !== "ready")
+    location.search = "?seed=" + seed;
+  if (e.code === "Enter") start();
   if (e.code === "KeyC") view = 1 - view;
   if (e.code === "KeyR")
     location.search = "?seed=" + crypto.getRandomValues(new Uint32Array(1))[0];
@@ -425,8 +437,14 @@ function pov(dt) {
       );
   }
   if (ready) {
-    camera.position.set(0, 3.1, 5);
-    camera.lookAt(0, 11.2, -34);
+    camera.position.add(fly(dt));
+    camera.position.y = max(
+      camera.position.y,
+      sim.height(camera.position.x, camera.position.z) + 0.45,
+    );
+    p.set(camera.position.x, 0, camera.position.z);
+    $("hud").textContent = "FREE CAMERA";
+    return;
   } else {
     const forward = V(sin(car.yaw), 0, -cos(car.yaw));
     camera.position.copy(p).addScaledVector(forward, view ? -1 : -9.2);
