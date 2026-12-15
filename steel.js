@@ -1,0 +1,551 @@
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { Sky } from "three/addons/objects/Sky.js";
+import * as T from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { steel, districts } from "./steel-world.js";
+import { observer } from "./observer.js";
+import { createRng } from "./rock2/SpatialNoise3D.js";
+const seed =
+    +new URLSearchParams(location.search).get("seed") ||
+    crypto.getRandomValues(new Uint32Array(1))[0],
+  r = createRng(seed ^ 318).float,
+  scene = new T.Scene(),
+  cam = new T.PerspectiveCamera(62, 1, 0.12, 2400),
+  renderer = new T.WebGLRenderer({ antialias: true }),
+  V = (...a) => new T.Vector3(...a),
+  { abs, cos, sin, PI } = Math;
+document.body.append(renderer.domElement);
+renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));
+onresize = () => {
+  cam.aspect = innerWidth / innerHeight;
+  cam.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+};
+onresize();
+scene.background = new T.Color(0xcddbe3);
+scene.fog = new T.FogExp2(scene.background, 0.00265);
+const sun = new T.DirectionalLight(0xffebc8, 2.36);
+scene.add(new T.HemisphereLight(0xebf5ff, 0x998778, 1.65), sun, sun.target);
+sun.position.set(-80, 115, 46);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFSoftShadowMap;
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, {
+  left: -85,
+  right: 85,
+  bottom: -85,
+  top: 85,
+  far: 325,
+});
+sun.shadow.normalBias = 0.043;
+const gray = 0x526273,
+  iron = 0x293742,
+  gold = 0xf5a820,
+  rust = 0xb54824,
+  floor = 0xaea99d,
+  glass = 0x47778c,
+  black = 0x151c23,
+  white = 0xe3e6df,
+  teams = [0xdf3830, 0x28b4ba, 0xffb013, 0xf3eee0, 0x6171d5];
+const cube = new T.BoxGeometry(),
+  trim = new RoundedBoxGeometry(1, 1, 1, 1, 0.04),
+  tube = new T.CylinderGeometry(0.5, 0.5, 1, 12),
+  obj = new T.Object3D(),
+  batches = new Map(),
+  mat = new T.MeshStandardMaterial({ roughness: 0.69 }),
+  clear = new T.MeshStandardMaterial({
+    color: glass,
+    transparent: true,
+    opacity: 0.54,
+  });
+function block(x, y, z, w, h, d, c, rot = 0, g = cube) {
+  obj.position.set(x, y, z);
+  obj.rotation.set(0, 0, rot);
+  obj.scale.set(w, h, d);
+  obj.updateMatrix();
+  const key = [Math.floor(x / 140), Math.floor(z / 140), g.id].join();
+  if (!batches.has(key)) batches.set(key, { g, list: [] });
+  batches.get(key).list.push([obj.matrix.clone(), new T.Color(c)]);
+}
+function group(x = 0, y = 0, z = 0) {
+  const o = new T.Group();
+  scene.add(o);
+  o.position.set(x, y, z);
+  return o;
+}
+const mats = new Map();
+function part(o, x, y, z, w, h, d, c, g = trim) {
+  if (!mats.has(c))
+    mats.set(
+      c,
+      new T.MeshStandardMaterial({
+        color: c,
+        roughness: 0.47,
+        metalness: 0.24,
+      }),
+    );
+  const m = new T.Mesh(g, mats.get(c));
+  o.add(m);
+  m.position.set(x, y, z);
+  m.scale.set(w, h, d);
+  m.castShadow = m.receiveShadow = true;
+  return m;
+}
+function line(m, a, b) {
+  m.position.lerpVectors(a, b, 0.5);
+  m.scale.y = a.distanceTo(b);
+  m.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize());
+}
+function tower(x, y, z, w, d, n, zone, i, j, high) {
+  let steelwork = zone === 0 || zone === 3,
+    c = steelwork ? iron : 0x888981,
+    top = y + 6,
+    deep = y - n * 6;
+  // Slab pour joints, tied reinforcement stock and perimeter edge protection.
+  for (let k = -5; k <= 5; k++) {
+    block(x + (k * w) / 11, y + 0.005, z, 0.035, 0.01, d, gray);
+    block(x, y + 0.005, z + (k * d) / 11, w, 0.01, 0.042, gray);
+  }
+  for (let k = -2; k <= 2; k++) {
+    let X = x + k * w * 0.19;
+    for (const s of [-1, 1]) {
+      const Z = z + s * d * 0.32;
+      if (j || k % 2) {
+        for (let a = -2; a <= 2; a++)
+          for (let b = 0; b < 3; b++)
+            block(
+              X + 0.23 * a,
+              y + 0.12 + 0.21 * b,
+              Z,
+              0.19,
+              0.19,
+              9,
+              zone === 1 ? rust : gray,
+            );
+        for (let a of [-3, 3]) block(X, y + 0.35, Z + a, 1.23, 0.7, 0.1, gold);
+      }
+    }
+  }
+  if (deep > 0) block(x, deep / 2, z, w * 0.94, deep, d * 0.94, gray);
+  for (let k = 0; k < n; k++) {
+    let h = y - k * 6;
+    if (h < -12) break;
+    block(
+      x,
+      h - 0.26,
+      z,
+      w,
+      0.52,
+      d,
+      new T.Color(floor).multiplyScalar(0.76 + r() * 0.25),
+    );
+    for (let s of [-1, 1]) {
+      block(x, h - 0.66, z + s * (d / 2 - 0.55), w, 0.36, 0.38, c);
+      if ((zone === 2 || (zone === 0 && k > 5)) && k > 0 && r() > 0.18) {
+        block(x, h + 2.65, z + s * (d / 2 - 0.6), w * 0.97, 5.26, 0.12, glass);
+        block(x, h + 1, z + s * (d / 2 - 0.49), w * 0.97, 0.12, 0.1, iron);
+      }
+    }
+  }
+  for (let a = -2; a <= 2; a++)
+    for (let b = -2; b <= 2; b++) {
+      let X = x + a * w * 0.19,
+        Z = z + b * d * 0.205;
+      block(X, top / 2 - 6, Z, steelwork ? 0.28 : 1.1, top + 12, 1.1, c);
+      if (steelwork)
+        for (let s of [-1, 1])
+          block(X, top / 2 - 6, Z + s * 0.51, 1.1, top + 12, 0.12, c);
+      else
+        for (const s of [-1, 1])
+          block(X + s * 0.32, top + 0.68, Z, 0.07, 1.5, 0.07, rust);
+      if (!j) {
+        block(X, y + 0.12, Z, 1.55, 0.24, 1.46, gray);
+        block(X, y + 1, Z, 1.14, 0.34, 1.16, gold);
+      }
+    }
+  for (const s of [-1, 1]) {
+    if (zone === 2 || zone === 0)
+      for (let u = -10; u <= 10; u++)
+        block(
+          x + u * w * 0.047,
+          y / 2,
+          z + s * (d / 2 - 0.37),
+          0.16,
+          y,
+          0.19,
+          gray,
+        );
+    if (s === 1)
+      for (let k = 0; k < 5; k++) {
+        let Z = z + (k - 2) * d * 0.205;
+        block(x, y + 5.65, Z, w, 0.18, 0.54, c);
+        block(x, y + 5.29, Z, w, 0.62, 0.13, c);
+        block(x, y + 4.95, Z, w, 0.14, 0.54, c);
+        if (!j && s === 1)
+          for (let a = -2; a <= 2; a++) {
+            const X = x + a * w * 0.19;
+            for (const side of [-1, 1]) {
+              block(X + side * 0.54, y + 5.24, Z, 0.69, 0.71, 0.19, gray);
+              for (const u of [-1, 1])
+                for (const t of [-1, 1])
+                  block(
+                    X + side * 0.54 + u * 0.23,
+                    y + 5.24 + t * 0.22,
+                    Z,
+                    0.084,
+                    0.084,
+                    0.25,
+                    white,
+                  );
+            }
+            if (k < 4) {
+              block(X, y + 5.65, Z + d * 0.1025, 0.4, 0.16, d * 0.205, c);
+              block(X, y + 5.36, Z + d * 0.1025, 0.13, 0.51, d * 0.205, c);
+              block(X, y + 5.08, Z + d * 0.1025, 0.4, 0.11, d * 0.205, c);
+            }
+          }
+      }
+    for (let k = -3; k <= 3; k++) {
+      const Z = z + k * 12;
+      block(x + s * (w / 2 - 0.3), y + 0.65, Z, 0.13, 1.32, 0.13, rust);
+      block(x + s * (w / 2 - 0.3), y + 1.25, Z, 0.11, 0.1, 12, gold);
+    }
+  }
+  if (high) {
+    for (let k = 1; k <= high; k++) {
+      block(x, y + k * 6 - 0.25, z, w, 0.5, 43, floor);
+      for (let a = -2; a <= 2; a++)
+        for (let b = -1; b <= 1; b++)
+          block(
+            x + a * w * 0.19,
+            y + 6 * k - 3,
+            z + b * d * 0.205,
+            1.1,
+            6,
+            1.1,
+            c,
+          );
+    }
+  }
+  if (j) {
+    const X = x + j * w * 0.23;
+    block(X, y + 7, z, 12, 14, 19, 0x898378);
+    for (let k = 0; k < 9; k++)
+      block(X - 4 + k, y + 14.9, z, 0.08, 1.9, 0.08, rust);
+  }
+  if (zone === 5)
+    for (let k = 0; k < 14; k++)
+      block(
+        x + (r() - 0.5) * w,
+        1,
+        z + 60 + r() * 12,
+        1.55,
+        6,
+        1.55,
+        floor,
+        0,
+        tube,
+      );
+}
+function crane(x, y, z, i) {
+  let X = x + (x > 0 ? 30 : -30),
+    s = x > 0 ? -1 : 1,
+    h = y + 39,
+    C = i % 3 ? gold : rust;
+  for (const a of [-1, 1])
+    for (const b of [-1, 1])
+      block(X + a * 1.7, h / 2, z + b * 1.7, 0.26, h, 0.26, C);
+  for (let k = 0; k < h; k += 4)
+    for (const a of [-1, 1]) {
+      block(X, k, z + a * 1.7, 3.6, 0.16, 0.18, C);
+      block(X, k + 2, z + a * 1.7, 0.18, 5.25, 0.18, C, a * 0.705);
+      block(X + a * 1.7, k, z, 0.18, 0.18, 3.6, C);
+    }
+  for (let k = -4; k <= 15; k++) {
+    let u = X + s * k * 4;
+    for (const a of [-1, 1]) {
+      block(u, h, z + a * 1.3, 4.1, 0.22, 0.22, C);
+      block(u, h + 1, z + a * 1.3, 0.16, 4.48, 0.16, C, a * 1.107);
+    }
+    block(u, h + 2, z, 4.1, 0.25, 0.25, C);
+  }
+  block(X, h + 6, z, 0.64, 12, 0.67, C);
+  for (const l of [-14, 26, 57])
+    block(
+      X + (s * l) / 2,
+      h + 7,
+      z,
+      0.11,
+      Math.hypot(l, 10),
+      0.11,
+      iron,
+      Math.atan2(s * l, 10),
+    );
+  for (let k = 0; k < 5; k++)
+    block(X - s * (11 + k * 1.3), h - 1, z, 1.22, 3, 3, gray);
+  block(X + s * 3, h - 1.6, z, 3, 2.9, 3, white);
+  block(X + s * 3, h - 1.3, z, 3.1, 1.6, 3.1, glass);
+  const cargo = group(),
+    trolley = group(),
+    ropes = [];
+  for (let k = -2; k <= 2; k++)
+    part(cargo, 0, 0, k * 0.75, 12, 1.44, 0.69, gray);
+  for (const a of [-1, 1]) {
+    part(cargo, a * 4, 0, 0, 0.22, 1.55, 4, gold);
+    ropes.push(part(scene, 0, 0, 0, 0.085, 1, 0.085, black, cube));
+  }
+  part(trolley, 0, 0, 0, 3, 1, 3, iron);
+  return { cargo, trolley, ropes };
+}
+// Merge fittings once per assembly type, then instance intact assemblies by block.
+const templates = new Map();
+function assembly(key, x, y, z, tilt, make) {
+  if (!templates.has(key)) {
+    const list = [];
+    make((x, y, z, w, h, d, c, angle = 0) => {
+      let g = cube.clone().scale(w, h, d).rotateX(angle).translate(x, y, z);
+      const arr = [];
+      const col = new T.Color(c);
+      for (let i = 0; i < 24; i++) arr.push(col.r, col.g, col.b);
+      g.setAttribute("color", new T.Float32BufferAttribute(arr, 3));
+      list.push(g);
+    });
+    templates.set(key, mergeGeometries(list));
+  }
+  const g = templates.get(key),
+    name = "unit" + key + Math.floor(z / 140);
+  if (!batches.has(name)) batches.set(name, { g, list: [] });
+  const list = batches.get(name).list,
+    o = new T.Object3D();
+  o.position.set(x, y, z);
+  o.rotation.x = tilt;
+  o.updateMatrix();
+  const entry = [o.matrix.clone(), new T.Color(white), o];
+  list.push(entry);
+  return o;
+}
+const fitting = new T.MeshStandardMaterial({ vertexColors: true });
+function draw(type, ...a) {
+  const [x, y, z, w, h, d, c] = a;
+  switch (type) {
+    case "tower":
+      return tower(...a);
+    case "block":
+      return block(...a);
+    case "crane":
+      return crane(...a);
+    case "receive":
+      block(x, y - 0.16, z, w, 0.32, 6, gray);
+      block(x, y - 0.33, z + 3, w, 0.34, 0.18, gold);
+      for (let i = 3; i < w; i += 7)
+        block(x - w / 2 + i, y - 1, z, 0.21, 1.9, 5.5, iron);
+      break;
+    case "ramp":
+      part(scene, x, y, z, w, h, d, floor, cube).rotation.x = c;
+      break;
+    case "deck":
+      return assembly(w ? "damaged" : "deck", x, y + 0.25, z, 0.1, (add) => {
+        for (let k = -5; k <= 5; k++)
+          add(k, 0, 0, 0.98, 0.32, 8, w ? rust : gray);
+        add(0, 0.16, -3.82, 11, 0.04, 0.32, gold);
+        for (const side of [-1, 1]) {
+          let u = side * 5.25;
+          add(u, -0.39, 0, 0.23, 0.5, 8, iron);
+          for (let j = -3; j <= 3; j += 2) {
+            add(u, 0.69, j, 0.095, 1.38, 0.095, gold);
+            add(u, 0.18, j, 0.26, 0.16, 0.24, iron);
+          }
+          for (let k = 1; k <= 2; k++)
+            add(u, k * 0.66, 0, 0.09, 0.09, 7.4, gold);
+        }
+      });
+    case "leg":
+      return assembly("leg", x, y, z, 0, (add) => {
+        add(0, 0, 0, 0.32, 6, 0.32, gold);
+        add(0, 0.33, -2.2, 0.19, 6.8, 0.19, gray, -0.71);
+        add(0, -2.88, 0, 0.62, 0.22, 0.62, iron);
+        for (let i = -2; i <= 2; i++) add(0, i, 0, 0.39, 0.1, 0.39, iron);
+      });
+    case "pane": {
+      let m = part(scene, x, y, z, w || 9, 4.8, 0.1, glass, cube);
+      m.material = clear;
+      return m;
+    }
+    case "car": {
+      const o = group(),
+        C = teams[x];
+      part(o, 0, 0, 0, 1.96, 0.66, 4.25, C);
+      part(o, 0, 0.53, 0.23, 1.63, 0.67, 2, black);
+      part(o, 0, 0.89, 0.24, 1.56, 0.11, 1.72, C);
+      part(o, 0, 0.64, 1.94, 2, 0.11, 0.4, iron);
+      for (const s of [-1, 1]) {
+        part(o, s * 0.66, 0.43, 1.94, 0.11, 0.42, 0.14, iron);
+        part(o, s * 0.61, 0.1, 2.13, 0.65, 0.15, 0.058, 0xff3322);
+        part(o, s * 0.61, 0.13, -2.13, 0.64, 0.14, 0.05, white);
+        for (const k of [-1, 1]) {
+          part(
+            o,
+            s * 0.97,
+            -0.39,
+            k * 1.5,
+            0.87,
+            0.39,
+            0.87,
+            black,
+            tube,
+          ).rotation.z = PI / 2;
+          part(
+            o,
+            s * 1.18,
+            -0.39,
+            k * 1.5,
+            0.44,
+            0.05,
+            0.44,
+            gray,
+            tube,
+          ).rotation.z = PI / 2;
+        }
+      }
+      return o;
+    }
+  }
+}
+steel(seed, draw).then((sim) => {
+  for (let i = 0; i < 520; i++) {
+    let x = (r() < 0.5 ? -1 : 1) * (184 + r() * 650),
+      z = 300 - r() * 3600,
+      h = 44 + r() ** 2 * 390,
+      w = 26 + r() * 47;
+    block(x, h / 2, z, w, h, w, 0x64798a);
+    for (let j = 0; j < h; j += 9)
+      block(x, j, z, w + 0.52, 1.5, w + 0.52, 0x87949b);
+    block(x, h + 4, z, w * 0.51, 8, w * 0.69, gray);
+  }
+  block(0, -14, -1400, 4000, 1, 5000, gray);
+  for (const { g, list } of batches.values()) {
+    const m = new T.InstancedMesh(
+      g,
+      g.attributes.color ? fitting : mat,
+      list.length,
+    );
+    list.forEach(([matrix, color], i) => {
+      m.setMatrixAt(i, matrix);
+      m.setColorAt(i, color);
+      const unit = list[i][2];
+      if (unit)
+        unit.userData.release = () => {
+          m.setMatrixAt(i, new T.Matrix4().makeScale(0, 0, 0));
+          m.instanceMatrix.needsUpdate = true;
+          unit.add(new T.Mesh(g, fitting));
+          scene.add(unit);
+          delete unit.userData.release;
+        };
+    });
+    m.receiveShadow = m.castShadow = true;
+    scene.add(m);
+  }
+  batches.clear();
+  const sky = new Sky();
+  sky.scale.setScalar(1600);
+  sky.material.uniforms.sunPosition.value.copy(sun.position).normalize();
+  sky.material.uniforms.cloudCoverage.value = 0.36;
+  sky.material.uniforms.turbidity.value = 4;
+  scene.add(sky);
+  const keys = new Set(),
+    fly = observer(cam, renderer.domElement, keys);
+  let follow = -1,
+    run = false,
+    slow = false,
+    zone = 0;
+  function visit(i) {
+    follow = -1;
+    zone = (i + 6) % 6;
+    const row = sim.rows.find((b) => b.zone === zone);
+    cam.position.set(-47, row.y + 29, row.z + 78);
+    cam.lookAt(5, row.y + 1, row.z - 12);
+  }
+  visit(0);
+  onkeydown = (e) => {
+    keys.add(e.code);
+    if (e.repeat) return;
+    if (e.code === "Space") run = !run;
+    if (e.key === "Enter") location.search = "?seed=" + seed;
+    if (e.key === "t") slow = !slow;
+    if (e.key === "r")
+      location.search =
+        "?seed=" + crypto.getRandomValues(new Uint32Array(1))[0];
+    if ("012345".includes(e.key)) follow = Number(e.key) - 1;
+    if (e.key === "[") visit(zone - 1);
+    if (e.key === "]") visit(zone + 1);
+    if ("wasdqe".includes(e.key)) follow = -1;
+  };
+  onkeyup = (e) => keys.delete(e.code);
+  onblur = () => keys.clear();
+  function sync(o, B) {
+    o.userData.release?.();
+    o.position.copy(B.translation());
+    o.quaternion.copy(B.rotation());
+  }
+  let last = performance.now(),
+    debt = 0;
+  renderer.setAnimationLoop((now) => {
+    let dt = Math.min(0.12, (now - last) / 1000);
+    last = now;
+    if (run) debt += dt * (slow ? 0.25 : 1);
+    while (debt >= 1 / 60) {
+      sim.step();
+      debt -= 1 / 60;
+    }
+    for (const c of [...sim.cars, ...sim.parts]) sync(c.display, c.B);
+    for (const {
+      display: { cargo, trolley, ropes },
+      B,
+      A,
+      y,
+      z,
+    } of sim.machines) {
+      sync(cargo, B);
+      trolley.position.set(A.translation().x, y + 38.4, z);
+      ropes.forEach((m, i) =>
+        line(
+          m,
+          trolley.position.clone().add(V(i - 0.5, 0, 0)),
+          V(i ? 4 : -4, 0.75, 0)
+            .applyQuaternion(cargo.quaternion)
+            .add(cargo.position),
+        ),
+      );
+    }
+    if (follow >= 0) {
+      let p = sim.cars[follow].display.position;
+      cam.position.copy(p).add(V(-3, 3.6, 10));
+      cam.lookAt(p.x, p.y, p.z - 6);
+    } else cam.position.add(fly(dt).multiplyScalar(2));
+    const pos = cam.position;
+    sky.position.copy(pos);
+    sky.material.uniforms.time.value = sim.time;
+    sun.target.position.copy(pos);
+    sun.position.copy(pos).add(V(-80, 115, 46));
+    const row = sim.rows[Math.max(0, Math.min(20, Math.round(-pos.z / 140)))];
+    document.querySelector("span").textContent =
+      districts[row.zone].toUpperCase() +
+      "　 /　 " +
+      Math.round(pos.y) +
+      " M　 ·　 " +
+      seed;
+    document.querySelector("aside").innerHTML =
+      (run ? (slow ? "¼ SPEED" : "LIVE") : "PAUSED") +
+      "　" +
+      sim.time.toFixed(1) +
+      " S<br>" +
+      sim.cars
+        .map(
+          (c) =>
+            `<span style="color:#${teams[c.i].toString(16)}">●</span>　0${c.i + 1}　${c.out ? "OUT" : c.finish ? c.finish.toFixed(1) + " S" : Math.round(3210 + c.B.translation().z) + " M"}`,
+        )
+        .join("<br>");
+    renderer.render(scene, cam);
+  });
+});

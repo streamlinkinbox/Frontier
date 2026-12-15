@@ -16,6 +16,7 @@ export default {
         "root-collapse.html",
         "ashfall.html",
         "ruins.html",
+        "steel.html",
       ],
     },
   },

@@ -1,0 +1,413 @@
+import R from "@dimforge/rapier3d-compat";
+import { Vector3 as V, Quaternion as Q } from "three";
+import { createRng } from "./rock2/SpatialNoise3D.js";
+const { sin, cos, abs, min, max, round } = Math,
+  clamp = (x, m) => max(-m, min(x, m)),
+  v = (...a) => new V(...a),
+  dt = 1 / 60;
+export const districts = [
+  "Crown Heights",
+  "Concrete Forest",
+  "Glass District",
+  "Crane Valley",
+  "Collapse Zone",
+  "Ground Zero",
+];
+export async function steel(seed, draw = () => {}) {
+  await R.init();
+  const w = new R.World(v(0, -9.81, 0)),
+    r = createRng(seed).float,
+    staticBody = w.createRigidBody(R.RigidBodyDesc.fixed()),
+    cars = [],
+    machines = [],
+    decks = [],
+    rows = [],
+    parts = [],
+    panes = new Map();
+  w.timestep = dt;
+  function body(x, y, z, kin = false) {
+    return w.createRigidBody(
+      (kin
+        ? R.RigidBodyDesc.kinematicPositionBased()
+        : R.RigidBodyDesc.dynamic()
+      ).setTranslation(x, y, z),
+    );
+  }
+  function box(x, y, z, a, b, c, B = staticBody, angle = 0, mass = 0) {
+    let d = R.ColliderDesc.cuboid(a / 2, b / 2, c / 2)
+      .setTranslation(x, y, z)
+      .setRotation(new Q().setFromAxisAngle(v(1, 0, 0), angle))
+      .setFriction(0.35);
+    if (mass) d.setMass(mass);
+    return w.createCollider(d, B);
+  }
+  function solid(x, y, z, a, b, c, color) {
+    box(x, y, z, a, b, c);
+    draw("block", x, y, z, a, b, c, color);
+  }
+  function link(a, b, p, q, len) {
+    return w.createImpulseJoint(R.JointData.rope(len, p, q), a, b, true);
+  }
+  function scaffold(x, y, z, weak) {
+    const d = { x, y, z, weak, legs: [], broken: 0 };
+    decks.push(d);
+    // Each edge bears on two sacrificial standards. Rear bearings survive a front failure.
+    d.col = box(x, y + 0.25, z, 11, 0.32, 8, staticBody, 0.1);
+    d.display = draw("deck", x, y, z, weak);
+    for (const side of [-1, 1]) {
+      const X = x + side * 5.2,
+        Z = z + 4.4;
+      const col = box(X, y - 3, Z, 0.32, 6, 0.32);
+      d.legs.push({ X, Z, col, display: draw("leg", X, y - 3, Z) });
+    }
+    return d;
+  }
+  function knock(d, l) {
+    if (l.down) return;
+    l.down = true;
+    d.broken++;
+    w.removeCollider(l.col, true);
+    let B = body(l.X, d.y - 3, l.Z);
+    box(0, 0, 0, 0.32, 6, 0.32, B, 0, 90);
+    B.setAngvel(v(1, 0, 0.7), true);
+    parts.push({ B, display: l.display });
+    if (!d.B) {
+      w.removeCollider(d.col, true);
+      let B = (d.B = body(d.x, d.y + 0.25, d.z));
+      B.setRotation(new Q().setFromAxisAngle(v(1, 0, 0), 0.1), true);
+      box(0, 0, 0, 11, 0.32, 8, B, 0, 1800);
+      parts.push({ B, display: d.display });
+      for (const side of [-1, 1]) {
+        let p = v(side * 5, 0, 3.9);
+        w.createImpulseJoint(
+          R.JointData.spherical(
+            p.clone().applyQuaternion(B.rotation()).add(B.translation()),
+            p,
+          ),
+          staticBody,
+          B,
+          true,
+        );
+      }
+      d.fatigue = 0;
+      for (const other of d.legs)
+        if (!other.down)
+          d.tie = link(
+            staticBody,
+            B,
+            v(other.X, d.y + 1, d.z - 4),
+            v(other.X - d.x, 0, -4),
+            0.85,
+          );
+    } else if (d.tie) w.removeImpulseJoint(d.tie, true);
+  }
+  function machine(x, y, z, i) {
+    const phase = r() * 6,
+      A = body(x, y + 33, z, true),
+      B = body(x, y + 5, z);
+    box(0, 0, 0, 12, 1.5, 4, B, 0, 4200);
+    for (const s of [-1, 1])
+      link(A, B, v(s * 4, 0, 0), v(s * 4, 0.75, 0), 27.25);
+    const m = { x, y, z, i, A, B, phase, display: draw("crane", x, y, z, i) };
+    machines.push(m);
+  }
+  for (let i = 0; i <= 20; i++) {
+    const y = 360 - 18 * i,
+      z = -140 * i + (i && i < 20 ? r() * 6 - 3 : 0),
+      zone = Math.min(5, Math.floor(i / 3.6)),
+      row = { i, y, z, zone, launch: new Map() };
+    rows.push(row);
+    for (let j = -1; j <= 1; j++) {
+      const width = j ? 64 + r() * 45 : 90,
+        x = j * (45 + width / 2),
+        depth = j ? 100 + r() * 3 : 100,
+        base = y,
+        levels = Math.max(5, Math.min(40, Math.floor(y / 6) + 2));
+      const extra = j
+        ? 3 + Math.floor(7 * Math.abs(sin(seed + i * 31 + j)))
+        : i > 1 && i < 19
+          ? 1 + (i % 4)
+          : 0;
+      draw("tower", x, base, z, width, depth, levels, zone, i, j, extra);
+      for (let k = 1; k <= extra; k++)
+        box(x, y + 6 * k - 0.25, z, width, 0.5, 43);
+      if (j) box(x + j * width * 0.23, y + 7, z, 12, 14, 19);
+      for (let k = 0; k < levels; k++) {
+        const h = base - 6 * k;
+        if (h < -12) break;
+        box(x, h - 0.26, z, width, 0.52, depth);
+        if (k < 5 && i) {
+          box(x, h - 0.16, z + depth / 2 + 3, width, 0.32, 6);
+          draw("receive", x, h, z + depth / 2 + 3, width);
+        }
+      }
+      for (let a = -2; a <= 2; a++)
+        for (let b = -2; b <= 2; b++) {
+          let X = x + a * width * 0.19,
+            Z = z + b * depth * 0.205;
+          box(X, base / 2, Z, 1.1, base + 12, 1.1);
+          if (extra > 1 && abs(b) < 2)
+            box(X, base + 3 * (extra + 1), Z, 1.1, 6 * (extra - 1), 1.1);
+        }
+    }
+    for (let lane = -8; lane <= 8; lane++) {
+      const X = lane * 15 + 7.5;
+      if (abs(X) > 102) continue;
+      if (i < 20) {
+        if (i && r() < 0.14 && abs(X) > 10) continue;
+        for (let k = 0; k < 3; k++) {
+          const d = scaffold(
+            X,
+            y - k * 6,
+            z - 54,
+            k === 0 && zone === 4 && abs(X) > 10 && r() < 0.6,
+          );
+          if (!k) row.launch.set(lane, d);
+        }
+      }
+      if (zone === 2 && i && abs(X) < 45) {
+        let pane = box(X, y + 2.4, z + 11, 9, 4.8, 0.1);
+        panes.set(pane.handle, {
+          pane,
+          X,
+          y,
+          Z: z + 11,
+          display: draw("pane", X, y + 2.4, z + 11),
+        });
+      }
+    }
+    if (i % 2 === 0 || zone === 3) machine((i % 4 ? 1 : -1) * 23, y, z - 30, i);
+    if (zone === 3) machine(-53, y, z - 36, i + 1);
+  }
+  // Excavation: the basement carries straight through under the yard, then rises at the far end.
+  solid(0, -6.5, -2960, 260, 1, 220, 0x696c69);
+  for (const side of [-1, 1]) {
+    solid(side * 77, -0.4, -2960, 106, 0.8, 220, 0x858681);
+    solid(side * 76, -0.4, -3090, 108, 0.8, 40, 0x858681);
+    for (let k = 0; k < 12; k++)
+      solid(side * 25, -3, -2860 - k * 18, 1, 6, 1, 0xbe9c52);
+    for (let k = 0; k < 9; k++)
+      solid(
+        side * (64 + 8 * (k % 2)),
+        1.6,
+        -2874 - k * 26,
+        9,
+        3.2,
+        17,
+        k % 2 ? 0x9d4b31 : 0x334756,
+      );
+  }
+  solid(0, -0.4, -3010, 48, 0.8, 120, 0x868073);
+  solid(0, -0.4, -2874, 48, 0.8, 48, 0x868073);
+  for (const [Z, angle] of [
+    [-2924, -Math.atan(6 / 52)],
+    [-3090, Math.atan(6 / 40)],
+  ]) {
+    const length = Math.hypot(6, Z === -2924 ? 52 : 40);
+    box(0, -3.26, Z, 48, 0.52, length, staticBody, angle);
+    draw("ramp", 0, -3.26, Z, 48, 0.52, length, angle);
+  }
+  solid(0, -0.6, -3170, 260, 1.2, 120, 0x8c887e);
+  for (const s of [-1, 1]) solid(s * 74, 3, -3210, 130, 6, 2, 0x635f52);
+  solid(0, 7, -3210, 22, 1, 2, 0xf59827);
+  for (let i = 0; i < 5; i++) {
+    let x = (i - 2) * 15 + 7.5,
+      B = body(x, 360.92, 36 + i * 2);
+    B.enableCcd(true);
+    box(0, 0, 0, 1.96, 0.74, 4.25, B, 0, 1250);
+    B.setAngularDamping(2.1);
+    cars.push({
+      B,
+      i,
+      lane: i - 2,
+      caution: (i + seed) % 3 === 0,
+      row: 0,
+      speed: 15 + r() * 2,
+      display: draw("car", i),
+      jumps: 0,
+      contact: false,
+    });
+  }
+  let time = 0;
+  function drive(c) {
+    if (c.out || c.finish) return;
+    const B = c.B,
+      p = B.translation(),
+      u = B.linvel(),
+      q = B.rotation();
+    let row = rows[c.row];
+    if (c.row < 20 && p.z < row.z - 75) {
+      row = rows[++c.row];
+      c.jumps++;
+      c.choice = false;
+    }
+    if (p.z < (c.best ?? 100) - 1) {
+      c.best = p.z;
+      c.last = time;
+    }
+    if (time - c.last > 12 || p.y < row.y - 32 || p.y < -16) {
+      c.out = true;
+      return;
+    }
+    if (p.z < -3211 && abs(p.x) < 9) {
+      c.finish = time;
+      return;
+    }
+    if (!c.choice && p.z < row.z + 31) {
+      c.choice = true;
+      const lanes = [...row.launch.keys()].filter(
+        (k) => abs(k - c.lane) <= 2 && !row.launch.get(k).broken,
+      );
+      if (lanes.length) {
+        let best = Infinity;
+        for (const k of lanes) {
+          let cost =
+            r() * 3 +
+            abs(k - c.lane) * (c.caution ? 3.2 : 1.2) +
+            cars.filter((b) => b !== c && b.lane === k && !b.out).length * 4 +
+            (row.launch.get(k).weak ? 1 : 0);
+          if (cost < best) {
+            best = cost;
+            c.lane = k;
+          }
+        }
+      }
+    }
+    const target =
+      row.i === 20
+        ? p.z < -3111
+          ? clamp(c.lane * 15 + 7.5, 5)
+          : p.z < -2850
+            ? abs(c.lane * 15 + 7.5) < 23
+              ? clamp(c.lane * 15 + 7.5, 8)
+              : Math.sign(c.lane) * 39
+            : c.lane * 15 + 7.5
+        : c.lane * 15 + 7.5;
+    let count = 0;
+    for (const a of [-0.79, 0.79])
+      for (const b of [-1.5, 1.5]) {
+        const at = v(a, 0, b).applyQuaternion(q).add(p),
+          dir = v(0, -1, 0).applyQuaternion(q);
+        const hit = w.castRay(
+          new R.Ray(at, dir),
+          0.99,
+          true,
+          undefined,
+          undefined,
+          undefined,
+          B,
+        );
+        if (!hit) continue;
+        count++;
+        let vel = B.velocityAtPoint(at);
+        let force = max(
+          0,
+          min(52000, (0.93 - hit.timeOfImpact) * 30000 + dir.dot(vel) * 3900),
+        );
+        B.applyImpulseAtPoint(dir.multiplyScalar(-force * dt), at, true);
+      }
+    c.contact = !!count;
+    if (count) {
+      const f = v(0, 0, -1).applyQuaternion(q),
+        dx = target - p.x,
+        desired = clamp(dx * 0.07, 0.45);
+      let speed = c.speed;
+      if (row.i === 20) speed = 7.2;
+      B.applyImpulse(
+        v(
+          clamp(dx * 4 - u.x * 3, 9),
+          0,
+          clamp((-speed - u.z) * 3, 6),
+        ).multiplyScalar(dt * 1250),
+        true,
+      );
+      B.applyTorqueImpulse(
+        v(0, (f.x - desired) * 18500 - B.angvel().y * 6800, 0).multiplyScalar(
+          dt,
+        ),
+        true,
+      );
+    }
+    for (const d of decks) {
+      if (abs(p.z - d.z) > 7 || abs(p.x - d.x) > 7) continue;
+      if (d.weak && !d.broken && abs(p.y - d.y) < 1.9 && p.z < d.z + 2)
+        knock(d, d.legs[0]);
+      for (const l of d.legs)
+        if (
+          !l.down &&
+          abs(p.x - l.X) < 1.35 &&
+          abs(p.z - l.Z) < 2.5 &&
+          p.y < d.y &&
+          p.y > d.y - 6
+        )
+          knock(d, l);
+    }
+    for (const [key, g] of panes)
+      if (
+        abs(p.x - g.X) < 5 &&
+        abs(p.z - g.Z) < 2.4 &&
+        abs(p.y - g.y) < 3 &&
+        abs(u.z) > 6
+      ) {
+        w.removeCollider(g.pane, true);
+        panes.delete(key);
+        if (g.display) g.display.visible = false;
+        for (let a = -2; a <= 2; a++) {
+          let D = body(g.X + a * 1.8, g.y + 2.4, g.Z);
+          box(0, 0, 0, 1.78, 4.7, 0.08, D, 0, 35);
+          D.setLinvel(v(a, 2, -7 + r() * 4), true);
+          parts.push({ B: D, display: draw("pane", 0, 0, 0, 1.78) });
+        }
+      }
+  }
+  function step() {
+    time += dt;
+    for (const c of cars) drive(c);
+    for (const d of decks)
+      if (d.broken === 1) {
+        // Single surviving brace now carries both half-decks plus live wheel loads.
+        const load =
+          1800 +
+          1250 *
+            cars.filter((c) => {
+              const p = c.B.translation();
+              return (
+                c.contact &&
+                abs(p.x - d.x) < 6 &&
+                abs(p.z - d.z) < 5 &&
+                abs(p.y - d.y) < 2
+              );
+            }).length;
+        const stress = load / (d.weak ? 1470 : 2450);
+        d.fatigue += dt * max(0, stress ** 4 - 1);
+        if (d.fatigue >= 1)
+          knock(
+            d,
+            d.legs.find((l) => !l.down),
+          );
+      }
+    for (const m of machines) {
+      const t = time * 0.32 + m.phase;
+      m.A.setNextKinematicTranslation(
+        v(
+          m.x + 16 * (sin(t) - sin(m.phase)) * 0.65,
+          m.y + 33 + 2.7 * (sin(t * 0.71) - sin(m.phase * 0.71)),
+          m.z,
+        ),
+      );
+    }
+    w.step();
+  }
+  return {
+    step,
+    cars,
+    parts,
+    machines,
+    rows,
+    decks,
+    w,
+    get time() {
+      return time;
+    },
+  };
+}
