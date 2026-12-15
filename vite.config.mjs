@@ -14,6 +14,7 @@ export default {
         "carrier.html",
         "tunnel.html",
         "root-collapse.html",
+        "ashfall.html",
       ],
     },
   },
