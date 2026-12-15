@@ -43,8 +43,8 @@ scene.add(sun, ambient, sky);
 scene.fog = new T.FogExp2(0xd4e4ee, 0.0017);
 scene.background = scene.fog.color;
 const noise = `float h(vec2 p){vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.3);return fract((a.x+a.y)*a.z);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}float fb(vec2 p){return n(p)*.54+n(p*2.21)*.27+n(p*5.2)*.13+n(p*14.1)*.06;}`;
-function polar(m, water = false, berg = false) {
-  m.customProgramCacheKey = () => String(water) + berg;
+function polar(m, water = false, berg = false, sheet = false) {
+  m.customProgramCacheKey = () => String(water) + berg + sheet;
   m.onBeforeCompile = (u) => {
     u.uniforms.t = clock;
     u.vertexShader =
@@ -81,6 +81,16 @@ function polar(m, water = false, berg = false) {
  if(wp.y<-.01)diffuseColor.rgb*=vec3(.39,.82,.95)*(.92+.43*pow(1.-abs(fb(a*.34+t*.09)-.5),13.));`
  }`,
       );
+    if (sheet)
+      u.fragmentShader = u.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `
+ float fresnel=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
+ float frost=smoothstep(.38,.78,.46*f+.24*g+.3*fb(wp.xz*.031));
+ outgoingLight=mix(outgoingLight,vec3(.73,.88,.96),.36*frost+.30*fresnel);
+ diffuseColor.a=clamp(diffuseColor.a+.43*frost+.5*fresnel,.12,.98);
+ #include <opaque_fragment>`,
+      );
   };
   return m;
 }
@@ -88,9 +98,13 @@ const frozen = polar(
     new T.MeshStandardMaterial({
       vertexColors: true,
       side: T.DoubleSide,
-      roughness: 0.66,
+      roughness: 0.21,
       transparent: true,
+      forceSinglePass: true,
     }),
+    false,
+    false,
+    true,
   ),
   solid = polar(
     new T.MeshStandardMaterial({
@@ -114,18 +128,32 @@ function geometry(xyz, colors) {
 function plate(p, poly, xyz, colors, loose = false) {
   const x = loose ? 0 : p.x,
     z = loose ? 0 : p.z;
+  if (loose) {
+    // Subdivide fracture lips before tapering the submerged keel.
+    poly = poly.flatMap(([x, z], i) => {
+      const [u, w] = poly[(i + 1) % poly.length];
+      const n = Math.min(16, Math.ceil(Math.hypot(u - x, w - z) / 0.58));
+      return Array.from({ length: n }, (_, j) => {
+        const t = j / n,
+          a = x + (u - x) * t,
+          b = z + (w - z) * t,
+          k = 1 + 0.084 * N(a * 1.78 + p.i, b * 1.78);
+        return [a * k, b * k];
+      });
+    });
+  }
   function vertex(a, layer) {
     const X = a[0],
       Z = a[1],
       snow = loose
-        ? 0.11
+        ? 0.18 + 0.016 * N(X + p.i, Z)
         : max(
             0,
             0.19 + 0.2 * N(X * 0.024, Z * 0.024) + 0.08 * N(X * 0.13, Z * 0.13),
           );
     let y = (loose ? 0 : 0.135) + snow * 0.46;
     const tint = loose
-        ? 0.42
+        ? 0.63 + 0.32 * N(X * 0.72 + p.i, Z * 0.72)
         : min(1, snow * 1.9 + 0.38 + 0.36 * N(X * 0.03, Z * 0.03)),
       c = new T.Color(0x316883).lerp(new T.Color(0xe9f5fd), max(0.01, tint));
     if (layer === 1) {
@@ -136,8 +164,20 @@ function plate(p, poly, xyz, colors, loose = false) {
       y -= p.thick + 0.22;
       c.set(0x40859d);
     }
-    xyz.push(X, y, Z);
-    colors.push(c.r, c.g, c.b, loose ? 1 : min(1, 0.48 + tint * 0.84));
+    const bevel =
+      loose && layer ? 1 - 0.05 * layer + 0.058 * N(X + layer, Z + p.i) : 1;
+    if (loose && layer === 2) y += 0.03 * N(X * 2, Z * 2);
+    xyz.push(X * bevel, y, Z * bevel);
+    colors.push(
+      c.r,
+      c.g,
+      c.b,
+      loose
+        ? 1
+        : layer === 1
+          ? 0.78
+          : min(0.85, 0.09 + 0.28 * tint * tint + 0.13 * p.thick),
+    );
   }
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i],
@@ -148,6 +188,7 @@ function plate(p, poly, xyz, colors, loose = false) {
     vertex([x, z], 2);
     vertex(a, 2);
     vertex(b, 2);
+    if (!loose) continue;
     for (let k = 0; k < 2; k++) {
       vertex(a, k);
       vertex(b, k);
@@ -186,66 +227,90 @@ const water = mesh(
       roughness: 0.24,
       side: T.DoubleSide,
       transparent: true,
-      opacity: 0.84,
+      opacity: 0.36,
     }),
     true,
   ),
 );
 water.rotation.x = -PI / 2;
 water.position.z = -1900;
-water.renderOrder = 2;
+water.renderOrder = -1;
 const crackMat = new T.MeshBasicMaterial({
-  color: 0x173c50,
+  vertexColors: true,
   side: T.DoubleSide,
+  transparent: true,
+  opacity: 0.86,
+  depthWrite: false,
 });
 function fracture(p) {
-  if (p.open) {
-    if (!p.buf) return;
-    p.buf.array.fill(0, p.start, p.end);
-    p.buf.needsUpdate = true;
-    if (p.crack) scene.remove(p.crack);
-    return;
-  }
-  const xyz = [];
-  for (let j = 0; j < 2 * p.stage; j++) {
-    const [x, z] = p.poly[((p.axis || 0) + j * 2) % p.poly.length];
-    let X = p.x,
-      Z = p.z;
-    for (let k = 1; k <= 11; k++) {
-      const a = p.x + ((x - p.x) * k) / 11 + r() * 0.75,
-        b = p.z + ((z - p.z) * k) / 11 + r() * 0.75,
-        w = 0.11 * p.stage * (1 - k / 14);
-      xyz.push(
-        X,
-        0.365,
-        Z,
-        a,
-        0.365,
-        b,
-        X + w,
-        0.365,
-        Z + w,
-        a,
-        0.365,
-        b,
-        a + w,
-        0.365,
-        b + w,
-        X + w,
-        0.365,
-        Z + w,
-      );
-      X = a;
-      Z = b;
-    }
-  }
   if (p.crack) {
     scene.remove(p.crack);
     p.crack.geometry.dispose();
   }
+  if (p.open) {
+    if (p.buf) {
+      p.buf.array.fill(0, p.start, p.end);
+      p.buf.needsUpdate = true;
+    }
+    return;
+  }
+  const xyz = [],
+    colors = [],
+    rand = createRng(p.i ^ seed).float;
+  function branch(x, z, angle, len, width, depth) {
+    const count = Math.max(3, Math.ceil(len / 0.49));
+    let heading = angle;
+    for (let k = 0; k < count; k++) {
+      heading += (angle - heading) * 0.55 + (rand() - 0.5) * 0.94;
+      const X = x + (cos(heading) * len) / count,
+        Z = z + (sin(heading) * len) / count;
+      if (s.at(X, Z).open) break;
+      const w = width * (1 - k / count) ** 0.61,
+        dx = -sin(heading) * w,
+        dz = cos(heading) * w;
+      for (const side of [-1, 1]) {
+        const a = side < 0 ? 0.018 : 0.59;
+        for (const [u, v] of [
+          [x, z],
+          [X, Z],
+          [x + side * dx, z + side * dz],
+          [X, Z],
+          [X + side * dx, Z + side * dz],
+          [x + side * dx, z + side * dz],
+        ]) {
+          xyz.push(u, 0.348, v);
+          colors.push(a, a + 0.12, a + 0.19);
+        }
+      }
+      if (depth && k > 1 && rand() < 0.18)
+        branch(
+          X,
+          Z,
+          heading + (rand() < 0.5 ? -1 : 1) * (0.58 + rand()),
+          len * 0.32,
+          w * 0.55,
+          depth - 1,
+        );
+      x = X;
+      z = Z;
+    }
+  }
+  for (let j = 0; j < 2 * p.stage; j++) {
+    const [x, z] = p.poly[((p.axis || 0) + j * 2) % p.poly.length];
+    branch(
+      p.x,
+      p.z,
+      Math.atan2(z - p.z, x - p.x),
+      Math.hypot(z - p.z, x - p.x) * 1.22,
+      0.05 * p.stage,
+      2,
+    );
+  }
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(xyz, 3));
+  g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   p.crack = mesh(g, crackMat);
+  p.crack.renderOrder = 3;
 }
 const forms = new Map(),
   rock = new T.IcosahedronGeometry(1, 1),
@@ -602,19 +667,40 @@ function rumble(stage, d) {
   o.stop(t + 0.47);
 }
 const snowMat = new T.MeshStandardMaterial({ color: 0xdeeffa });
-const rings = Array.from({ length: 14 }, () => {
-  const m = mesh(
-    new T.RingGeometry(0.96, 1, 90),
-    new T.MeshBasicMaterial({
-      color: 0xb9f9ff,
-      transparent: true,
-      depthWrite: false,
-      side: T.DoubleSide,
-    }),
-  );
-  m.rotation.x = -PI / 2;
-  return m;
-});
+// Ballistic spindrift and crushed ice around the moving pressure front.
+const spray = new T.InstancedMesh(
+  new T.IcosahedronGeometry(1, 0),
+  snowMat,
+  4096,
+);
+spray.frustumCulled = false;
+scene.add(spray);
+function splash() {
+  let n = 0;
+  for (const wave of s.waves) {
+    const { age, p, power } = wave;
+    for (let i = 0; i < 420 && n < 4096; i++) {
+      const a = i * 2.39996,
+        b = 0.5 + 0.5 * sin(i * 47.122),
+        t = age - 0.24 * b;
+      if (t < 0) continue;
+      const y = t * (3 + 10 * b) - 4.905 * t * t,
+        foam = y < 0;
+      const d = foam ? age * (7 + 3 * b) : 2 + b * 3 + t * (4 + power * 1.2);
+      const x = p.x + d * cos(a),
+        z = p.z + d * sin(a);
+      if (foam && (!s.at(x, z).open || age > 3)) continue;
+      const w = (0.047 + 0.21 * b * b) * (foam ? 1 - age / 3 : 1);
+      dummy.position.set(x, 0.14 + max(0, y), z);
+      dummy.scale.set(w, w * (foam ? 0.25 : 1.8), w * 0.67);
+      dummy.rotation.set(a + t, i, t * 4);
+      dummy.updateMatrix();
+      spray.setMatrixAt(n++, dummy.matrix);
+    }
+  }
+  spray.count = n;
+  spray.instanceMatrix.needsUpdate = true;
+}
 const shafts = mesh(
   new T.SphereGeometry(105, 24, 16),
   new T.ShaderMaterial({
@@ -712,6 +798,7 @@ function render(now) {
     cam.lookAt(target.p.x, target.p.y, target.p.z - (whale ? 0 : 7));
   } else p.add(move(delta).multiplyScalar(2.4));
   sky.position.copy(p);
+  water.renderOrder = p.y < 0 ? 2 : -1;
   const under = p.y < 0,
     storm = s.storm(p.x, p.z),
     dark = max(0.05, 1 + p.y / 180);
@@ -731,15 +818,7 @@ function render(now) {
     : 0.0015 + 0.009 * storm ** 2 + 0.105 * storm ** 9;
   sun.intensity = under ? 0.64 : 1.94 - storm * 1.43;
   ambient.intensity = under ? 1.57 * dark : 1.85;
-  rings.forEach((m, i) => {
-    const w = s.waves[i];
-    m.visible = !!w;
-    if (w) {
-      m.position.set(w.p.x, 0.39, w.p.z);
-      m.scale.setScalar(w.age * 19);
-      m.material.opacity = 0.38 * (1 - w.age / 5);
-    }
-  });
+  splash();
   shafts.visible = shoal.visible = under;
   if (under) below(p);
   flakes.visible = under || storm > 0.045;

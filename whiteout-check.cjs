@@ -17,7 +17,7 @@ const c = require("@sparticuz/chromium");
         response,
         body: (await response.text()).replace(
           "renderer.setAnimationLoop(render);",
-          `window.advance=n=>{while(n--)s.step();render(last+30);return [s.stats,s.floes.length,cam.position.y,renderer.info.render.triangles]};advance(0);`,
+          `window.advance=n=>{if(n===-1){for(let i=0;i<3000&&!s.stats.strikes;i++)s.step();const p=s.waves[0].p;for(let i=0;i<22;i++)s.step();follow=0;cam.position.set(p.x+19,14,p.z+26);cam.lookAt(p.x,2,p.z)}else while(n--)s.step();render(last+30);return [s.stats,s.floes.length,cam.position.y,renderer.info.render.triangles]};advance(0);`,
         ),
       });
     });
@@ -26,7 +26,7 @@ const c = require("@sparticuz/chromium");
     for (const [key, n, path] of [
       ["0", 0, "whiteout.jpg"],
       ["6", 0, "pod.jpg"],
-      ["3", 1850, "pack.jpg"],
+      ["0", -1, "breach.jpg"],
       ["]", 0, "strait.jpg"],
     ]) {
       await p.keyboard.press(key);

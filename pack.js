@@ -1,3 +1,4 @@
+import { shards } from "./ice-break.js";
 import { Delaunay } from "d3-delaunay";
 import { Vector3 as V } from "three";
 import { createRng } from "./rock2/SpatialNoise3D.js";
@@ -160,14 +161,14 @@ export function ocean(seed) {
       }
     for (const a of ice) if (!a.open && !a.anchored) hit(a, 10);
   }
-  function chunk(p, poly, kick) {
+  function chunk(p, poly, kick, origin = p) {
     const x = poly.reduce((n, a) => n + a[0], 0) / poly.length,
       z = poly.reduce((n, a) => n + a[1], 0) / poly.length;
     const f = {
       poly: poly.map((a) => [a[0] - x, a[1] - z]),
       source: p,
       p: v(x, 0.2, z),
-      v: v((x - p.x) * 0.43, kick * (0.4 + r()), (z - p.z) * 0.43),
+      v: v((x - origin.x) * 0.39, kick * (0.4 + r()), (z - origin.z) * 0.39),
       spin: v(r() - 0.5, r() - 0.5, r() - 0.5),
       rot: v(),
       radius: max(
@@ -188,13 +189,13 @@ export function ocean(seed) {
     floes.push(f);
     return f;
   }
-  function hit(p, energy, force = 0, direction) {
+  function hit(p, energy, force = 0, direction, origin) {
     if (!p || p.open || p.stable || p.blocked) return;
     p.damage += energy / (0.24 + p.thick ** 1.55);
     let stage =
       p.damage >= 1 ? 3 : p.damage > 0.58 ? 2 : p.damage > 0.19 ? 1 : 0;
     if (stage <= p.stage) return;
-    if (direction) {
+    if (direction && p.axis === undefined) {
       const angle = Math.atan2(direction.z, direction.x);
       p.axis = p.poly.reduce((best, [x, z], i) => {
         const a = p.poly[best];
@@ -213,17 +214,22 @@ export function ocean(seed) {
       stats.failures++;
       const split = force > 3 || p.thick < 0.56;
       if (split) {
-        p.poly.forEach((a, i) =>
-          chunk(p, [a, p.poly[(i + 1) % p.poly.length], [p.x, p.z]], force),
-        );
+        for (const poly of shards(p, origin, createRng(seed ^ p.i).float))
+          chunk(p, poly, force, origin);
       } else chunk(p, p.poly, force);
     }
   }
   function blast(pos, power) {
     const a = at(pos.x, pos.z);
-    hit(a, power, 7);
+    hit(a, power, 7, undefined, pos);
     for (const j of a.near)
-      hit(ice[j], power * 0.65 * clip(1 - dist(ice[j], pos) / 39), 4);
+      hit(
+        ice[j],
+        power * 0.65 * clip(1 - dist(ice[j], pos) / 39),
+        4,
+        v(ice[j].x - pos.x, 0, ice[j].z - pos.z),
+        pos,
+      );
     waves.push({ p: pos.clone(), age: 0, power });
   }
   for (let i = 0; i < 5; i++)
