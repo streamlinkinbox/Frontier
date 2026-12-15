@@ -11,6 +11,7 @@ export default {
         "desert.html",
         "narrows.html",
         "lair.html",
+        "carrier.html",
       ],
     },
   },
