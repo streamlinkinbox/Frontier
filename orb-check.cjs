@@ -1,0 +1,40 @@
+const c = require("@sparticuz/chromium");
+(async () => {
+  const b = await require("playwright").chromium.launch({
+    args: c.args,
+    executablePath: await c.executablePath(),
+  });
+  try {
+    const p = await b.newPage({ viewport: { width: 1000, height: 680 } });
+    p.on("pageerror", console.error);
+    await p.route("**/inspection.js*", async (r) => {
+      const response = await r.fetch();
+      await r.fulfill({
+        response,
+        body:
+          (await response.text())
+            .replace(
+              "renderer.setAnimationLoop((now) => {",
+              "window.tick=((now) => {",
+            )
+            .replace(
+              "renderer.render(scene, camera);",
+              "if(window.draw)renderer.render(scene, camera);",
+            ) + "\nwindow.advance=n=>{while(n--)tick(last+40);return hits}",
+      });
+    });
+    await p.goto("http://localhost:5173/lair.html");
+    await p.waitForFunction(() => window.advance !== undefined);
+    await p.evaluate(() => {
+      window.draw = true;
+      advance(1);
+      window.draw = false;
+    });
+    await p.screenshot({ path: "orb.jpg" });
+    const hits = await p.evaluate(() => advance(350));
+    console.log(hits);
+    if (hits < 2) throw Error("decoy missed");
+  } finally {
+    await b.close();
+  }
+})();

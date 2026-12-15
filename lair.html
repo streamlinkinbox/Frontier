@@ -102,7 +102,10 @@
   </footer>
   <div id="loading">WEAVING THE HOLLOW…</div>
   <script type="module">
-    import("./lair.js?hunt=3").catch((e) => {
+    (new URLSearchParams(location.search).has("cave")
+      ? import("./lair.js?hunt=3")
+      : import("./inspection.js")
+    ).catch((e) => {
       document.getElementById("loading").textContent = e.message;
       console.error(e);
     });

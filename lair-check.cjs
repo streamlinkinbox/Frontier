@@ -24,7 +24,7 @@ const assert = require("node:assert/strict");
       });
     });
     for (const seed of [74, 75, 123]) {
-      await page.goto(`http://localhost:5173/lair.html?seed=${seed}`);
+      await page.goto(`http://localhost:5173/lair.html?cave&seed=${seed}`);
       await page.waitForFunction(() => window.frame !== undefined);
       const out = await page.evaluate(() => {
         const down = (code) =>
