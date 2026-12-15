@@ -13,7 +13,7 @@ export default {
         "lair.html",
         "carrier.html",
         "tunnel.html",
-        "hangar.html",
+        "root-collapse.html",
       ],
     },
   },

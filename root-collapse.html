@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#52594e">
+  <title>Frontier 09 — Root Collapse</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23203024'/%3E%3Cpath d='M16 5v22M5 16h22M8 8l16 16M8 24L24 8' stroke='%23c6af87' stroke-width='2'/%3E%3C/svg%3E">
+  <style>
+    html,body{margin:0;min-height:100%;background:#52594e;color:#ececda;font-family:Arial,sans-serif}[hidden]{display:none!important}
+    #startup-status{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:#202a23f5;padding:24px;box-sizing:border-box}
+    #startup-status>div{max-width:430px;border:1px solid #afbd9f48;border-radius:12px;padding:28px;background:#263229;box-shadow:0 20px 70px #0004}
+    #startup-status small{font-size:9px;letter-spacing:2px;color:#b5c39f}#startup-status h1{font-size:24px;font-weight:400;margin:14px 0}
+    #startup-status p{font-size:13px;line-height:1.7;color:#c2cdb9}#startup-status .startup-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:20px}
+    #startup-status button,#startup-status a{font:12px Arial,sans-serif;padding:10px 13px;border:1px solid #b3c49e60;border-radius:5px;color:#e3edce;background:#ffffff08;text-decoration:none;cursor:pointer}
+  </style>
+  <link rel="stylesheet" href="./radicle/src/style.css">
+</head>
+<body>
+  <section id="startup-status" role="status" aria-live="polite" data-state="loading">
+    <div><small>09 / ROOT COLLAPSE</small><h1 id="startup-title">Opening the growth study…</h1>
+      <p id="startup-message">Preparing the roots, oak branches and vehicle. The scene will appear here when the first 3D frame is ready.</p>
+      <div class="startup-actions"><button id="startup-reload" type="button">Reload study</button><a id="startup-open" href="#roots" target="_blank" rel="noopener">Open in a new tab ↗</a></div>
+      <noscript><p>JavaScript is disabled. Enable it to run the interactive 3D study.</p></noscript>
+    </div>
+  </section>
+  <main id="scene" aria-label="Interactive root and branch growth with a clearance test vehicle"></main>
+  <aside id="lab" aria-label="Growth study controls">
+    <button id="panel-toggle" aria-expanded="true" aria-controls="panel-body"><span><span class="eyebrow">09 / ROOT COLLAPSE</span><strong>Growth controls</strong></span><span id="toggle-icon" aria-hidden="true">−</span></button>
+    <div id="panel-body">
+      <div class="time-row"><span><i id="run-light"></i><span id="run-state">Growing</span></span><span>Model time <output id="model-time">18.0 s</output></span></div>
+      <div class="button-row"><button id="pause">Pause growth</button><button id="step" title="Advance both growth systems by ten model seconds">+10 s</button><button id="step-minute" title="Advance sixty model seconds">+60 s</button></div>
+      <label class="range-label" for="growth-speed">Time speed <output id="speed-value">1×</output></label>
+      <input id="growth-speed" type="range" min="0.1" max="128" step="0.1" value="1">
+      <div class="range-ends"><span>0.1× · slow</span><span>128× · time-lapse</span></div>
+      <div class="speed-presets" role="group" aria-label="Growth speed presets"><button data-speed="1">1×</button><button data-speed="8">8×</button><button data-speed="32">32×</button><button data-speed="128">128×</button></div>
+      <label class="range-label" for="root-branching">Root branching <output id="branching-value">1×</output></label>
+      <input id="root-branching" type="range" min="0.3" max="2" step="0.1" value="1" aria-describedby="branching-note">
+      <p class="hint" id="branching-note">Changes spacing of future side roots, not existing wood.</p>
+      <label class="range-label" for="branch-rate">Tree branch rate <output id="branch-rate-value">1×</output></label>
+      <input id="branch-rate" type="range" min="0" max="3" step="0.1" value="1">
+      <p class="hint">Spreading, hanging &amp; road-sweeping oak limbs. 0× holds branch growth.</p>
+      <details id="oak-controls"><summary>Oak form &amp; root arches</summary>
+        <label class="range-label" for="gravity">Gravity / sag <output id="gravity-value">1×</output></label>
+        <input id="gravity" type="range" min="0" max="2" step="0.1" value="1">
+        <label class="range-label" for="crinkle">Branch crinkle <output id="crinkle-value">1×</output></label>
+        <input id="crinkle" type="range" min="0" max="2" step="0.1" value="1">
+        <p class="hint">Gravity bends loaded wood; crinkle affects new internodes.</p>
+        <label class="range-label" for="arch-height">Root arch height <output id="arch-value">3.2 m</output></label>
+        <input id="arch-height" type="range" min="0" max="4.5" step="0.1" value="3.2">
+        <p class="hint">Arch height applies on Restart. 0 m keeps roots on the ground.</p>
+      </details>
+      <div class="seed-row"><label for="seed">Seed</label><input id="seed" type="number" min="1" max="999999" value="2841"><button id="restart">Restart</button><button id="new-seed" title="Restart with a random seed" aria-label="New random seed">↻</button></div>
+      <details open id="inspection"><summary>Camera &amp; vehicle <span>INSPECT</span></summary>
+        <div class="segmented" role="group" aria-label="Camera mode"><button id="free-camera" aria-pressed="true">Free camera</button><button id="follow-camera" aria-pressed="false">Follow vehicle</button></div>
+        <p class="key-guide"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move camera<br><kbd>Q</kbd> down · <kbd>E</kbd> up · <kbd>Shift</kbd> faster<br>Drag to look / orbit · scroll to zoom</p>
+        <div class="vehicle-row"><span>Test vehicle</span><button id="reset-vehicle">Reset position</button></div>
+        <p class="hint">Arrow keys drive &amp; steer. B brakes.<br>Use Test drive for WASD driving and a chase camera.</p>
+        <div class="contact-row"><span>Clearance</span><output id="contact" aria-live="polite">Clear</output></div>
+        <details id="drive-pad"><summary>Touch / mouse driving</summary><div class="drive-grid" role="group" aria-label="Vehicle driving pad"><button data-drive="forward" aria-label="Drive forward">↑</button><button data-drive="left" aria-label="Steer left">←</button><button data-drive="brake" aria-label="Brake">B</button><button data-drive="right" aria-label="Steer right">→</button><button data-drive="reverse" aria-label="Reverse">↓</button></div></details>
+      </details>
+      <p class="footer-note">Arching roots sprout on the path, not trees.<br>Click the road to attract roots. Space pauses growth.<br>Accelerated procedural study · not biological time.</p>
+    </div>
+  </aside>
+  <section id="study-dock" aria-label="Current demo">
+    <div class="study-context"><span>09 / ROOT COLLAPSE</span><strong id="current-demo">Surface roots</strong><p id="study-caption" aria-live="polite">Persistent growth · stone avoidance · branching</p></div>
+    <button id="switch-demo" type="button" aria-haspopup="dialog" aria-controls="demo-picker">Viewpoints <span aria-hidden="true">↗</span></button>
+  </section>
+  <dialog id="demo-picker" aria-labelledby="demo-picker-title" aria-describedby="demo-picker-description">
+    <header><div><span class="eyebrow">RADICLE / EXPLORE</span><h2 id="demo-picker-title">Root Collapse</h2></div><button id="close-demo-picker" type="button" aria-label="Close demo picker">✕</button></header>
+    <p id="demo-picker-description">Choose a view of the same growing forest, or <a href="./index.html" style="color:inherit">return to Frontier</a>.</p>
+    <h3 class="forest-view-heading">Forest viewpoints <span>These share the same growth simulation</span></h3>
+    <nav aria-label="Choose a demo">
+      <button data-study="roots" aria-pressed="true"><span class="demo-number">01 / ROOTS</span><strong>Surface roots</strong><span>Follow rising roots, branching tips and stone avoidance.</span><em>View →</em></button>
+      <button data-study="oaks" aria-pressed="false"><span class="demo-number">02 / OAKS</span><strong>Oak structure</strong><span>Inspect leafless crowns, sagging forks and roadside limbs.</span><em>View →</em></button>
+      <button data-study="clearance" aria-pressed="false"><span class="demo-number">03 / ROAD</span><strong>Road clearance</strong><span>Check root headroom, then test the road in drive mode.</span><em>View →</em></button>
+    </nav>
+  </dialog>
+  <button id="drive-mode" aria-pressed="false">Test vehicle drive mode <span aria-hidden="true">↗</span></button>
+  <section id="drive-mode-bar" aria-label="Vehicle test mode" hidden>
+    <div><strong>VEHICLE TEST</strong><span>WASD / arrows drive · B brake · Esc exit</span></div>
+    <div class="drive-inline" role="group" aria-label="Drive mode touch controls"><button data-drive="left" aria-label="Steer left">←</button><button data-drive="forward" aria-label="Drive forward">↑</button><button data-drive="reverse" aria-label="Reverse">↓</button><button data-drive="right" aria-label="Steer right">→</button><button data-drive="brake" aria-label="Brake">B</button></div>
+    <button id="exit-drive">Exit drive mode</button>
+  </section>
+  <p id="instructions" class="visually-hidden">Test vehicle drive mode switches W A S D to vehicle controls and pauses growth. Escape exits. In inspection mode W A S D move the camera, Q and E change height. Drag to orbit and scroll to zoom. Arrow keys drive the test vehicle, B brakes. Space pauses growth; R restarts the seed. Growth controls are in the field study panel.</p>
+  <p id="failure" role="alert" hidden>This scene needs WebGL and hardware acceleration. Please enable hardware acceleration in your browser and reload.</p>
+  <script id="startup-guard">
+    (()=>{
+      const box=document.getElementById('startup-status'),title=document.getElementById('startup-title'),message=document.getElementById('startup-message');let ready=false;
+      document.getElementById('startup-open').href=location.href;
+      document.getElementById('startup-reload').addEventListener('click',()=>location.reload());
+      const fail=detail=>{ready=false;box.hidden=false;box.dataset.state='error';title.textContent='The 3D study could not open';message.textContent=detail||'The browser could not start the 3D view. Try Reload study or open it in a new tab. If graphics are unavailable, enable hardware acceleration.';};
+      window.addEventListener('radicle-ready',()=>{ready=true;box.dataset.state='ready';box.hidden=true;clearTimeout(timer);});
+      window.addEventListener('radicle-startup-error',event=>fail(event.detail));
+      window.addEventListener('error',event=>{if(!ready)fail(event.message||'A required application script could not load. Reload the study or open it in a new tab.');},true);
+      window.addEventListener('unhandledrejection',event=>{if(!ready)fail(event.reason&&event.reason.message||'The study could not finish starting. Try opening it in a new tab.');});
+      const timer=setTimeout(()=>{if(!ready&&box.dataset.state!=='error'){box.dataset.state='slow';title.textContent='Still preparing the 3D view';message.textContent='If the embedded preview does not appear, open the study in a new tab. You can also reload; hardware acceleration must be available for the 3D scene.';}},15000);
+    })();
+  </script>
+  <script type="module" src="./radicle/src/main.js"></script>
+</body>
+</html>

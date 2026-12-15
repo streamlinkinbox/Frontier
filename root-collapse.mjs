@@ -7,11 +7,11 @@ const server = await createServer({
   },
   plugins: [
     {
-      name: "hangar-preview",
+      name: "root-collapse-preview",
       configureServer(vite) {
         vite.middlewares.use((req, res, next) => {
           if (req.url.split("?")[0] === "/")
-            req.url = req.url.replace("/", "/hangar.html");
+            req.url = req.url.replace("/", "/root-collapse.html");
           next();
         });
       },
