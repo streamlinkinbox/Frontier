@@ -24,7 +24,7 @@ const c = require("@sparticuz/chromium");
               "renderer.render(scene, cam);",
               "if(window.draw)renderer.render(scene, cam);",
             ) +
-          "\nwindow.frame=()=>{tick(last+40);return (drive?bay.car.position:cam.position).toArray()}",
+          "\nwindow.onCircuit=()=>scene.children.some(c=>c.isGroup&&c.visible&&c.children.length>15&&c.position.y===0&&Math.abs(c.position.z)>40);window.frame=()=>{tick(last+40);return (drive?bay.car.position:cam.position).toArray()}",
       });
     });
     await p.goto("http://localhost:5186/?seed=74");
@@ -46,6 +46,31 @@ const c = require("@sparticuz/chromium");
       });
       await p.screenshot({ path: name + ".jpg" });
     }
+    await p.keyboard.press("7");
+    await p.keyboard.press("f");
+    await p.evaluate(() => {
+      for (let i = 0; i < 38; i++) frame();
+    });
+    await p.keyboard.press("x");
+    await p.evaluate(() => {
+      for (let i = 0; i < 14; i++) frame();
+      window.draw = true;
+      frame();
+      window.draw = false;
+    });
+    await p.screenshot({ path: "dispatch.jpg" });
+    await p.evaluate(() => {
+      for (let i = 0; i < 620; i++) frame();
+      if (!onCircuit()) throw Error("dispatch failed");
+    });
+    await p.keyboard.press("9");
+    await p.evaluate(() => {
+      for (let i = 0; i < 77; i++) frame();
+      window.draw = true;
+      frame();
+      window.draw = false;
+    });
+    await p.screenshot({ path: "race.jpg" });
     await p.keyboard.press("8");
     await p.keyboard.press("v");
     await p.keyboard.down("w");

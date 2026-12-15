@@ -60,10 +60,6 @@ export function garage({
     box(dark, s * 16.91, -5.88, 0, 0.18, 2.24, 120);
     box(orange, s * 16.75, -4.71, 0, 0.12, 0.24, 120);
     for (const x of [5, 12]) box(pale, s * x, -6.987, 0, 0.11, 0.018, 119.9);
-    for (let z = -54; z <= 54; z += 6) {
-      box(pale, s * 12.5, -6.986, z, 7.2, 0.019, 0.095);
-      box(black, s * 15.66, -6.91, z + 2.9, 0.23, 0.18, 2.25);
-    }
     for (let j = 0; j < 4; j++) {
       const x = s * (10 + j * 0.44);
       rod(j === 0 ? orange : steel, V(x, -1.36, -60), V(x, -1.36, 60), 0.145);
@@ -88,13 +84,89 @@ export function garage({
       }
     }
   }
+  const stalls = [];
+  function digit(x, y, z, s, n) {
+    const seg = [
+      "abcdef",
+      "bc",
+      "abdeg",
+      "abcdg",
+      "bcfg",
+      "acdfg",
+      "acdefg",
+      "abc",
+      "abcdefg",
+      "abcdfg",
+    ][n];
+    for (const [i, [u, v]] of [
+      [0, 1],
+      [1, 0.5],
+      [1, -0.5],
+      [0, -1],
+      [-1, -0.5],
+      [-1, 0.5],
+      [0, 0],
+    ].entries())
+      if (seg.includes("abcdefg"[i]))
+        box(
+          white,
+          x,
+          y + v * 0.42,
+          z + s * u * 0.236,
+          0.055,
+          u ? 0.365 : 0.086,
+          u ? 0.086 : 0.425,
+        );
+  }
   for (let z = -56; z <= 56; z += 8) {
     box(gold, 0, -6.982, z, 0.14, 0.021, 3.85);
     for (const s of [-1, 1]) {
-      box(steel, s * 16.74, -3.2, z, 0.23, 5.6, 6.9);
-      for (let i = 0; i < 19; i++)
-        box(paint, s * 16.53, -5.66 + i * 0.26, z, 0.18, 0.22, 6.33);
-      box(green, s * 16.48, -0.76, z, 0.16, 0.11, 2);
+      const id = stalls.length + 1,
+        x = s * 10.6;
+      box(dark, x, -2.1, z, 0.36, 2.5, 8);
+      box(s < 0 ? orange : green, x - s * 0.2, -2.52, z, 0.12, 1.32, 2.24);
+      digit(x - s * 0.29, -2.52, z - s * 0.37, s, Math.floor(id / 10));
+      digit(x - s * 0.29, -2.52, z + s * 0.37, s, id % 10);
+      for (const k of [-1, 1]) {
+        box(steel, s * 13.7, -4.95, z + k * 3.93, 6.6, 4.1, 0.13);
+        box(dark, x, -5.15, z + k * 3.43, 0.38, 3.7, 1.1);
+        box(gold, x - s * 0.23, -6.35, z + k * 3.07, 0.16, 1.3, 0.24);
+        box(pale, s * 6.5, -6.98, z + k * 3, 7, 0.02, 0.105);
+      }
+      box(white, s * 13.6, -2.21, z, 2.7, 0.09, 0.26);
+      const shutter = new T.Group();
+      scene.add(shutter);
+      shutter.position.set(x, -3.35, z);
+      for (let j = 0; j < 16; j++) {
+        const o = new T.Mesh(
+          new T.BoxGeometry(0.16, 0.221, 5.8),
+          j === 15 ? black : j === 12 ? steel : paint,
+        );
+        o.position.y = -(j + 0.5) * 0.228;
+        shutter.add(o);
+      }
+      const lamp = new T.Mesh(
+        new T.BoxGeometry(0.14, 0.15, 0.53),
+        new T.MeshStandardMaterial({ color: 0x121616 }),
+      );
+      lamp.position.set(x - s * 0.32, -3.14, z);
+      scene.add(lamp);
+      const tube = new T.CatmullRomCurve3([
+        V(s * 9.45, -1.62, z),
+        V(s * 8, -1.68, z),
+        V(s * 7, -1.95, z),
+        V(s * 6.9, -2.55, z),
+        V(s * 6.9, -2.8, z + 1.6),
+      ]);
+      const branch = new T.Mesh(
+        new T.TubeGeometry(tube, 32, 0.094, 12),
+        orange,
+      );
+      scene.add(branch);
+      rod(orange, V(s * 6.9, -2.8, z - 4), V(s * 6.9, -2.8, z + 4), 0.11);
+      rod(dark, V(s * 6.9, -2.8, z - 0.09), V(s * 6.9, -2.8, z + 0.09), 0.17);
+      rod(steel, V(s * 6.9, -2.8, z - 1), V(s * 6.9, -0.8, z - 1), 0.036);
+      stalls.push({ shutter, lamp, s, z, id, open: false, lift: 0 });
     }
   }
   // Enclosed garage lights follow the active section rather than lighting the whole ocean.
@@ -163,9 +235,110 @@ export function garage({
   }
   trim(black, 0, 1.14, 1.94, 2.06, 0.075, 0.33);
   car.visible = false;
+  let active = null;
+  for (const stall of stalls) {
+    const { s, z, id } = stall;
+    const vehicle = car.clone();
+    vehicle.visible = true;
+    scene.add(vehicle);
+    vehicle.position.set(s * 13.77, -7, z);
+    vehicle.rotation.y = (s * pi) / 2;
+    const color = mat([0x23749e, 0xf5b538, 0xd8e2dd, 0xc74939][id % 4]);
+    vehicle.traverse((o) => {
+      if (o.material === enamel) o.material = color;
+    });
+    stall.vehicle = vehicle;
+  }
+  function nearest(p) {
+    return stalls.reduce((best, b) =>
+      Math.hypot(b.s * 10.6 - p.x, b.z - p.z) <
+      Math.hypot(best.s * 10.6 - p.x, best.z - p.z)
+        ? b
+        : best,
+    );
+  }
+  function dispatch(p) {
+    const b = nearest(p);
+    if (active || b.sent) return;
+    b.open = true;
+    active = b;
+    b.run = 0;
+    const d = b.z > 0 ? -1 : 1;
+    b.path = new T.CatmullRomCurve3(
+      [
+        [b.s * 13.77, b.z],
+        [b.s * 7, b.z],
+        [b.s * 2, b.z + d],
+        [0, b.z + 6 * d],
+        [0, 59 * d],
+        [0, 110 * d],
+        [0, 117 * d],
+        [5 * d, 124 * d],
+        [13 * d, 120 * d],
+      ].map(([x, z]) => V(x, 0, z)),
+    );
+    b.distance = b.path.getLength();
+  }
+  function step(dt, p, track) {
+    for (const b of stalls)
+      if (b.sent) {
+        b.progress = (b.progress + (dt * 12) / track.getLength()) % 1;
+        const dir = track.getTangentAt(b.progress);
+        b.vehicle.position.copy(track.getPointAt(b.progress));
+        b.vehicle.rotation.set(0, Math.atan2(-dir.x, -dir.z), 0);
+      }
+
+    for (const b of stalls) {
+      b.lift = T.MathUtils.clamp(b.lift + (b.open ? dt : -dt) * 0.75, 0, 1);
+      b.shutter.scale.y = Math.max(0.018, 1 - b.lift);
+      b.lamp.material.emissive.setHex(b.lift > 0.94 ? 0x20ec94 : 0xde4113);
+    }
+    if (!active || active.lift < 0.96) return;
+    const b = active;
+    b.run = Math.min(1, b.run + (dt * (b.run < 0.09 ? 4 : 11)) / b.distance);
+    const q = b.path.getPointAt(b.run),
+      dir = b.path.getTangentAt(b.run);
+    q.y = grade(q.z);
+    b.vehicle.position.copy(q);
+    b.vehicle.rotation.set(
+      Math.abs(q.z) > 60 && Math.abs(q.z) < 110 ? -Math.sign(q.z) * 0.139 : 0,
+      Math.atan2(-dir.x, -dir.z),
+      0,
+    );
+    if (b.run === 1) {
+      b.sent = true;
+      b.open = false;
+      let closest = Infinity;
+      for (let i = 0; i < 1000; i++) {
+        const distance = track.getPointAt(i / 1000).distanceTo(q);
+        if (distance < closest) {
+          closest = distance;
+          b.progress = i / 1000;
+        }
+      }
+      active = null;
+    }
+  }
+
   return {
     car,
     grade,
+    dispatch,
+    step,
+    toggle(p) {
+      const b = nearest(p);
+      if (b !== active) b.open = !b.open;
+    },
+    status(p) {
+      const b = active || nearest(p);
+      return `B1 · BAY ${b.id} · ${active ? "DISPATCH" : b.open ? "OPEN" : "CLOSED"}`;
+    },
+    limit(p) {
+      const b = nearest(p);
+      return b.lift > 0.94 && b.sent && Math.abs(p.z - b.z) < 2.6
+        ? 16.3
+        : 10.25;
+    },
     update(p, dist) {
       for (const [i, l] of lights.entries()) {
         l.visible = p.y < 0;

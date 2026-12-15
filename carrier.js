@@ -1,3 +1,4 @@
+import { circuit } from "./circuit.js";
 import { garage } from "./garage.js";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import * as T from "three";
@@ -778,11 +779,20 @@ const bay = garage({
   pale,
   mat,
 });
+const track = circuit(scene, seed);
+let racing = false;
+function race() {
+  racing = drive = bay.car.visible = true;
+  walk = lower = false;
+  speed = 0;
+  heading = track.start(bay.car);
+}
 let drive = false,
   speed = 0,
   heading = 0,
   lower = false;
 function toggleCar() {
+  racing = false;
   drive = !drive;
   bay.car.visible = drive;
   walk = false;
@@ -814,27 +824,34 @@ const views = [
   [3, 23, 3, 22, 21, 17],
   [-88, 48, 249, 0, 1, 40],
   [15.45, 1.78, 23.8, 19, 1.58, 26.25],
-  [2, -5.22, 31, 0, -4, 0],
+  [2, -5.22, 33.5, 10, -4, 32],
   [0, 5, 121, 0, -4, 64],
 ];
 let walk = false,
   day = 0;
 function view(i) {
-  drive = bay.car.visible = false;
+  racing = drive = bay.car.visible = false;
   lower = i === 6;
   walk = i === 2 || lower;
   cam.position.set(...views[i].slice(0, 3));
   cam.lookAt(...views[i].slice(3));
 }
-view(0);
+view(1);
 document
   .querySelectorAll("button")
-  .forEach((b, i) => (b.onclick = () => (i === 8 ? toggleCar() : view(i))));
+  .forEach(
+    (b, i) =>
+      (b.onclick = () => (i === 9 ? race() : i === 8 ? toggleCar() : view(i))),
+  );
 const keys = new Set();
 onkeydown = (e) => {
   keys.add(e.code);
   if (e.repeat) return;
   if (/^Digit[1-8]$/.test(e.code)) view(+e.key - 1);
+  if (e.code === "Digit9") race();
+  const here = drive ? bay.car.position : cam.position;
+  if (e.code === "KeyX" && here.y < 0) bay.dispatch(here);
+  if (e.code === "KeyF" && here.y < 0) bay.toggle(here);
   if (e.code === "KeyF") {
     const d = nearest();
     if (d && (!walk || (cam.position.x - d.x) * d.s > 1.8)) d.open = !d.open;
@@ -921,6 +938,7 @@ renderer.setAnimationLoop((now) => {
       speed = Math.sign(speed) * Math.max(0, Math.abs(speed) - dt * 26);
     else if (!throttle) speed = T.MathUtils.damp(speed, 0, 1.25, dt);
     heading += axis("A", "D") * dt * T.MathUtils.clamp(speed * 0.19, -1.4, 1.4);
+    if (racing && track.waiting) speed = 0;
     distance = dt * speed;
     step.set(-Math.sin(heading) * distance, 0, -Math.cos(heading) * distance);
   } else {
@@ -937,7 +955,7 @@ renderer.setAnimationLoop((now) => {
       const z = Math.abs(q.z),
         x = Math.abs(q.x);
       if (lower && z < 60) {
-        if (x > 16.3 - margin || (z > 60 - margin && x > 5.4 - margin))
+        if (x > bay.limit(q) - margin || (z > 60 - margin && x > 5.4 - margin))
           return false;
         return !(
           Math.abs(x - 8) < margin + 0.44 &&
@@ -947,6 +965,7 @@ renderer.setAnimationLoop((now) => {
       if (z >= 60 && z <= 110 && x < 5.5 + margin)
         return x <= 5.1 - margin && (lower || Math.abs(pos.z) >= 110);
       return (
+        (!drive || !track.blocked(q)) &&
         safe(q) &&
         (!lower || z > 110) &&
         (!drive ||
@@ -977,8 +996,10 @@ renderer.setAnimationLoop((now) => {
     }
   }
   cam.position.y = Math.max(-16, cam.position.y);
+  bay.step(dt, pos, track.path);
   bay.update(cam.position, distance);
+  const timing = track.update(dt, pos, racing);
   document.querySelector("#info").textContent =
-    `${drive ? Math.round(Math.abs(speed) * 3.6) + " KM/H" : walk ? (lower ? "GARAGE" : "ON DECK") : "FREE FLIGHT"}　 /　 ${Math.round(cam.position.y + 19)} M　 ·　 SEED ${seed}`;
+    `${timing} ${pos.y < 0 ? bay.status(pos) : ""} ${drive ? Math.round(Math.abs(speed) * 3.6) + " KM/H" : walk ? (lower ? "GARAGE" : "ON DECK") : "FREE FLIGHT"}　 /　 ${Math.round(cam.position.y + 19)} M　 ·　 SEED ${seed}`;
   renderer.render(scene, cam);
 });
