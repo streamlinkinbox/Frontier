@@ -532,7 +532,7 @@ const keys = new Set(),
     "Extraction",
   ];
 let follow = 0,
-  run = false,
+  run = true,
   slow = false,
   zone = 0,
   elapsed = 0,

@@ -456,7 +456,7 @@ steel(seed, draw).then((sim) => {
   const keys = new Set(),
     fly = observer(cam, renderer.domElement, keys);
   let follow = -1,
-    run = false,
+    run = true,
     slow = false,
     zone = 0;
   function visit(i) {
