@@ -34,6 +34,7 @@ const c = require("@sparticuz/chromium");
     for (const [key, name] of [
       ["1", "carrier"],
       ["2", "ship"],
+      ["6", "fittings"],
     ]) {
       await p.keyboard.press(key);
       await p.evaluate(() => {
@@ -43,6 +44,19 @@ const c = require("@sparticuz/chromium");
       });
       await p.screenshot({ path: name + ".jpg" });
     }
+    await p.keyboard.press("f");
+    await p.keyboard.press("g");
+    await p.evaluate(() => {
+      for (let i = 0; i < 24; i++) frame();
+    });
+    await p.keyboard.down("w");
+    const inside = await p.evaluate(() => {
+      for (let i = 0; i < 48; i++) frame();
+      return frame();
+    });
+    await p.keyboard.up("w");
+    console.log("access bay", inside);
+    if (inside[0] < 19 || inside[0] > 21.2) throw Error("access blocked");
     await p.keyboard.press("3");
     await p.keyboard.down("w");
     console.log(

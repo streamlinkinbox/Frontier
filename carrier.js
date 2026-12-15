@@ -35,7 +35,7 @@ Object.assign(light.shadow.camera, {
   far: 380,
 });
 light.shadow.normalBias = 0.022;
-light.shadow.bias = -0.00012;
+light.shadow.bias = -0.00028;
 light.target.position.set(14, 11, 22);
 const sun = { value: V(-0.75, 0.67, -0.42).normalize() },
   clock = { value: rand() * 90 },
@@ -168,43 +168,31 @@ function hull(y, w) {
 skin(steel, [hull(-25, 17), hull(-12, 21), hull(-5, 23), outline(-1.7, 0.98)]);
 skin(dark, [hull(-21, 19), hull(-17, 20)]);
 skin(paint, [outline(-1.7, 0.98), outline(0, 1)]);
-function canvas(w, h) {
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  return c.getContext("2d");
-}
-function texture(c) {
-  const t = new T.CanvasTexture(c.canvas);
-  t.colorSpace = T.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-const ctx = canvas(1024, 4096);
-ctx.fillStyle = "#444b50";
-ctx.fillRect(0, 0, 1024, 4096);
-for (let i = 0; i < 170000; i++) {
-  ctx.fillStyle = rand() < 0.5 ? "#ffffff09" : "#00000012";
-  ctx.fillRect(rand() * 1024, rand() * 4096, rand() * 4, rand() * 9);
-}
-ctx.scale(1024 / 84, 4096 / 330);
-ctx.translate(42, 165);
+const paints = new Map();
 function stripe(x, z, X, Z, w, c = "#d2d0be", dash = []) {
-  ctx.strokeStyle = c;
-  ctx.lineWidth = w;
-  ctx.setLineDash(dash);
-  ctx.beginPath();
-  ctx.moveTo(x, z);
-  ctx.lineTo(X, Z);
-  ctx.stroke();
-}
-for (let z = -162; z < 165; z += 3.6)
-  for (let x = -40; x < 37; x += 3.6) {
-    ctx.fillStyle = "#242e35";
-    ctx.beginPath();
-    ctx.arc(x, z, 0.104, 0, 7);
-    ctx.fill();
+  if (!paints.has(c))
+    paints.set(
+      c,
+      mat(c, {
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      }),
+    );
+  const length = Math.hypot(X - x, Z - z),
+    angle = Math.atan2(X - x, Z - z);
+  for (let i = 0; i < length; i += dash.length ? dash[0] + dash[1] : length) {
+    const l = Math.min(length - i, dash[0] || length),
+      u = (i + l / 2) / length;
+    put(
+      new T.PlaneGeometry(w, l).rotateX(-pi / 2).rotateY(angle),
+      paints.get(c),
+      x + (X - x) * u,
+      0.004,
+      z + (Z - z) * u,
+    );
   }
+}
 for (const s of [-1, 1]) {
   for (let i = 1; i < stations.length; i++) {
     const [z, l, r] = stations[i - 1],
@@ -220,19 +208,40 @@ for (const s of [-1, 1]) {
 }
 stripe(-24, -78, 6, 165, 0.52, "#deb24e", [4, 2]);
 stripe(0, -165, 0, -5, 0.26, "#ede5cd", [5, 3]);
-ctx.fillStyle = "#d1d1c3";
-ctx.font = "bold 13px sans-serif";
-ctx.fillText("78", -7, -139);
 const edge = outline(0, 1),
   deckGeo = new T.ShapeGeometry(
     new T.Shape(edge.map((p) => new T.Vector2(p.x, -p.z))),
   ).rotateX(-pi / 2),
-  uv = deckGeo.attributes.uv;
-for (let i = 0; i < uv.count; i++)
-  uv.setXY(i, uv.getX(i) / 84 + 0.5, uv.getY(i) / 330 + 0.5);
-const deck = new T.Mesh(deckGeo, mat(0xffffff, { map: texture(ctx) }));
+  deck = new T.Mesh(deckGeo, mat(0x444b50));
 deck.receiveShadow = true;
 scene.add(deck);
+// Flush metal deck sockets with crossed tie bars. Instance the repeating hardware.
+const sockets = [];
+for (let z = -162; z < 164; z += 3.6) {
+  const i = stations.findIndex((a) => a[0] >= z),
+    a = stations[i - 1],
+    b = stations[i],
+    edgeAt = (k) => T.MathUtils.lerp(a[k], b[k], (z - a[0]) / (b[0] - a[0]));
+  for (let x = -36; x < 36; x += 3.6)
+    if (
+      x > edgeAt(1) + 2.4 &&
+      x < edgeAt(2) - 2.4 &&
+      !(x > 18 && x < 32 && z > 8 && z < 42)
+    )
+      sockets.push(V(x, 0.007, z));
+}
+for (const [g, m] of [
+  [new T.CylinderGeometry(0.105, 0.105, 0.009, 16), black],
+  [new T.TorusGeometry(0.093, 0.009, 6, 16).rotateX(pi / 2), steel],
+  [new T.BoxGeometry(0.17, 0.015, 0.019), steel],
+  [new T.BoxGeometry(0.019, 0.015, 0.17), steel],
+]) {
+  const inst = new T.InstancedMesh(g, m, sockets.length);
+  sockets.forEach((p, i) =>
+    inst.setMatrixAt(i, new T.Matrix4().makeTranslation(p.x, p.y, p.z)),
+  );
+  scene.add(inst);
+}
 for (let i = 0; i < edge.length; i++) {
   const a = edge[i],
     b = edge[(i + 1) % edge.length],
@@ -293,7 +302,168 @@ function gallery(y, w, d, z = Z, x = X) {
     }
   });
 }
-slab(0, 12, 32, 9.8, paint);
+const doors = [];
+function rounded(w, h, r) {
+  const a = w / 2,
+    b = h / 2;
+  const path = new T.Shape();
+  path.moveTo(-a + r, -b);
+  path.lineTo(a - r, -b);
+  path.quadraticCurveTo(a, -b, a, -b + r);
+  path.lineTo(a, b - r);
+  path.quadraticCurveTo(a, b, a - r, b);
+  path.lineTo(-a + r, b);
+  path.quadraticCurveTo(-a, b, -a, b - r);
+  path.lineTo(-a, -b + r);
+  path.quadraticCurveTo(-a, -b, -a + r, -b);
+  return path;
+}
+function frame(w, h, r, d, t) {
+  const shape = rounded(w, h, r);
+  shape.holes.push(rounded(w - 2 * t, h - 2 * t, r - t));
+  return new T.ExtrudeGeometry(shape, {
+    depth: d,
+    bevelEnabled: false,
+  }).rotateY(-pi / 2);
+}
+// Side bulkheads are continuous panels with cut-through openings, not door decals.
+const corners = ring(0, 12, 32);
+for (let i = 0; i < 8; i++) {
+  if (i === 2 || i === 6) continue;
+  const a = corners[i],
+    b = corners[(i + 1) % 8];
+  skin(paint, [
+    [a, b],
+    [a.clone().setY(9.8), b.clone().setY(9.8)],
+  ]);
+}
+for (const s of [-1, 1]) {
+  const x = X + s * 6,
+    wall = new T.Shape([
+      new T.Vector2(10.6, 0),
+      new T.Vector2(39.4, 0),
+      new T.Vector2(39.4, 9.8),
+      new T.Vector2(10.6, 9.8),
+    ]);
+  for (const z of [14.5, 25, 33.7])
+    for (const y of [1.18, 6.38]) {
+      if (s < 0 && y > 6 && z === 25) continue;
+      const hole = new T.Path(
+        rounded(1.08, 2.12, 0.15)
+          .getPoints()
+          .map((q) => q.add(new T.Vector2(z, y))),
+      );
+      wall.holes.push(hole);
+      put(frame(1.32, 2.34, 0.25, 0.21, 0.105), steel, x + 0.105, y, z);
+      put(
+        frame(1.13, 2.16, 0.17, 0.04, 0.04),
+        black,
+        x + s * 0.11 + 0.02,
+        y,
+        z,
+      );
+      const pivot = new T.Group();
+      pivot.position.set(x + s * 0.17, y, z - 0.55);
+      scene.add(pivot);
+      doors.push({ pivot, s, x, y, z, open: false });
+      function fit(g, m, a, b, c) {
+        const o = new T.Mesh(g, m);
+        o.position.set(s * a, b, c + 0.55);
+        o.castShadow = o.receiveShadow = true;
+        pivot.add(o);
+        return o;
+      }
+      const face = rounded(1.12, 2.16, 0.16),
+        port = new T.Path();
+      port.absarc(0, 0.54, 0.168, 0, 2 * pi, true);
+      face.holes.push(port);
+      fit(
+        new T.ExtrudeGeometry(face, {
+          depth: 0.076,
+          bevelThickness: 0.009,
+          bevelSize: 0.01,
+          bevelSegments: 3,
+        })
+          .translate(0, 0, -0.038)
+          .rotateY(pi / 2),
+        paint,
+        0,
+        0,
+        0,
+      );
+      fit(frame(0.94, 1.97, 0.14, 0.04, 0.037), pale, 0.065 + s * 0.02, 0, 0);
+      const disc = (r, h) =>
+        new T.CylinderGeometry(r, r, h, 32).rotateZ(pi / 2);
+      fit(disc(0.164, 0.012), glass, 0, 0.54, 0);
+      fit(
+        new T.TorusGeometry(0.184, 0.035, 12, 40).rotateY(pi / 2),
+        steel,
+        0.067,
+        0.54,
+        0,
+      );
+      for (let j = 0; j < 12; j++) {
+        const a = (j * pi) / 6;
+        fit(
+          disc(0.013, 0.03),
+          pale,
+          0.095,
+          0.54 + 0.184 * Math.sin(a),
+          0.184 * Math.cos(a),
+        );
+      }
+      for (const b of [-0.78, 0, 0.78]) {
+        fit(
+          new T.CylinderGeometry(0.048, 0.048, 0.22, 16),
+          dark,
+          0.035,
+          b,
+          -0.55,
+        );
+        fit(new T.BoxGeometry(0.065, 0.114, 0.29), steel, 0.067, b, -0.43);
+        fit(new T.BoxGeometry(0.06, 0.05, 0.21), dark, 0.1, b, 0.51);
+      }
+      for (const b of [-0.72, -0.48, 0.23])
+        fit(new T.BoxGeometry(0.042, 0.036, 0.83), steel, 0.056, b, 0);
+      fit(
+        new T.TorusGeometry(0.186, 0.017, 10, 36).rotateY(pi / 2),
+        dark,
+        0.175,
+        -0.13,
+        0.11,
+      );
+      fit(disc(0.045, 0.16), steel, 0.115, -0.13, 0.11);
+      for (let k = 0; k < 3; k++)
+        fit(
+          new T.BoxGeometry(0.023, 0.365, 0.022).rotateX((k * pi) / 3),
+          dark,
+          0.17,
+          -0.13,
+          0.11,
+        );
+      // Recessed access bay and threshold.
+      box(steel, x - s * 1.25, y - 1.1, z, 2.5, 0.085, 2.4);
+      box(steel, x - s * 1.25, y + 1.19, z, 2.5, 0.09, 2.4);
+      box(dark, x - s * 2.5, y, z, 0.1, 2.4, 2.4);
+      for (const d of [-1, 1])
+        box(steel, x - s * 1.25, y, z + d * 1.19, 2.5, 2.4, 0.09);
+      box(pale, x - s * 2.42, y, z, 0.1, 0.86, 1.15);
+      box(gold, x - s * 2.33, y + 0.24, z, 0.08, 0.1, 0.92);
+    }
+  put(
+    new T.ExtrudeGeometry(wall, { depth: 0.1, bevelEnabled: false }).rotateY(
+      -pi / 2,
+    ),
+    paint,
+    x + (s < 0 ? 0.1 : 0),
+    0,
+    0,
+  );
+}
+function nearest() {
+  return doors.find((d) => cam.position.distanceTo(V(d.x, d.y, d.z)) < 4.5);
+}
+
 skin(paint, [ring(9.8, 12, 32), ring(17, 10, 28)]);
 slab(16.9, 10, 28, 3, paint);
 gallery(5.2, 14.5, 34);
@@ -319,28 +489,68 @@ for (const s of [-1, 1]) {
         );
     }
   }
-  for (const z of [14.5, 25, 33.7])
-    for (const y of [1.18, 6.4]) {
-      if (s < 0 && y > 6 && z === 25) continue;
-      box(steel, x + s * 0.1, y, z, 0.25, 2.22, 1.18);
-      box(pale, x + s * 0.25, y, z, 0.08, 2.04, 1);
-      rod(black, V(x, y + 0.51, z), V(x + s * 0.32, y + 0.51, z), 0.2, 0.2, 20);
-      for (const a of [-1, 1])
-        for (let k = 0; k < 3; k++)
-          box(
-            dark,
-            x + s * 0.32,
-            y - 0.75 + k * 0.65,
-            z + a * 0.47,
-            0.12,
-            0.11,
-            0.17,
-          );
+  for (const [index, z] of [18.8, 19.34, 27.6, 28.24, 34.97].entries()) {
+    const R = index % 2 ? 0.086 : 0.132,
+      offset = 0.39 + (index % 2) * 0.11,
+      px = x + s * offset;
+    const p = (y, a = offset) => V(x + s * a, y, z);
+    const route = new T.CurvePath();
+    const line = (a, b) => route.add(new T.LineCurve3(a, b));
+    line(p(0.48, -0.1), p(0.48, offset - 0.28));
+    route.add(
+      new T.QuadraticBezierCurve3(p(0.48, offset - 0.28), p(0.48), p(0.76)),
+    );
+    line(p(0.76), p(14.75));
+    route.add(
+      new T.QuadraticBezierCurve3(p(14.75), p(15.1), p(15.1, offset - 0.35)),
+    );
+    line(p(15.1, offset - 0.35), p(15.1, -1));
+    put(new T.TubeGeometry(route, 320, R, 20), index % 2 ? pale : steel);
+    for (const y of [1.03, 2.05, 6.3, 11.42]) {
+      for (const side of [-1, 1])
+        rod(
+          paint,
+          p(y + 0.01 * side),
+          p(y + 0.06 * side),
+          R + 0.067,
+          R + 0.067,
+          24,
+        );
+      for (let k = 0; k < 8; k++) {
+        const a = (k * pi) / 4,
+          v = V((R + 0.039) * Math.cos(a), 0, (R + 0.039) * Math.sin(a));
+        rod(dark, p(y - 0.085).add(v), p(y + 0.085).add(v), 0.014, 0.014, 6);
+      }
     }
-  for (const z of [18.8, 19.26, 27.6, 28.2, 34.8]) {
-    rod(steel, V(x + s * 0.28, 0.2, z), V(x + s * 0.28, 15.8, z), 0.118);
-    for (let y = 1; y < 16; y += 1.9)
-      rod(pale, V(x + s * 0.28, y, z), V(x + s * 0.28, y + 0.11, z), 0.16);
+    for (const y of [2.54, 4.18, 7.3, 9.3, 12.4, 14.4]) {
+      rod(dark, p(y - 0.036), p(y + 0.036), R + 0.018, R + 0.018, 20);
+      box(steel, px - s * 0.36, y, z, 0.72, 0.088, 0.108);
+    }
+    if (index % 2 === 0) {
+      put(new T.SphereGeometry(0.198, 20, 16), steel, px, 1.52, z);
+      rod(dark, p(1.52), p(1.52, offset + 0.36), 0.039);
+      const q = p(1.52, offset + 0.36);
+      put(
+        new T.TorusGeometry(0.197, 0.019, 10, 36).rotateY(pi / 2),
+        red,
+        ...q.toArray(),
+      );
+      for (let k = 0; k < 5; k++)
+        rod(
+          red,
+          q,
+          q
+            .clone()
+            .add(
+              V(
+                0,
+                0.197 * Math.sin(k * pi * 0.4),
+                0.197 * Math.cos(k * pi * 0.4),
+              ),
+            ),
+          0.013,
+        );
+    }
   }
   for (const z of [16, 32]) {
     for (const a of [-0.34, 0.34])
@@ -394,19 +604,38 @@ for (const z of [29.4, 32.6]) {
   rod(steel, V(25, 25.8, z), V(25, 27.5, z), 1.54, 1.68, 32);
   rod(black, V(25, 27.51, z), V(25, 27.55, z), 1.52, 1.52, 32);
 }
-const id = canvas(512, 320);
-id.font = "bold 297px Arial";
-id.fillStyle = "#25303a";
-id.fillText("78", 94, 276);
-id.fillStyle = "#eeeadd";
-id.fillText("78", 83, 265);
-const num = new T.Mesh(
-  new T.PlaneGeometry(8.5, 5.3),
-  new T.MeshStandardMaterial({ map: texture(id), transparent: true }),
+// Cut metal numerals on island and thin deck inlays.
+const seven = new T.Shape(
+  [
+    [0, 4],
+    [2.4, 4],
+    [2.4, 3.35],
+    [1.05, 0],
+    [0.34, 0],
+    [1.72, 3.34],
+    [0, 3.34],
+  ].map((p) => new T.Vector2(...p)),
 );
-num.rotation.y = -pi / 2;
-num.position.set(18.86, 7.63, 23);
-scene.add(num);
+const eight = rounded(2.38, 4, 0.55);
+for (const y of [-0.94, 0.94])
+  eight.holes.push(
+    new T.Path(
+      rounded(1.12, 1.22, 0.28)
+        .getPoints()
+        .map((q) => q.add(new T.Vector2(0, y))),
+    ),
+  );
+for (const [shape, u, v] of [
+  [seven, -2.62, -2],
+  [eight, 1.4, 0],
+]) {
+  const g = new T.ExtrudeGeometry(shape, {
+    depth: 0.026,
+    bevelEnabled: false,
+  }).translate(u, v, 0);
+  put(g.clone().rotateY(-pi / 2), pale, 18.965, 7.65, 23.45);
+  put(g.scale(2.55, 2.55, 0.12).rotateX(-pi / 2), pale, 0, 0.009, -144);
+}
 for (const z of [18, 35])
   for (const s of [-1, 1]) {
     const x = 25 + s * (z === 18 ? 7.3 : 5.2),
@@ -539,25 +768,6 @@ for (const s of [-1, 1]) {
     }
   }
 }
-// Subtle irregular paint fading in world space, shared across adjoining panels.
-for (const m of [paint, steel, pale])
-  m.onBeforeCompile = (shader) => {
-    shader.vertexShader =
-      "varying vec3 surface;\n" +
-      shader.vertexShader.replace(
-        "#include <begin_vertex>",
-        "#include <begin_vertex>\nsurface=position;",
-      );
-    shader.fragmentShader =
-      "varying vec3 surface;\n" +
-      shader.fragmentShader.replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>
- vec2 st=vec2(surface.x+surface.z,surface.y);float wear=.5+.5*sin(st.x*5.8+sin(st.y*1.2)+sin(st.x*17.1));float streak=pow(wear,5.)*max(0.,cos(st.y*1.34+sin(st.x)));
- diffuseColor.rgb*=.98-.115*streak+.017*sin(st.y*69.+st.x*112.);`,
-      );
-  };
-
 for (const [m, gs] of batches) {
   const o = new T.Mesh(mergeGeometries(gs), m);
   o.castShadow = o.receiveShadow = true;
@@ -570,6 +780,7 @@ const views = [
   [-6, 1.8, -32, 23, 12, 21],
   [3, 23, 3, 22, 21, 17],
   [-88, 48, 249, 0, 1, 40],
+  [15.45, 1.78, 23.8, 19, 1.58, 26.25],
 ];
 let walk = false,
   day = 0;
@@ -586,7 +797,11 @@ const keys = new Set();
 onkeydown = (e) => {
   keys.add(e.code);
   if (e.repeat) return;
-  if (/^Digit[1-5]$/.test(e.code)) view(+e.key - 1);
+  if (/^Digit[1-6]$/.test(e.code)) view(+e.key - 1);
+  if (e.code === "KeyF") {
+    const d = nearest();
+    if (d && (!walk || (cam.position.x - d.x) * d.s > 1.8)) d.open = !d.open;
+  }
   if (e.code === "KeyG") walk = !walk;
   if (e.code === "KeyT") day = (day + 1) % 3;
   if (e.code === "KeyR")
@@ -605,6 +820,18 @@ renderer.domElement.onpointermove = (e) => {
   }
 };
 function safe(p) {
+  if (
+    doors.some(
+      (d) =>
+        d.open &&
+        Math.abs(d.pivot.rotation.y) > 1.32 &&
+        d.y < 2 &&
+        Math.abs(p.z - d.z) < 0.4 &&
+        (p.x - d.x) * d.s > -2.18 &&
+        (p.x - d.x) * d.s < 2.1,
+    )
+  )
+    return true;
   const i = stations.findIndex((s) => s[0] >= p.z);
   if (i < 1) return false;
   const a = stations[i - 1],
@@ -621,6 +848,20 @@ renderer.setAnimationLoop((now) => {
   const dt = Math.min(0.07, (now - last) / 1000);
   last = now;
   clock.value += dt;
+  for (const d of doors) {
+    if (
+      Math.abs(cam.position.z - d.z) < 0.45 &&
+      Math.abs(cam.position.y - d.y) < 1.12 &&
+      Math.abs(cam.position.x - d.x) < 0.48
+    )
+      d.open = true;
+    d.pivot.rotation.y = T.MathUtils.damp(
+      d.pivot.rotation.y,
+      d.open ? d.s * 1.55 : 0,
+      7,
+      dt,
+    );
+  }
   rotors.forEach((o, i) => (o.rotation.y += dt * (0.45 + i * 0.3)));
   sun.value
     .set(-0.8, [0.67, 0.16, 1.4][day], [-0.45, 0.53, 0.28][day])
