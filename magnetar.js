@@ -1,3 +1,4 @@
+import { patisserie } from "./patisserie.js";
 import { grade } from "./workings.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -407,6 +408,7 @@ function tunnel(b) {
   for (let j = -22; j <= 22; j++)
     bar(j * 1.5, 0.02, z + 5, 0.27, 0.08, 2.6, 0x503929);
 }
+const bakery = candy ? patisserie({ kit, place, r, pick, sugar }) : null;
 function factory(s) {
   bar(
     0,
@@ -421,6 +423,12 @@ function factory(s) {
     mat.onBeforeCompile = () => {};
     mat.metalness = 0.05;
     mat.roughness = 0.32;
+    orb.finish = bakery.candy;
+    pipe.finish = bakery.icing;
+    plain.finish = bakery.icing;
+    parts.dropgum.finish = bakery.candy;
+    renderer.toneMapping = T.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.04;
     scene.fog.color.set(0xffd7ec);
     sun.color.set(0xfff5fa);
     sky.visible = false;
@@ -476,20 +484,41 @@ function scenery({ kind, x, y, z, w, h, d }) {
   if (kind === "jet")
     place(jet, x, y, z, 1, 1, 1, 0xffffff, 0.15, x > 0 ? 0 : PI, 0.06);
   else if (kind === "bank") {
-    bar(x, y, z, w, h, d, 0xf997c6);
-    for (let j = 0; j < 48; j++)
+    // Soft, overlapping marzipan hills rather than a vertical boundary wall.
+    for (let j = 0; j < 12; j++) {
+      const depth = j % 3,
+        X = x + Math.sign(x) * (depth * 12 - 4),
+        Z = z + Math.floor(j / 3) * 12 - 18;
+      const size = 13 + r() * 8,
+        height = 10 + depth * 12 + r() * 18;
+      place(orb, X, -1, Z, size, height, 19, pick(sugar));
       place(
         orb,
-        x + (r() - 0.5) * w,
-        r() * 21,
-        z + (r() - 0.5) * d,
-        7 + r() * 10,
-        6 + r() * 7,
-        10,
-        pick(sugar),
-        r(),
-        r(),
+        X,
+        height * 0.325 - 1,
+        Z,
+        size * 0.78,
+        height * 0.38,
+        14.9,
+        cream,
       );
+      for (let k = 0; k < 10; k++) {
+        const angle = r() * 6.28,
+          t = r() * 0.75;
+        place(
+          bakery.bean,
+          X + size * 0.39 * t * cos(angle),
+          height * (0.325 + 0.19 * Math.sqrt(1 - t * t)) - 0.94,
+          Z + 7.45 * t * sin(angle),
+          0.33,
+          0.35,
+          1.18,
+          pick(sugar),
+          0,
+          r() * PI,
+        );
+      }
+    }
   } else if (kind === "gum") place(orb, x, y, z, 4, 4, 4, pink);
   else if (kind === "sweet") {
     const h = 6 + r() * 9;
@@ -499,53 +528,12 @@ function scenery({ kind, x, y, z, w, h, d }) {
       for (let j = 0; j < 4; j++)
         place(orb, x, h + j * 1.5, z, 7 - j, 4, 7 - j, j % 2 ? cream : pink);
     } else {
-      tube(x, h, z, 6, 1, 6, pink, 0, 0, PI / 2);
-      for (let j = 0; j < 75; j++) {
-        let a = j * 0.21;
-        place(
-          orb,
-          x + 0.035 * j * cos(a),
-          h + 0.035 * j * sin(a),
-          z + 0.53,
-          0.49,
-          0.49,
-          0.23,
-          cream,
-        );
-      }
+      place(bakery.disc, x, h, z, 6, 1, 6, pink, 0, 0, PI / 2);
+      for (const a of [-1, 1])
+        place(bakery.swirl, x, h, z + a * 0.5, 5.81, 5.81, 5.81, cream);
     }
   } else if (kind === "house") {
-    bar(x, 4, z, 10, 8, 11, 0xc97237);
-    for (const a of [-1, 1]) {
-      bar(x + a * 2.9, 9.5, z, 7.5, 0.85, 13, pink, -a * 0.59);
-      for (let j = -6; j <= 6; j++)
-        place(orb, x + a * 5.9, 7.5, z + j, 1.6, 1.4, 1.6, cream);
-      for (let j = 0; j < 12; j++)
-        tube(
-          x + a * 4.8,
-          j * 0.7,
-          z + 5.6,
-          0.79,
-          0.72,
-          0.79,
-          j % 2 ? cream : 0xd82240,
-        );
-      bar(x + a * 3, 4, z + 5.6, 2, 2, 0.3, cream);
-      bar(x + a * 3, 4, z + 5.8, 1.6, 1.6, 0.2, 0x60cbd9);
-    }
-    bar(x, 2, z + 5.6, 2.5, 4, 0.5, pink);
-    for (let j = -6; j <= 6; j++)
-      place(
-        orb,
-        x + j * 0.86,
-        11.6 - Math.abs(j) * 0.56,
-        z + 6.5,
-        1,
-        1,
-        1,
-        cream,
-      );
-    for (let j = 0; j < 4; j++) bar(x, 8 + j, z, 10 - j * 2.5, 1, 11, 0xc97237);
+    bakery.house(x, z, pink);
   } else bar(x, y, z, w, h, d, kind === "gate" ? orange : iron);
 }
 function crane(c) {
@@ -702,7 +690,7 @@ yard(seed, theme).then((s) => {
   }
   bar(0, 12, -finish, 18, 1, 1, orange);
   for (const { g, list } of blocks.values()) {
-    const m = new T.InstancedMesh(g, mat, list.length);
+    const m = new T.InstancedMesh(g, g.finish || mat, list.length);
     list.forEach(([a, c], i) => {
       m.setMatrixAt(i, a);
       m.setColorAt(i, c);
@@ -726,7 +714,7 @@ yard(seed, theme).then((s) => {
     pools.get(g).items.push(o);
   }
   for (const [g, b] of pools) {
-    b.mesh = new T.InstancedMesh(g, mat, b.items.length);
+    b.mesh = new T.InstancedMesh(g, g.finish || mat, b.items.length);
     b.mesh.castShadow = b.mesh.receiveShadow = true;
     b.mesh.frustumCulled = false;
     scene.add(b.mesh);
@@ -775,7 +763,7 @@ yard(seed, theme).then((s) => {
     which = 0;
     manual = false;
     follow = -1;
-    cam.position.set(-13, 7, 28);
+    cam.position.set(candy ? -4 : -13, candy ? 4 : 7, candy ? 21 : 28);
     cam.lookAt(4, mine ? -7 : 6, -26);
   }
   start();
@@ -783,7 +771,16 @@ yard(seed, theme).then((s) => {
     manual = true;
     follow = 0;
   }
+  let storefront = 0;
   onkeydown = (e) => {
+    if (candy && e.key === "6" && !e.repeat) {
+      const shops = s.fixed.filter((b) => b.kind === "house"),
+        b = shops[storefront++ % shops.length];
+      manual = false;
+      follow = -1;
+      cam.position.set(b.x - Math.sign(b.x) * 19, 5, b.z + 10);
+      cam.lookAt(b.x, 5.9, b.z);
+    }
     keys.add(e.code);
     if (e.repeat) return;
     if (e.code === "Space") run = !run;

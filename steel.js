@@ -344,50 +344,115 @@ function draw(type, ...a) {
     case "ramp":
       part(scene, x, y, z, w, h, d, floor, cube).rotation.x = c;
       break;
-    case "deck":
-      const sheet = (Math.round((x - 7.5) / 15) + Math.round(y / 6)) % 2 === 0;
-      return assembly(
-        (w ? "damaged" : "deck") + sheet,
-        x,
-        y + 0.25,
-        z,
-        0.1,
-        (add) => {
-          for (let k = 0; k < (sheet ? 4 : 24); k++) {
-            const spacing = sheet ? 2 : 1 / 3,
-              Z = -4 + (k + 0.5) * spacing;
-            add(
-              0,
-              0.07,
-              Z,
-              10.94,
-              0.18,
-              spacing - 0.018,
-              sheet
-                ? k % 2
-                  ? gray
-                  : iron
-                : [0x947050, 0xb68c5a, 0xa38058][k % 3],
-            );
-            for (const X of [-3.7, 3.7])
-              add(X, 0.165, Z, 0.09, 0.025, 0.09, iron);
-          }
-          for (const X of [-3.7, 3.7]) {
-            add(X, -0.38, 0, 0.16, 0.76, 8, rust);
-            for (const Y of [-0.76, -0.04]) add(X, Y, 0, 0.72, 0.1, 8, iron);
-          }
-          for (const side of [-1, 1]) {
-            let u = side * 5.25;
-            add(u, -0.39, 0, 0.23, 0.5, 8, iron);
-            for (let j = -3; j <= 3; j += 2) {
-              add(u, 0.69, j, 0.095, 1.38, 0.095, gold);
-              add(u, 0.18, j, 0.26, 0.16, 0.24, iron);
+    case "deck": {
+      const style =
+        Math.abs(
+          Math.imul(Math.round(x * 2 + z * 7 + y * 13) ^ seed, 2654435761) >>>
+            8,
+        ) % 5;
+      // The tongue of the unfinished floor ends short of the raised lip.
+      // Stacks stay with the floor when the loose panel breaks away.
+      assembly("offcuts" + style, x, y, z, 0, (add) => {
+        add(0, -0.56, 0.82, 10.84, 0.46, 6.4, 0x88867b);
+        for (const side of [-1, 1]) {
+          add(side * 3.8, -0.99, 0.8, 0.29, 0.46, 6.4, iron);
+          for (const Y of [-0.8, -1.22])
+            add(side * 3.8, Y, 0.8, 0.65, 0.08, 6.4, rust);
+          for (let j = 0; j < 2; j++) {
+            const Z = -1.86 + j * 1.7,
+              height = 0.42 - Z * 0.1;
+            const X = side * (3.5 + Math.sin(style + j + side) * 0.42);
+            if (style === 1 || style === 4) {
+              for (let k = 0; k < 3; k++)
+                add(
+                  X + 0.09 * (k % 2),
+                  -0.33 + (height * (k + 0.5)) / 3,
+                  Z,
+                  2.5 - k * 0.18,
+                  height / 3 - 0.007,
+                  0.58,
+                  k === 1 ? 0x976339 : 0xc29359,
+                );
+            } else {
+              for (let k = 0; k < 2; k++) {
+                add(
+                  X + k * 0.11,
+                  -0.33 + (height * (k + 0.5)) / 2,
+                  Z,
+                  1.48,
+                  height / 2 - 0.009,
+                  0.75,
+                  k ? 0xaaa698 : gray,
+                );
+                for (const hole of [-0.38, 0.38])
+                  add(
+                    X + k * 0.11 + hole,
+                    -0.33 + (height * (k + 0.5)) / 2,
+                    Z + 0.377,
+                    0.38,
+                    height * 0.26,
+                    0.01,
+                    0x47453f,
+                  );
+              }
             }
-            for (let k = 1; k <= 2; k++)
-              add(u, k * 0.66, 0, 0.09, 0.09, 7.4, gold);
           }
-        },
-      );
+        }
+      });
+      return assembly("salvage" + style, x, y + 0.25, z, 0.1, (add) => {
+        if (style === 0 || style === 3) {
+          const cut = style === 0 ? 1.4 : -2.25;
+          for (const [lo, hi] of [
+            [-5.5, cut],
+            [cut, 5.5],
+          ])
+            add(
+              (lo + hi) / 2,
+              0,
+              0,
+              hi - lo - 0.025,
+              0.32,
+              8,
+              lo < -5 ? 0xb0ac9f : gray,
+            );
+          for (let i = -5; i <= 5; i++)
+            add(i, 0.01, -4.16, 0.045, 0.045, 0.43, rust);
+        } else {
+          const wood = style === 1;
+          for (let i = 0; i < 6; i++)
+            add(-5 + i * 2, -0.055, 0, 0.18, 0.21, 8, wood ? 0x986739 : iron);
+          for (let i = 0; i < 4; i++)
+            for (let j = 0; j < 2; j++) {
+              const X = -4.125 + i * 2.75,
+                Z = -2 + j * 4;
+              add(
+                X,
+                0.105,
+                Z,
+                2.735,
+                0.11,
+                3.99,
+                wood
+                  ? [0xc5a272, 0xd7b990, 0xb69a74][(i + j) % 3]
+                  : style === 2
+                    ? 0x69787c
+                    : 0x9c6b50,
+              );
+              if (!wood)
+                for (let k = -3; k <= 3; k++)
+                  add(
+                    X + k * 0.37,
+                    0.17,
+                    Z,
+                    0.075,
+                    0.035,
+                    3.98,
+                    style === 2 ? gray : rust,
+                  );
+            }
+        }
+      });
+    }
     case "leg":
       return assembly("leg", x, y, z, 0, (add) => {
         add(0, 0, 0, 0.32, 6, 0.32, gold);
@@ -494,10 +559,17 @@ steel(seed, draw).then((sim) => {
     cam.position.set(-47, row.y + 29, row.z + 78);
     cam.lookAt(5, row.y + 1, row.z - 12);
   }
+  let edgeIndex = 0;
   visit(0);
   onkeydown = (e) => {
     keys.add(e.code);
     if (e.repeat) return;
+    if (e.key === "6") {
+      follow = -1;
+      const d = sim.rows[edgeIndex++ % 20].launch.get(0);
+      cam.position.set(d.x + 9, d.y + 1.45, d.z - 6.2);
+      cam.lookAt(d.x, d.y - 0.2, d.z);
+    }
     if (e.code === "Space") run = !run;
     if (e.key === "Enter") location.search = "?seed=" + seed;
     if (e.key === "t") slow = !slow;

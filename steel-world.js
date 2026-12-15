@@ -53,6 +53,7 @@ export async function steel(seed, draw = () => {}) {
     decks.push(d);
     // Each edge bears on two sacrificial standards. Rear bearings survive a front failure.
     d.col = box(x, y + 0.25, z, 11, 0.32, 8, staticBody, 0.1);
+    box(x, y - 0.56, z + 0.82, 10.84, 0.46, 6.4);
     d.display = draw("deck", x, y, z, weak);
     for (const side of [-1, 1]) {
       const X = x + side * 5.2,
