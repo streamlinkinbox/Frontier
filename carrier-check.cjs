@@ -24,7 +24,7 @@ const c = require("@sparticuz/chromium");
               "renderer.render(scene, cam);",
               "if(window.draw)renderer.render(scene, cam);",
             ) +
-          "\nwindow.frame=()=>{tick(last+40);return cam.position.toArray()}",
+          "\nwindow.frame=()=>{tick(last+40);return (drive?bay.car.position:cam.position).toArray()}",
       });
     });
     await p.goto("http://localhost:5186/?seed=74");
@@ -34,6 +34,8 @@ const c = require("@sparticuz/chromium");
     for (const [key, name] of [
       ["1", "carrier"],
       ["2", "ship"],
+      ["v", "garage"],
+      ["8", "ramp"],
       ["6", "fittings"],
     ]) {
       await p.keyboard.press(key);
@@ -44,6 +46,27 @@ const c = require("@sparticuz/chromium");
       });
       await p.screenshot({ path: name + ".jpg" });
     }
+    await p.keyboard.press("8");
+    await p.keyboard.press("v");
+    await p.keyboard.down("w");
+    const route = await p.evaluate(() => {
+      const trace = [];
+      for (let i = 0; i < 305; i++) {
+        const point = frame();
+        if (i % 50 === 0) trace.push(point);
+      }
+      return trace;
+    });
+    console.log("drive", route);
+    if (
+      route[0][1] !== 0 ||
+      route[2][1] !== -7 ||
+      route[6][1] !== 0 ||
+      route[6][2] > -110
+    )
+      throw Error("ramp traversal failed");
+    await p.keyboard.up("w");
+    await p.keyboard.press("6");
     await p.keyboard.press("f");
     await p.keyboard.press("g");
     await p.evaluate(() => {
