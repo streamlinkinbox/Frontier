@@ -169,6 +169,54 @@ export async function freight(seed) {
         }
     }
   }
+  const cranes = [],
+    barriers = [];
+  function container(x, y, z, mass, grip) {
+    const B = dynamic(x, y, z);
+    collider(B, 0, 0, 0, 6.06, 2.59, 2.44, mass, grip);
+    const o = { B, kind: "container", w: 6.06, d: 2.44, x, z };
+    cargo.push(o);
+    return o;
+  }
+  // Two nearly beam-wide rows. Empty boxes can skid under sustained tyre force.
+  for (const z of [38, -58])
+    for (let i = -3; i <= 3; i++) {
+      const x = i * 6.075;
+      const o = container(x, 1.31, z, 1780, 0.22);
+      o.push = true;
+      barriers.push(o);
+      if (i === 0 || i === (z > 0 ? 1 : -1)) {
+        container(x, 3.92, z, 2020, 0.39);
+        if (!i) container(x, 6.53, z, 2020, 0.39);
+      }
+    }
+  for (const [i, z] of [81, 0, -81].entries()) {
+    const x = (rng() - 0.5) * 13,
+      o = container(x, 7.65, z, 2980, 0.19);
+    o.lines = [];
+    o.dropAt = 0.8 + rng() * (8 + i * 13);
+    for (const a of [-1, 1])
+      for (const b of [-1, 1]) {
+        const anchor = v(x + a * 1.27, 11.22, z + b * 0.91),
+          corner = v(a * 2.91, 1.31, b * 1.1);
+        const len = anchor.distanceTo(corner.clone().add(v(x, 7.65, z)));
+        const joint = world.createImpulseJoint(
+          R.JointData.rope(len, anchor, corner),
+          ship,
+          o.B,
+          true,
+        );
+        joint.setContactsEnabled(true);
+        o.lines.push({ anchor, corner, joint });
+      }
+    cranes.push(o);
+  }
+  function release(o) {
+    if (!o || o.dropped) return;
+    for (const l of o.lines) world.removeImpulseJoint(l.joint, true);
+    o.dropped = true;
+    o.B.wakeUp();
+  }
   for (const c of cars) c.health = 100;
   function local(B) {
     return v().copy(B.translation()).sub(pos).applyQuaternion(inv);
@@ -225,10 +273,11 @@ export async function freight(seed) {
     pos.copy(ship.translation());
     q.copy(ship.rotation());
     inv.copy(q).invert();
+    for (const o of cranes) if (time >= o.dropAt) release(o);
     const threats = [];
     for (const o of cargo) {
       o.p = local(o.B);
-      if (o.p.y > -1 && o.p.y < 5) threats.push(o);
+      if (!o.push && o.p.y > -1 && o.p.y < 5) threats.push(o);
     }
     for (const b of boxes)
       if (b.type === "cross" || (b.type === "stack" && abs(b.x) < 18))
@@ -364,6 +413,9 @@ export async function freight(seed) {
   }
   return {
     world,
+    cranes,
+    barriers,
+    release,
     water,
     step,
     cars,

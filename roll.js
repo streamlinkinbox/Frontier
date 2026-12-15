@@ -1,3 +1,4 @@
+import { intermodal } from "./intermodal.js";
 import { shipping } from "./shipping.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -277,8 +278,6 @@ function fittings() {
         part(hull, s * 19.8, 0.44 + k * 0.5, z + 1.62, 1.2, 0.075, 0.13, dark);
       lamp(s * 19.8, 15, z, 0xff431e);
     }
-    part(hull, 9, 11.3, z, 3.8, 2.6, 3.6, white, rounded);
-    part(hull, 9, 11.64, z, 3.88, 1.44, 3.7, dark);
   }
 }
 function deckWater({ nx, nz, depth }) {
@@ -304,6 +303,12 @@ function deckWater({ nx, nz, depth }) {
 }
 function setup(s) {
   fittings();
+  for (const load of s.cranes) {
+    part(hull, load.x, 11.64, load.z, 3.8, 0.78, 3.5, yellow, rounded);
+    part(hull, load.x, 11.25, load.z, 3.42, 0.24, 2.76, black);
+    for (const l of load.lines)
+      l.mesh = part(scene, 0, 0, 0, 0.056, 1, 0.056, black, tube);
+  }
   for (const { x, y, z, w, h, d, type } of s.boxes) {
     const c =
       type === "stack"
@@ -313,6 +318,18 @@ function setup(s) {
           : type === "deck"
             ? 0x526068
             : dark;
+    if (type === "cross" || type === "stack") {
+      const container = intermodal(Math.floor(r() * 6));
+      container.position.set(x, y, z);
+      container.rotation.y = type === "stack" ? Math.PI / 2 : 0;
+      container.scale.set(
+        Math.max(w, d) / 6.06,
+        h / 2.59,
+        Math.min(w, d) / 2.44,
+      );
+      hull.add(container);
+      continue;
+    }
     const element = part(hull, x, y, z, w, h, d, c);
     if (type === "deck") {
       element.material = element.material.clone();
@@ -335,44 +352,15 @@ function setup(s) {
           );
       };
     }
-    if (type === "cross") {
-      for (let i = -5.8; i < 6; i += 0.29)
-        part(hull, x + i, y, z, 0.12, 2.55, 3.53, steel);
-      for (const k of [-1, 1])
-        part(hull, x, y + 1.27 * k, z, 12, 0.16, 3.62, yellow);
-    }
-    if (type === "stack") {
-      for (let j = 0; j < 33; j++)
-        part(
-          hull,
-          x,
-          y,
-          z - d * 0.47 + j * d * 0.029,
-          w + 0.124,
-          h * 0.93,
-          0.15,
-          c,
-        );
-      for (const side of [-1, 1]) {
-        part(hull, x, y + side * h * 0.45, z, w + 0.15, 0.14, d + 0.1, steel);
-        for (let i = -1; i <= 1; i++)
-          part(
-            hull,
-            x + i * 1.27,
-            y,
-            z + side * (d / 2 + 0.04),
-            0.07,
-            h,
-            0.06,
-            white,
-          );
-      }
-    }
   }
   batch(hull);
   for (const [i, o] of s.cargo.entries()) {
     const m = (o.obj = group()),
       c = colors[i % 5];
+    if (o.kind === "container") {
+      m.add(intermodal(i));
+      continue;
+    }
     if (o.kind === "cage") {
       const L = (o.door = group());
       for (const a of [-1, 1]) {
@@ -474,6 +462,7 @@ scene.add(rain);
 freight(seed).then((s) => {
   setup(s);
   const washAttribute = deckWater(s.water);
+  let craneIndex = 0;
   let follow = -1,
     manual = false,
     run = true,
@@ -503,6 +492,21 @@ freight(seed).then((s) => {
     if (e.repeat) return;
     if (e.code === "Space") run = !run;
     if (e.code === "KeyT") slow = !slow;
+    if (e.code === "KeyC")
+      s.release(
+        follow === -3 ? s.cranes[craneIndex] : s.cranes.find((o) => !o.dropped),
+      );
+    if (e.key === "9") {
+      manual = false;
+      craneIndex =
+        follow === -3
+          ? (craneIndex + 1) % 3
+          : Math.max(
+              0,
+              s.cranes.findIndex((o) => !o.dropped),
+            );
+      follow = -3;
+    }
     if (e.code === "KeyV") {
       if (!manual && (s.cars[0].finish || s.cars[0].out)) {
         location.search = "?seed=" + seed + "&drive";
@@ -551,7 +555,32 @@ freight(seed).then((s) => {
       sync(o.obj, o.B);
       if (o.door) sync(o.door, o.lid);
     }
-    if (follow === -2) {
+    for (const o of s.cranes)
+      for (const l of o.lines) {
+        const m = l.mesh,
+          start = l.anchor.clone().applyQuaternion(s.q).add(s.pos),
+          bottom = o.dropped
+            ? start.clone().add(v(0, -0.72, 0))
+            : l.corner
+                .clone()
+                .applyQuaternion(o.obj.quaternion)
+                .add(o.obj.position);
+        m.position.lerpVectors(start, bottom, 0.5);
+        m.scale.y = start.distanceTo(bottom);
+        m.quaternion.setFromUnitVectors(
+          v(0, 1, 0),
+          start.sub(bottom).normalize(),
+        );
+      }
+    if (follow === -3) {
+      const o = s.cranes[craneIndex];
+      cam.position.copy(
+        v(o.x + 7, 7, o.z + 14)
+          .applyQuaternion(s.q)
+          .add(s.pos),
+      );
+      cam.lookAt(v(o.x, 6, o.z).applyQuaternion(s.q).add(s.pos));
+    } else if (follow === -2) {
       const item = s.cargo.find((o) => o.kind === "pallet");
       const p = item.obj.position;
       cam.position.copy(p).add(v(3.35, 1.85, 4.75).applyQuaternion(s.q));
@@ -581,11 +610,13 @@ freight(seed).then((s) => {
     document.querySelector("span").textContent =
       (manual
         ? "DRIVING 01"
-        : follow === -2
-          ? "PALLET CAM"
-          : follow < 0
-            ? "FREE CAMERA"
-            : "FOLLOW 0" + (follow + 1)) +
+        : follow === -3
+          ? "CRANE CAM"
+          : follow === -2
+            ? "PALLET CAM"
+            : follow < 0
+              ? "FREE CAMERA"
+              : "FOLLOW 0" + (follow + 1)) +
       "　 /　 " +
       seed +
       "　 ·　 ROLL " +
