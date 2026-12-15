@@ -17,6 +17,7 @@ export default {
         "ashfall.html",
         "ruins.html",
         "steel.html",
+        "whiteout.html",
       ],
     },
   },
