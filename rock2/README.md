@@ -1,1 +1,3 @@
 These three core modules are from the supplied [Rock Formation 2.0 tool](https://github.com/egoistinbox-hue/Frontier/tree/arena%2Ff490d972-frontier/Experimental/TerrainWorldEditor/Engine/RockCliff/Core). The level provides a custom underwater karst evaluator, not the editor UI or its complete modifier stack.
+
+For the desert, `presets.js` extracts `buildRock2SplinePresetKnots` from `RockFormationStackEngine.js` in that same branch. `RockSdfRainErosion.js`, `RockSdfWindErosion.js` and `WindRegime.js` come from the parent RockCliff directory; local Core import paths are flattened. `canyon.js` composes these with the landscape tool's terrace profile and an adapted slot-canyon evaluator.

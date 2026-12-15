@@ -1,17 +1,12 @@
+import { canyon } from "./canyon.js";
 import { runoff } from "./rain.js";
 import { createNoise2D } from "simplex-noise";
-import { createRng, smoothstep, smax } from "./rock2/SpatialNoise3D.js";
+import { createRng, smoothstep } from "./rock2/SpatialNoise3D.js";
 import {
   EvalAsymmetricDuneWave as wave,
-  EvalStratifiedTerrace as bench,
   StepWind,
   shapeErg,
 } from "./landscape.js";
-import { evaluateSparseSdf } from "./rock2/SparseSdfBrickGrid.js";
-import {
-  extractDualContourMesh,
-  removeFloatingSpeckles,
-} from "./rock2/QefDualContour.js";
 const { sin, cos, abs, max, min } = Math;
 export const palettes = [
   ["Ivory", 0xfff4de],
@@ -28,7 +23,6 @@ export function erg(seed) {
     angle = rng.range(0.19, 0.67),
     period = rng.range(136, 205),
     wind = rng.range(7, 10);
-  const axis = (z) => 13 * sin(0.042 * z + phase) + 6 * sin(0.081 * z);
   const shore = (x, z) =>
     Math.hypot((x - 157) * 0.81, (z - 104) * 1.22) +
     3 * n(x * 0.057, z * 0.057) +
@@ -150,52 +144,13 @@ export function erg(seed) {
     }
     return { rain, height, h, half, step, size, abraded: state.stats.incisedM };
   }
-  function macro(x, y, z) {
-    const dx = x - axis(z),
-      w = abs(dx),
-      s = x < axis(z) ? -1 : 1;
-    const cap =
-      42 + 10 * sin(0.071 * z + phase * s) + 7 * n(x * 0.023, z * 0.024);
-    const setback = bench(y / 58, 7, 0.79) * 12;
-    const face =
-      12 +
-      setback +
-      3 * sin(z * 0.13 + phase * s) +
-      2.6 * n(z * 0.065, s * 7) -
-      w;
-    const block = max(
-      face,
-      abs(x) -
-        63 +
-        setback +
-        12 * n(z * 0.028, s * 3) +
-        6 * sin(z * 0.096 + phase) +
-        9 * smoothstep(90, 149, abs(z + 110)),
-      abs(z + 110) - 154 + setback + 0.23 * abs(x) + 8 * sin(x * 0.13),
-      y - cap,
-    );
-    const cut = abs(z + 106 + 12 * s + 5 * sin(x * 0.14)) - 6 + 0.13 * y;
-    return smax(block, -cut, 2);
-  }
-  function fine(x, y, z, d) {
-    const beds = y + 0.091 * x + 0.034 * z + 1.1 * n(x * 0.04, z * 0.04);
-    return (
-      d +
-      2.5 * n(x * 0.095 + z * 0.04, z * 0.119) +
-      1.06 * n(beds * 0.27, x * 0.11 + z * 0.085) +
-      0.48 * n(beds * 0.82, z * 0.28 + x * 0.27) +
-      0.25 * n(x * 0.72 + z * 0.46, beds * 1.43)
-    );
-  }
-  const rock = (x, y, z) => fine(x, y, z, macro(x, y, z));
-  function cliffs() {
-    const grid = evaluateSparseSdf(
-      { minX: -87, maxX: 87, minY: -7, maxY: 66, minZ: -282, maxZ: 62 },
-      0.84,
-      { evalMacro: macro, evalFine: fine, fineDisplacementBound: 4.6 },
-    );
-    const raw = extractDualContourMesh(grid, { qefRegularization: 0.1 });
-    return removeFloatingSpeckles(raw.positions, raw.indices, raw.crease, 100);
-  }
-  return { shore, bake, rock, cliffs, n, wind, axis, phase, angle };
+  return {
+    shore,
+    bake,
+    n,
+    wind,
+    phase,
+    angle,
+    ...canyon(seed, n, phase, angle),
+  };
 }

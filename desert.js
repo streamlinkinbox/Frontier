@@ -33,7 +33,7 @@ const { shore, bake, rock, cliffs, n, wind, axis, phase, angle } = erg(seed),
 const time = { value: 0 },
   tint = { value: new T.Color() },
   gust = { value: 0 },
-  sunDir = V(-0.92, 0.305, -0.23).normalize();
+  sunDir = V(-0.92, 0.305, 0.23).normalize();
 let palette = seed % palettes.length;
 function pigment() {
   const [label, hex] = palettes[palette];
@@ -131,12 +131,12 @@ const ground = new T.PlaneGeometry(
 const horizons = new Float32Array(size);
 horizons.fill(-1000);
 for (let i = 0; i < size; i++)
-  for (let j = size - 1; j >= 0; j--) {
+  for (let j = 0; j < size; j++) {
     const id = j * size + i,
       y = h[id];
     ground.attributes.position.setY(id, y);
     const shade =
-      0.75 * horizons[j] + 0.25 * (horizons[j - 1] ?? -1000) - step * 0.332;
+      0.75 * horizons[j] + 0.25 * (horizons[j + 1] ?? -1000) - step * 0.332;
     horizons[j] = max(y, shade);
     const k =
       (1 - 0.48 * T.MathUtils.smoothstep(shade - y, 0, 2)) *
@@ -207,7 +207,7 @@ el("spring").onclick = () =>
   location.assign(`./desert.html?seed=${seed}&entry=oasis`);
 const stops = [
   [194, 84],
-  [0, 56],
+  [0, 43],
   [axis(-53), -53],
   [axis(-163), -163],
   [axis(-264), -264],
@@ -252,9 +252,9 @@ if (args.get("entry") === "oasis") {
   camera.rotation.y = 0.55;
   camera.rotation.x = -0.236;
 } else if (canyon) {
-  p.set(axis(21), height(axis(21), 21) + 1.78, 21);
+  p.set(0, height(0, 59) + 1.78, 59);
   camera.rotation.y = Math.atan2(p.x - axis(-9), 30);
-  camera.rotation.x = 0.09;
+  camera.rotation.x = 0.265;
 } else {
   p.set(342, height(342, 216) + 49, 216);
   camera.rotation.y = 0.804;

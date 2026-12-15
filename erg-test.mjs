@@ -9,7 +9,24 @@ for (let seed = 1; seed <= 100; seed++) {
     for (let y = 1; y <= 6; y += 1)
       margin = Math.min(margin, rock(axis(z), y, z));
   if (seed === 73) {
-    const { indices, positions } = cliffs();
+    const { indices, positions, stats } = cliffs();
+    assert(stats.rainHits > 0 && stats.rain.erodedVolumeM3 > 0);
+    assert(
+      stats.windHits > 0 &&
+        stats.combined.erodedVolumeM3 > stats.rain.erodedVolumeM3,
+    );
+    const { height } = bake();
+    for (let z = 59; z >= -270; z -= 0.25) {
+      const x = axis(z),
+        y = height(x, z) + 1.78;
+      assert(
+        rock(x, y, z) > 0.84 && rock(x, y - 0.79, z) > 0.5,
+        `blocked at ${z}`,
+      );
+    }
+    for (const { z, peak } of erg(seed).arches)
+      assert(rock(axis(z), peak, z) < 0, `no arch at ${z}`);
+    console.log(stats);
     assert(positions.every(Number.isFinite));
     assert(indices.every((i) => i < positions.length / 3));
     console.log("cliff triangles", indices.length / 3);
