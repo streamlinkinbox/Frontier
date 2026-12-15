@@ -242,6 +242,8 @@ export function hunter(
     yaw = 0.31;
     speed = stun = alert = cycle = strike = rest = group = phase = 0;
     for (const l of legs) {
+      l.hold = 0;
+      l.contact = null;
       l.foot = null;
       l.progress = 1;
     }
@@ -260,8 +262,29 @@ export function hunter(
     const hip = thorax.localToWorld(
       V(s * [0.53, 0.65, 0.64, 0.48][j], -0.16, 1.03 - 0.385 * j),
     );
-    const foot = l.foot,
-      dir = foot.clone().sub(hip).setY(0).normalize();
+    // Separate angular workspaces keep adjacent legs ordered through pivot turns.
+    const local = l.foot.clone().sub(hip).applyAxisAngle(up, -yaw);
+    const centre = [1.04, 0.43, -0.36, -1.04][j];
+    const angle = T.MathUtils.clamp(
+      Math.atan2(local.z, s * local.x),
+      centre - 0.21,
+      centre + 0.21,
+    );
+    const dir = V(s * cos(angle), 0, sin(angle)).applyAxisAngle(up, yaw);
+    const reach = T.MathUtils.clamp(
+      Math.hypot(local.x, local.z),
+      2.64 * scale,
+      3.92 * scale,
+    );
+    const foot = hip.clone().addScaledVector(dir, reach);
+    foot.y =
+      ground(foot.x, foot.z) +
+      max(0.031 * scale, l.foot.y - ground(l.foot.x, l.foot.z));
+    const curl = l.hold || 0;
+    if (curl) {
+      foot.lerp(l.contact, curl);
+      foot.y += 0.48 * scale * sin(PI * curl);
+    }
     const along = (p, len, a) =>
       p
         .clone()
@@ -271,7 +294,22 @@ export function hunter(
       base = along(c, tr, 0.45);
     // Keep the distal pad nearly flat. Solve the elevated femur hinge in the
     // plane of the planted toe. The short patella has a fixed bend to the tibia.
-    const ankle = along(foot, -ta, -0.37),
+    const hook = dir
+      .clone()
+      .multiplyScalar(-cos(0.37))
+      .addScaledVector(up, sin(0.37));
+    if (curl) {
+      const inward = V(s, 0.5, j === 0 ? 0.24 : -0.12)
+        .normalize()
+        .applyAxisAngle(up, yaw);
+      hook.applyQuaternion(
+        new T.Quaternion().slerp(
+          new T.Quaternion().setFromUnitVectors(hook, inward),
+          curl,
+        ),
+      );
+    }
+    const ankle = foot.clone().addScaledVector(hook, ta),
       bend = 0.53,
       lower = Math.hypot(pa + ti * cos(bend), ti * sin(bend));
     // Continuously extend the metatarsus as the toe trails the moving hip.
@@ -282,6 +320,18 @@ export function hunter(
     );
     const ankleAngle = 0.94 - 0.54 * extension;
     const shin = along(ankle, -me, -ankleAngle);
+    if (curl) {
+      // Fold the distal links inward around the load, not back through the hip.
+      const outside = base
+        .clone()
+        .addScaledVector(dir, 2.22 * scale)
+        .addScaledVector(up, 0.32 * scale);
+      const distal = outside.sub(ankle).normalize();
+      const rest = shin.clone().sub(ankle).normalize();
+      const rotation = new T.Quaternion().setFromUnitVectors(rest, distal);
+      rest.applyQuaternion(new T.Quaternion().slerp(rotation, curl));
+      shin.copy(ankle).addScaledVector(rest, me);
+    }
     let span = shin.clone().sub(base),
       dist = span.length();
     if (dist > fe + lower) {
@@ -291,7 +341,7 @@ export function hunter(
         .multiplyScalar((fe + lower - 0.01) / dist);
       correction.sub(span);
       foot.add(correction);
-      if (l.progress === 1) {
+      if (!curl && l.progress === 1) {
         const dy = ground(foot.x, foot.z) + 0.031 * scale - foot.y;
         foot.y += dy;
         ankle.y += dy;
@@ -492,23 +542,27 @@ export function hunter(
     }
     actor.updateMatrixWorld();
     for (const l of legs) {
-      const planted = l.foot;
-      if (gripping && pose && [2, 3, 5].includes(pose.mode) && l.j < 2) {
-        const contact = target
-          .clone()
-          .add(
-            V(
-              l.side * pose.width * 0.88,
-              pose.height * (pose.mode === 3 ? 0.94 : 0.3),
-              (l.j ? -0.48 : 0.48) * pose.length,
-            ),
-          );
-        const f = T.MathUtils.smoothstep(pose.age, 0, 0.42);
-        l.foot = planted.clone().lerp(contact, f);
-        l.foot.y += 0.75 * sin(f * PI);
+      const grasp =
+        gripping && pose && [2, 3, 5].includes(pose.mode) && l.j < 2;
+      if (grasp) {
+        const relative = target.clone().sub(pos).applyAxisAngle(up, -yaw);
+        const far = l.j === 0;
+        const z = far
+          ? T.MathUtils.clamp(relative.z + pose.length * 0.68, 2.55, 3.65)
+          : T.MathUtils.clamp(relative.z - pose.length * 0.68, 0.55, 1.18);
+        const x = Math.max(far ? 0.5 : 1.32, pose.width + 0.055);
+        const contact = at(l.side * x, 0, z);
+        contact.y =
+          target.y + pose.height * (pose.mode === 3 ? 0.92 : far ? 0.42 : 0.12);
+        l.contact = contact;
       }
+      const close = grasp && pose.age > l.j * 0.09;
+      l.hold = T.MathUtils.clamp(
+        (l.hold || 0) + ((close ? 1 : -1) * dt) / 0.46,
+        0,
+        1,
+      );
       solve(l);
-      l.foot = planted;
     }
     return {
       position: pos,

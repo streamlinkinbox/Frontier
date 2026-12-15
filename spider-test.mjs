@@ -36,3 +36,50 @@ console.log(
   contact,
   "and retreat passed",
 );
+// Exercise the rendered chain, including the reach and release transitions.
+const rig = hunter(new T.Scene(), {
+  ground: () => 0,
+  home: V(0, 0, 0),
+  random: createRng(12).float,
+});
+let clearance = Infinity;
+for (const mode of [2, 3, 5])
+  for (const width of [0.44, 0.91, 1.6]) {
+    rig.reset();
+    const target = V(2, 0.73, 1);
+    for (let i = 0; i < 150; i++) {
+      rig.update(
+        i / 60,
+        1 / 60,
+        target,
+        true,
+        target,
+        false,
+        i >= 35 && i < 110,
+        { mode, width, height: 0.73, length: width * 1.8, age: (i - 35) / 60 },
+      );
+      for (const a of rig.legs)
+        for (const b of rig.legs) {
+          if (a.side !== b.side || a.j + 1 !== b.j) continue;
+          for (let k = 2; k < 7; k++) {
+            const d = a.joints[k + 1].clone().sub(a.joints[k]),
+              len = d.length();
+            const ray = new T.Ray(a.joints[k], d.normalize());
+            for (let j = 2; j < 7; j++) {
+              const point = V();
+              const sq = ray.distanceSqToSegment(
+                b.joints[j],
+                b.joints[j + 1],
+                point,
+              );
+              if (point.distanceTo(a.joints[k]) <= len)
+                if (Math.sqrt(sq) < clearance) {
+                  clearance = Math.sqrt(sq);
+                }
+            }
+          }
+        }
+    }
+  }
+console.log("Minimum adjacent leg centreline clearance", clearance);
+assert(clearance > 0.35);

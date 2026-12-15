@@ -13,7 +13,7 @@ const seed =
 const rng = createRng(seed).float,
   phase = rng() * tau;
 document.querySelector("h1").textContent = "Orb Weaver";
-document.querySelector("header a").textContent = "FRONTIER   /   OBSERVER 09";
+document.querySelector("header a").textContent = "FRONTIER   /   OBSERVER 10";
 $("quest").textContent = "1 ORB · 2 COBWEB · 3 ENTRANCE · 4 SHEET";
 $("health").remove();
 $("seed").innerHTML = "<br>SEED " + seed + ' · <a href="?cave">CAVE MODE ↗</a>';
