@@ -1,0 +1,35 @@
+{
+  "name": "frontier",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node sim.mjs",
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "city": "node preview.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/streamlinkinbox/Frontier.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/streamlinkinbox/Frontier/issues"
+  },
+  "homepage": "https://github.com/streamlinkinbox/Frontier#readme",
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "d3-delaunay": "^6.0.6",
+    "simplex-noise": "^4.0.3",
+    "three": "^0.187.0",
+    "vite": "^6.4.6"
+  },
+  "devDependencies": {
+    "@sparticuz/chromium": "^131.0.1",
+    "playwright": "^1.66.0"
+  },
+  "type": "module"
+}

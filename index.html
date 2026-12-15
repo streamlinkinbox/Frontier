@@ -1,0 +1,97 @@
+<!doctype html><meta charset="utf-8" /><meta
+  name="viewport"
+  content="width=device-width,initial-scale=1"
+/><title>Frontier — The Hollow Mire</title
+><style>
+  body {
+    margin: 0;
+    background: #080e0a;
+    color: #f4f3dc;
+    font: 11px Arial;
+    letter-spacing: 2px;
+    text-shadow: 0 2px 5px black;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    touch-action: none;
+  }
+  header,
+  footer,
+  aside,
+  #prompt {
+    position: absolute;
+    pointer-events: none;
+  }
+  header {
+    top: 5%;
+    left: 4%;
+  }
+  small {
+    color: #d5e8bb;
+    letter-spacing: 4px;
+  }
+  h1 {
+    font: normal clamp(26px, 3vw, 46px) Georgia;
+    margin: 8px 0 12px;
+    letter-spacing: 1px;
+  }
+  aside {
+    right: 4%;
+    top: 6%;
+    text-align: right;
+    line-height: 2.2;
+  }
+  footer {
+    bottom: 5%;
+    width: 100%;
+    text-align: center;
+    color: #eee;
+    font-size: 10px;
+    line-height: 3;
+  }
+  b {
+    border: 1px solid #ffffff61;
+    padding: 5px 7px;
+    border-radius: 4px;
+    margin: 0 6px 0 18px;
+    background: #10181070;
+  }
+  #prompt {
+    bottom: 15%;
+    width: 100%;
+    text-align: center;
+    font: italic 20px Georgia;
+  }
+  i {
+    display: block;
+    height: 3px;
+    background: #c7f4ae;
+    margin-top: 10px;
+  }
+  @media (max-width: 650px) {
+    aside {
+      top: 22%;
+      left: 4%;
+      text-align: left;
+      width: 160px;
+    }
+    footer {
+      letter-spacing: 0;
+    }
+  }
+</style>
+<a href="./mech.html" style="position:absolute;left:4%;top:23%;color:#dfedcd;text-decoration:none">02　/　EXCLUSION ZONE ↗</a>
+<header>
+  <small>F R O N T I E R　 /　 01</small>
+  <h1>The Hollow Mire</h1>
+  <span id="goal"></span><i id="health"></i>
+</header>
+<aside id="sky"></aside>
+<div id="prompt"></div>
+<footer>
+  <b>W A S D</b> MOVE　<b>CLICK</b> MOUSE LOOK · ESC RELEASE　<b>SHIFT</b>
+  SPRINT　<b>Q / E</b> DOWN / UP <b>G</b> WALK / FLY <b>F</b> INTERACT　<b>R</b>
+  NEW SEED
+</footer>
+<script type="module" src="/main.js"></script>
