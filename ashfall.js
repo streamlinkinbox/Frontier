@@ -203,7 +203,7 @@ for (let i = 0; i < vertices.count; i++) {
   vertices.setXYZ(i, ...p.toArray());
 }
 stone.computeVertexNormals();
-const chunks = new T.InstancedMesh(
+let chunks = new T.InstancedMesh(
     stone,
     new T.MeshStandardMaterial({ color: 0x211e20, roughness: 0.94 }),
     1650,
@@ -211,7 +211,57 @@ const chunks = new T.InstancedMesh(
   dummy = new T.Object3D();
 chunks.frustumCulled = false;
 scene.add(chunks);
+const settled = new Map(),
+  gravel = new T.IcosahedronGeometry(1, 0);
+function syncDeposits() {
+  for (const key of sim.dirty) {
+    const all = sim.deposits.get(key);
+    for (const meteor of [true, false]) {
+      const batch = key + meteor,
+        items = all.filter((o) => o.meteor === meteor);
+      if (!items.length) continue;
+      let mesh = settled.get(batch);
+      if (!mesh || items.length > mesh.instanceMatrix.count) {
+        if (mesh) {
+          scene.remove(mesh);
+          mesh.dispose();
+        }
+        mesh = new T.InstancedMesh(
+          meteor ? stone : gravel,
+          chunks.material,
+          Math.max(16, items.length * 2),
+        );
+        settled.set(batch, mesh);
+        scene.add(mesh);
+      }
+      mesh.count = items.length;
+      items.forEach(({ x, z, size, angle }, i) => {
+        dummy.position.set(
+          x,
+          sim.height(x, z) + size * (meteor ? 0.18 : 0.33),
+          z,
+        );
+        dummy.scale.set(size, size * 0.81, size * 0.93);
+        dummy.rotation.set(angle * 3, angle * 4, 1);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+  }
+  sim.dirty.clear();
+}
 function particles(dt) {
+  syncDeposits();
+  const active = sim.rocks.length + sim.debris.length;
+  if (active > chunks.instanceMatrix.count) {
+    scene.remove(chunks);
+    chunks.dispose();
+    chunks = new T.InstancedMesh(stone, chunks.material, active * 2);
+    chunks.frustumCulled = false;
+    scene.add(chunks);
+  }
   let n = 0;
   for (const o of [...sim.rocks, ...sim.debris]) {
     dummy.position.copy(o.p);
@@ -386,6 +436,11 @@ function start() {
     // Preview duration must not change the race seed's starting conditions.
     $("controls").textContent =
       "WASD DRIVE · SPACE BRAKE · C VIEW · V OBSERVE · R NEW SEED";
+    for (const m of settled.values()) {
+      scene.remove(m);
+      m.dispose();
+    }
+    settled.clear();
     sim = simulation(seed, event);
     car = sim.car;
     ground.attributes.burn.array = sim.burn;

@@ -38,6 +38,25 @@ export function simulation(seed, emit = () => {}) {
     );
   }
   const height = (x, z) => sample(heights, x, z);
+  // Only rebuild settled batches where new craters change the ground.
+  const deposits = new Map(),
+    dirty = new Set();
+  const tile = (x) => Math.floor(x / 24);
+  function settle(o) {
+    const key = tile(o.p.x) + "," + tile(o.p.z);
+    if (!deposits.has(key)) deposits.set(key, []);
+    deposits
+      .get(key)
+      .push({
+        x: o.p.x,
+        z: o.p.z,
+        size: o.size,
+        angle: o.life,
+        meteor: o.bounces === undefined,
+      });
+    dirty.add(key);
+    o.dead = true;
+  }
   function carve(p, size, drag = false) {
     const radius = max(1.18, size * 3.6),
       depth = min(3.3, radius * 0.29) * (drag ? 0.48 : 1),
@@ -66,6 +85,15 @@ export function simulation(seed, emit = () => {}) {
               ? old
               : max(old, min(0.96, base + rim));
         burn[k] = max(burn[k], clamp((1.53 - q) * 1.42, 0, 1));
+      }
+    for (let i = tile(p.x - reach * cell); i <= tile(p.x + reach * cell); i++)
+      for (
+        let j = tile(p.z - reach * cell);
+        j <= tile(p.z + reach * cell);
+        j++
+      ) {
+        const key = i + "," + j;
+        if (deposits.has(key)) dirty.add(key);
       }
     stats.revision++;
     if (!drag) stats.craters++;
@@ -99,7 +127,6 @@ export function simulation(seed, emit = () => {}) {
   }
   function eject(p, s, v, n) {
     for (let i = 0; i < n; i++) {
-      if (debris.length >= 1250) debris.shift();
       const a = r() * 6.283,
         k = (2 + r() * 14) * Math.sqrt(s);
       debris.push({
@@ -160,7 +187,7 @@ export function simulation(seed, emit = () => {}) {
       v.y = 0;
       v.multiplyScalar(0.68);
       stats.skids++;
-    } else o.dead = true;
+    } else settle(o);
   }
   let next = 0,
     t = 0;
@@ -195,7 +222,7 @@ export function simulation(seed, emit = () => {}) {
         }
         p.y = height(p.x, p.z) + s * 0.42;
         if (p.distanceTo(car.p) < s + 1.15) damage(dt * 100);
-        if (v.length() < 3) o.dead = true;
+        if (v.length() < 3) settle(o);
         continue;
       }
       // Continuous closest approach over this step prevents small, fast fragments tunnelling.
@@ -247,7 +274,10 @@ export function simulation(seed, emit = () => {}) {
         o.v.y = abs(o.v.y) * 0.6;
         o.bounces++;
       }
-      if (o.life > 7 || o.bounces > 4) debris.splice(i, 1);
+      if (o.bounces > 4) {
+        settle(o);
+        debris.splice(i, 1);
+      }
     }
     if (car.state !== "running") return;
     car.time += dt;
@@ -272,6 +302,8 @@ export function simulation(seed, emit = () => {}) {
   }
   return {
     rocks,
+    deposits,
+    dirty,
     debris,
     car,
     stats,

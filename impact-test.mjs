@@ -41,3 +41,12 @@ direct.car.state = "running";
 direct.spawn(new V(0, 12, 0), new V(0, -40, 0), 3);
 advance(direct, 45);
 assert.equal(direct.car.state, "wrecked");
+for (const world of [plain, slide, s]) {
+  advance(world, 1800);
+  const settled = [...world.deposits.values()].flat();
+  assert.equal(settled.filter((o) => o.meteor).length, world.stats.craters);
+  assert(settled.some((o) => !o.meteor));
+  assert.equal(world.debris.length, 0);
+  advance(world, 900);
+  assert.equal([...world.deposits.values()].flat().length, settled.length);
+}
