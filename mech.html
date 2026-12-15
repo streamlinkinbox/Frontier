@@ -59,16 +59,61 @@
   button:hover {
     background: #365566;
   }
+  #loading {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse at top, #2a444d, #0e181f);
+    display: grid;
+    place-content: center;
+    text-align: center;
+    gap: 20px;
+    z-index: 4;
+  }
+  progress {
+    width: 100%;
+    height: 4px;
+    accent-color: #8ef5ff;
+  }
+  #survey {
+    position: fixed;
+    right: 4%;
+    top: 10%;
+    text-shadow: 0 1px 4px black;
+  }
+  footer {
+    font-size: 10px;
+    max-width: 92%;
+  }
+  header,
+  footer,
+  aside,
+  #survey {
+    pointer-events: none;
+  }
+  button,
+  a {
+    pointer-events: auto;
+  }
+  button {
+    background: #0b1725aa;
+  }
 </style>
+<section id="loading">
+  <a href="./index.html">FRONTIER　/　02</a>
+  <h1>EXCLUSION ZONE</h1>
+  <span id="load"></span><progress id="progress" max="1"></progress>
+</section>
+<div id="survey"></div>
 <header>
   <a href="./index.html">← FRONTIER　/　02</a>
   <h1>WALKER 74</h1>
   EXCLUSION ZONE
+  <a href="./sea.html">03 / BLUE VAULT ↗</a>
 </header>
 <aside id="status"></aside>
 <footer>
-  <button id="replay" disabled>REPLAY COLLAPSE</button
-  ><button id="walk">▶ WALK</button><button id="light">LIGHTS</button
-  ><button id="reset">RESET VIEW</button> DRAG TO ORBIT　·　SCROLL TO ZOOM
+  <button id="regenerate">NEW SEED</button><button id="walk">▶ WALK</button
+  ><button id="light">LIGHTS</button><button id="reset">RESET VIEW</button> WASD
+  FLY · Q/E DOWN/UP · SHIFT FAST · CLICK TO LOOK · ESC RELEASE
 </footer>
 <script type="module" src="mech.js"></script>

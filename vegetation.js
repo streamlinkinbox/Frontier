@@ -1,7 +1,7 @@
 import * as T from "three";
 const { sin, cos, PI, pow, abs } = Math;
 // Parametric leaf surfaces. Width rows carry the midrib, folded lamina and margins.
-function specimen(kind, detail, random) {
+export function specimen(kind, detail, random) {
   const positions = [],
     colors = [],
     indices = [],

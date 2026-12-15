@@ -1,0 +1,1 @@
+These three core modules are from the supplied [Rock Formation 2.0 tool](https://github.com/egoistinbox-hue/Frontier/tree/arena%2Ff490d972-frontier/Experimental/TerrainWorldEditor/Engine/RockCliff/Core). The level provides a custom underwater karst evaluator, not the editor UI or its complete modifier stack.
