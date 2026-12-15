@@ -49,14 +49,14 @@ const c = require("@sparticuz/chromium");
       for (let i = 0; i < 5; i++)
         for (const side of [-1, 1]) {
           place(0, -22.5 - 36 * i, (-side * Math.PI) / 2);
-          for (let k = 0; k < 232; k++) frame();
-          if (Math.abs(frame()[0] - 43.3 * side) > 0.25)
+          for (let k = 0; k < 260; k++) frame();
+          if (Math.abs(frame()[0] - 48.65 * side) > 0.25)
             throw Error("branch blocked");
         }
       place(0, 0, 0);
       for (let i = 0; i < 930; i++) frame();
       if (frame()[2] > -178) throw Error("main blocked");
-      place(-4, -19.5, -1.25);
+      place(-6, -7, -0.14);
       window.draw = true;
       frame();
     });

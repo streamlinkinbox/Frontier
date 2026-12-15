@@ -101,11 +101,12 @@ function tile(x, z, w, d, y, c) {
     c,
   );
 }
-// Section coordinates: 1.8 m survey figure, opening 21 m wide at the sill.
-const rise = 13.8,
+// Section coordinates: 1.8 m survey figure, move the side assemblies out without scaling their details.
+const extra = 5.35,
   slope = 0.67,
   base = 10.3;
 for (const s of [-1, 1]) {
+  transform = new T.Matrix4().makeTranslation(s * extra, 0, 0);
   const profile = (c, pts, z, d) =>
     panel(
       c,
@@ -291,7 +292,7 @@ for (const s of [-1, 1]) {
     }
   }
   for (let j = 0; j < sections; j++) {
-    transform = new T.Matrix4().makeTranslation(0, 0, -36 * j);
+    transform = new T.Matrix4().makeTranslation(s * extra, 0, -36 * j);
     overhead();
   }
   transform = null;
@@ -299,13 +300,14 @@ for (const s of [-1, 1]) {
   for (const z of junctions)
     for (const side of [-1, 1]) {
       transform = new T.Matrix4()
-        .makeTranslation(side * 9, 0, z)
+        .makeTranslation(side * (9 + extra), 0, z)
         .multiply(new T.Matrix4().makeRotationY((-side * Math.PI) / 2))
         .scale(V(0.245, 0.35, 1));
       for (let i = 0; i < 4; i++) wall(i);
       overhead();
       transform = null;
     }
+  transform = new T.Matrix4().makeTranslation(s * extra, 0, 0);
   // Roof shoulders.
   profile(
     G,
@@ -323,27 +325,51 @@ for (const s of [-1, 1]) {
   box(M, s * 13.38, 14.47, 0.22, 8.53, 0.51, 0.26);
   box(D, s * 12.56, 13.92, 0.26, 10.23, 0.17, 0.29);
 }
+transform = null;
 function steelColor(k) {
   return k % 3 === 1 ? L : G;
 }
-box(G, 0, 14.26, -length / 2, 19, 0.56, length);
+box(G, 0, 14.26, -length / 2, 19 + 2 * extra, 0.56, length);
 for (const z of junctions)
   for (const side of [-1, 1]) {
-    box(G, side * 27, 5.01, z, 36, 0.27, 8.95);
-    box(D, side * 28, -0.28, z, 36, 0.38, 8.9);
+    box(G, side * (27 + extra), 5.01, z, 36, 0.27, 8.95);
+    box(D, side * (28 + extra), -0.28, z, 36, 0.38, 8.9);
     for (let k = 0; k < 7; k++) {
-      const x = side * (12.95 + 5 * k);
+      const x = side * (12.95 + extra + 5 * k);
       tile(x, z, 4.9, 3.55, 0.015, L);
       for (const e of [-1, 1])
         box(Y, x, 0.055, z + e * 1.6, 4.86, 0.065, 0.075);
     }
   }
 
-box(D, 0, 13.38, -0.67, 18.28, 0.65, 1.2);
-for (let i = -3; i <= 3; i++) {
-  box(M, i * 2.54, 13.94, 0.08, 2.5, 0.42, 0.31);
-  box(G, i * 2.54, 13.37, -0.04, 0.14, 0.69, 0.45);
+// Repeat the original recessed, cross-braced roof cassette across the new span.
+for (const side of [-1, 1]) {
+  for (let j = 0; j < sections * 5; j++) {
+    const z = -3.6 - j * 7.2;
+    box(B, side * 2.85, 13.81, z, 4.12, 0.16, 6.86);
+    for (const k of [-1, 1])
+      beam(
+        M,
+        V(side * 0.94, 13.53, z + k * 3.29),
+        V(side * 4.78, 13.53, z - k * 3.29),
+        0.136,
+      );
+    box(G, side * 2.85, 13.37, z + 3.39, 4.52, 0.34, 0.32);
+  }
+  for (const x of [0.46, 0.86]) {
+    box(G, side * x, 13, -length / 2, 0.23, 0.48, length);
+    box(L, side * x, 12.74, -length / 2, 0.27, 0.08, length);
+  }
 }
+for (let j = 0; j < sections * 2; j++) {
+  transform = new T.Matrix4().makeTranslation(0, 0, -18 * j);
+  box(D, 0, 13.38, -0.67, 28.98, 0.65, 1.2);
+  for (let i = -5; i <= 5; i++) {
+    box(M, i * 2.54, 13.94, 0.08, 2.5, 0.42, 0.31);
+    box(G, i * 2.54, 13.37, -0.04, 0.14, 0.69, 0.45);
+  }
+}
+transform = null;
 function bulkhead() {
   box(G, 0, 7, -25.3, 39, 14, 0.6);
   for (const s of [-1, 1]) {
@@ -371,18 +397,21 @@ function bulkhead() {
     }
   }
 }
-transform = new T.Matrix4().makeTranslation(0, 0, 25 - length);
+transform = new T.Matrix4()
+  .makeTranslation(0, 0, 25 - length)
+  .scale(V(1.31, 1, 1));
 bulkhead();
 for (const z of junctions)
   for (const side of [-1, 1]) {
     transform = new T.Matrix4()
-      .makeTranslation(side * 20, 0, z)
+      .makeTranslation(side * (20 + extra), 0, z)
       .multiply(new T.Matrix4().makeRotationY((-side * Math.PI) / 2))
       .scale(V(0.245, 0.35, 1));
     bulkhead();
   }
 transform = null;
 for (const s of [-1, 1]) {
+  transform = new T.Matrix4().makeTranslation(s * extra, 0, 0);
   for (let i = 0; i < length / 5; i++) {
     const z = -3 - i * 5;
     box(G, s * 9.86, 11.14, z, 2.8, 0.17, 4.75);
@@ -390,20 +419,24 @@ for (const s of [-1, 1]) {
     box(D, s * 9.96, 10.91, z, 2.54, 0.11, 4.64);
     box(G, s * 5.76, 12.84, z, 1.62, 0.25, 0.27);
   }
-  for (const x of [12.1, 14.36]) {
-    box(D, s * x, 13.02, -0.96, 0.87, 1.36, 1.12);
-    pipe(
-      L,
-      [
-        V(s * (x - 0.48), 11.7, -1.7),
-        V(s * x, 11.95, -0.45),
-        V(s * x, 12.5, -0.18),
-        V(s * x, 13.24, -0.18),
-      ],
-      0.28,
-    );
+  for (let j = 0; j < sections * 2; j++) {
+    transform = new T.Matrix4().makeTranslation(s * extra, 0, -18 * j);
+    for (const x of [12.1, 14.36]) {
+      box(D, s * x, 13.02, -0.96, 0.87, 1.36, 1.12);
+      pipe(
+        L,
+        [
+          V(s * (x - 0.48), 11.7, -1.7),
+          V(s * x, 11.95, -0.45),
+          V(s * x, 12.5, -0.18),
+          V(s * x, 13.24, -0.18),
+        ],
+        0.28,
+      );
+    }
+    box(Y, s * 10.16, 11.51, -0.67, 3.18, 0.16, 0.17);
   }
-  box(Y, s * 10.16, 11.51, -0.67, 3.18, 0.16, 0.17);
+  transform = null;
   for (const z of [-4, -14, -22]) {
     const spot = new T.SpotLight(0xe9eeff, 138, 19, 0.52, 0.85);
     spot.position.set(s * 4.65, 12.86, z);
@@ -418,13 +451,14 @@ for (let j = 0; j < (length + 24) / 5; j++) {
   for (const s of [-1, 1]) {
     tile(s * 2.65, z, 5.19, 4.9, 0.02, j % 3 ? L : M);
     tile(s * 7.92, z, 4.91, 4.9, 0, L);
-    if (z > 0) tile(s * 15.6, z, 10.25, 4.9, 0, M);
+    tile(s * 13.03, z, 5.19, 4.9, 0, M);
+    if (z > 0) tile(s * 18.24, z, 4.99, 4.9, 0, M);
     if (z > 0) tile(s * 27.4, z, 13.22, 4.9, 0, M);
     if (z < 0 && !junctions.some((j) => Math.abs(z - j) < 4.5)) {
-      box(D, s * 5.34, 0.09, z, 0.29, 0.34, 4.96);
-      box(M, s * 5.34, 0.29, z, 0.24, 0.09, 4.88);
+      box(D, s * (5.34 + extra), 0.09, z, 0.29, 0.34, 4.96);
+      box(M, s * (5.34 + extra), 0.29, z, 0.24, 0.09, 4.88);
       for (let k = 0; k < 8; k++)
-        box(G, s * 5.64, 0.05, z - 2.1 + k * 0.6, 0.36, 0.1, 0.23);
+        box(G, s * (5.64 + extra), 0.05, z - 2.1 + k * 0.6, 0.36, 0.1, 0.23);
     }
   }
 }
@@ -447,28 +481,28 @@ const ivory = 0xfafafa;
 for (const s of [-1, 1]) {
   beam(
     ivory,
-    V(16.9 + s * 0.13, 0.04, 1.4),
-    V(16.9 + s * 0.065, 0.84, 1.4),
+    V(22.25 + s * 0.13, 0.04, 1.4),
+    V(22.25 + s * 0.065, 0.84, 1.4),
     0.115,
   );
   beam(
     ivory,
-    V(16.9 + s * 0.17, 1.34, 1.4),
-    V(16.9 + s * 0.235, 0.84, 1.4),
+    V(22.25 + s * 0.17, 1.34, 1.4),
+    V(22.25 + s * 0.235, 0.84, 1.4),
     0.088,
   );
 }
 add(
   new T.CapsuleGeometry(0.19, 0.4, 6, 12)
     .scale(1, 1, 0.64)
-    .translate(16.9, 1.12, 1.4),
+    .translate(22.25, 1.12, 1.4),
   ivory,
   false,
 );
 add(
   new T.SphereGeometry(0.136, 18, 12)
     .scale(0.86, 1.25, 1)
-    .translate(16.9, 1.66, 1.4),
+    .translate(22.25, 1.66, 1.4),
   ivory,
   false,
 );
@@ -497,7 +531,7 @@ scene.add(
   ),
 );
 function reset() {
-  camera.position.set(-9, 3.55, 31);
+  camera.position.set(-10, 3.55, 37);
   camera.lookAt(-0.42, 6.35, 0);
 }
 reset();
@@ -548,9 +582,11 @@ renderer.setAnimationLoop((now) => {
       p.y = 1.74 + (p.z < -2.8 && Math.abs(p.x) < 1.24 ? 0.31 : 0);
       const main =
         p.z > -length + 1.7 &&
-        (p.z >= 0.6 || Math.abs(p.x) < (p.z > -4 ? 6.44 : 6.92));
+        (p.z >= 0.6 ||
+          Math.abs(p.x) < (p.z > -4 ? 6.44 + extra : 6.92 + extra));
       const branch =
-        Math.abs(p.x) < 43.4 && junctions.some((z) => Math.abs(p.z - z) < 1.46);
+        Math.abs(p.x) < 43.4 + extra &&
+        junctions.some((z) => Math.abs(p.z - z) < 1.46);
       if (!main && !branch) continue;
     }
     camera.position.copy(p);
