@@ -26,7 +26,7 @@ const mat = (color, metalness = 0.55, roughness = 0.44, emissive = 0) =>
   black = mat(0x0d141e),
   silver = mat(0x9caabb, 0.82, 0.29),
   brass = mat(0xb59550),
-  sand = mat(0xb5a675, 0.38, 0.49),
+  sand = mat(0xa99c71, 0.48, 0.61),
   yellow = mat(0xe5bb51),
   gray = mat(0x637080),
   glass = mat(0x152334, 0.82, 0.14),
@@ -108,7 +108,7 @@ for (let i = -10; i <= 10; i++)
       box(iron, x + s * 1.31, 0.004, z - 1.08, 0.105, 0.01, 0.34);
       box(steel, x + s * 1.31, 0.011, z - 1.08, 0.05, 0.012, 0.17);
     }
-    if (i % 5 === 0) {
+    if (i === 2 || i === -3) {
       box(black, x, 0.012, z, 0.42, 0.028, 2.89);
       box(j % 3 ? steel : white, x, 0.034, z, 0.14, 0.015, 2.36);
     }
@@ -157,21 +157,90 @@ for (let i = 0; i < 7; i++) {
     box(white, s * 22, 17.38, z, 5, 0.12, 0.18);
   }
 }
+// Chamfered cross sections: the casing narrows along both the shoulder and belly.
+const shells = new Map();
+function casing(m, rows) {
+  const key = JSON.stringify(rows);
+  if (!shells.has(key)) {
+    const v = [],
+      rings = rows.map(([y, x, z, w, d, c]) =>
+        [
+          [-w + c, -d],
+          [w - c, -d],
+          [w, -d + c],
+          [w, d - c],
+          [w - c, d],
+          [-w + c, d],
+          [-w, d - c],
+          [-w, -d + c],
+        ].map(([a, b]) => [a + x, y, b + z]),
+      );
+    for (let i = 1; i < rings.length; i++) {
+      const a = rings[i - 1],
+        b = rings[i];
+      for (let j = 0; j < 8; j++) {
+        const k = (j + 1) % 8;
+        v.push(...a[j], ...b[j], ...b[k], ...a[j], ...b[k], ...a[k]);
+      }
+    }
+    for (let j = 1; j < 7; j++) {
+      const a = rings[0],
+        b = rings.at(-1);
+      v.push(...a[0], ...a[j], ...a[j + 1], ...b[0], ...b[j + 1], ...b[j]);
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(v, 3));
+    g.computeVertexNormals();
+    shells.set(key, g);
+  }
+  store(shells.get(key), m, new T.Matrix4());
+}
 function machine(x, yaw) {
-  parent = new T.Matrix4().makeRotationY(yaw).setPosition(x, 1.46, -0.6);
-  // Suspension frame and enclosed torso.
-  plate(black, 0, 7.87, 0, 3.18, 2.35, 2.68);
-  plate(steel, 0, 9.31, 0, 4.26, 2.69, 3.46);
-  plate(sand, 0, 10.43, 0.26, 3.51, 1.13, 3.52);
-  plate(iron, 0, 9.64, 1.7, 1.55, 1.71, 0.58, -0.18);
-  plate(glass, 0, 9.88, 2.02, 1.25, 0.76, 0.22, -0.24);
-  vent(0, 10.62, 2.055, 0.92, 0.48, 4);
-  vent(0, 8.72, 1.97, 1.1, 0.69, 5);
+  parent = new T.Matrix4()
+    .makeRotationY(yaw)
+    .setPosition(x, 1.46, -0.6)
+    .scale(V(0.91, 0.95, 0.97));
+  casing(iron, [
+    [6.92, 0, 0, 1.04, 1, 0.3],
+    [8.77, 0, 0.24, 2.22, 1.65, 0.65],
+    [10.42, 0, -0.12, 2.08, 1.46, 0.39],
+  ]);
+  casing(sand, [
+    [9.04, 0, 0.09, 1.98, 1.77, 0.56],
+    [9.88, 0, 0.04, 2.16, 2.05, 0.46],
+    [10.94, 0, -0.26, 1.86, 1.74, 0.48],
+    [11.07, 0, -0.31, 1.59, 1.58, 0.38],
+  ]);
+  casing(steel, [
+    [7.67, 0, 1.57, 0.42, 0.47, 0.18],
+    [8.71, 0, 1.79, 0.84, 0.68, 0.26],
+    [9.55, 0, 1.82, 0.89, 0.73, 0.15],
+    [10, 0, 1.76, 0.65, 0.44, 0.16],
+  ]);
+  plate(black, 0, 9.14, 2.51, 1.29, 0.62, 0.17, -0.1);
+  plate(glass, 0, 9.18, 2.605, 1.05, 0.42, 0.09, -0.09);
+  vent(0, 8.5, 2.48, 0.91, 0.42, 4);
+  vent(0, 10.09, 2.02, 0.95, 0.39, 5);
+  for (const s of [-1, 1]) {
+    beam(steel, V(s * 0.68, 8.43, 2.31), V(s * 0.93, 9.94, 2.17), 0.13, 0.22);
+    beam(sand, V(s * 0.85, 9.81, 2.07), V(s * 0.81, 10.96, 1.44), 0.31, 0.31);
+    for (let j = 0; j < 3; j++)
+      rod(
+        iron,
+        V(s * (0.96 + j * 0.11), 8.51, 1.78),
+        V(s * (0.59 + j * 0.13), 6.63, 0.85),
+        0.067,
+      );
+  }
   object(cyl, iron, 0, 6.7, 0, 1.06, 1.51, 1.06);
   for (let i = 0; i < 5; i++)
     object(cyl, silver, 0, 6.1 + i * 0.246, 1e-3, 1.08, 0.071, 1.08);
   plate(steel, 0, 5.65, 0, 3.1, 1.33, 1.87);
-  plate(sand, 0, 5.7, 0.93, 1.25, 1.31, 0.63, 0.15);
+  casing(sand, [
+    [4.88, 0, 0.71, 0.81, 0.57, 0.24],
+    [5.2, 0, 0.81, 0.94, 0.63, 0.18],
+    [6.44, 0, 0.57, 0.51, 0.57, 0.12],
+  ]);
   plate(black, 0, 5.73, 1.29, 0.53, 0.73, 0.09);
   box(amber, 0, 5.58, 1.36, 0.081, 0.29, 0.045);
   for (const s of [-1, 1]) {
@@ -207,8 +276,8 @@ function machine(x, yaw) {
         );
     };
     const hip = V(s * 1.15, 5.65, 0),
-      knee = V(s * 1.99, 3.37, 0.64),
-      ankle = V(s * 2.33, 0.72, -0.17);
+      knee = V(s * 2.18, 3.59, 1.13),
+      ankle = V(s * 2.46, 0.72, -0.5);
     axle(hip, 0.69);
     beam(iron, hip, knee, 1.11, 1.21);
     beam(
@@ -231,9 +300,45 @@ function machine(x, yaw) {
         0,
         s * 0.31,
       );
+    casing(sand, [
+      [3.84, s * 2.12, 0.98, 0.69, 0.7, 0.19],
+      [4.22, s * 2.01, 0.92, 0.74, 0.83, 0.24],
+      [5.14, s * 1.54, 0.37, 0.6, 0.59, 0.2],
+      [5.32, s * 1.47, 0.24, 0.46, 0.42, 0.17],
+    ]);
+    casing(brass, [
+      [1.06, s * 2.39, -0.18, 0.53, 0.53, 0.16],
+      [1.41, s * 2.36, 0.05, 0.57, 0.68, 0.16],
+      [2.78, s * 2.26, 0.77, 0.67, 0.72, 0.22],
+      [2.91, s * 2.24, 0.83, 0.53, 0.62, 0.17],
+    ]);
+    for (let j = 0; j < 5; j++) {
+      box(
+        iron,
+        s * (2.02 - j * 0.061),
+        4.18 + j * 0.123,
+        1.79 - j * 0.071,
+        0.82,
+        0.064,
+        0.12,
+        0.41,
+        0,
+        s * 0.14,
+      );
+      box(
+        steel,
+        s * 2.34,
+        1.42 + j * 0.19,
+        0.77 + j * 0.104,
+        0.95,
+        0.066,
+        0.115,
+        0.42,
+      );
+    }
     axle(knee, 0.71);
-    plate(steel, knee.x, 3.47, 1.27, 1.07, 1.03, 0.47);
-    vent(knee.x, 3.58, 1.53, 0.74, 0.39, 4);
+    plate(steel, knee.x, 3.54, 1.75, 1.07, 1.03, 0.47);
+    vent(knee.x, 3.58, 2.01, 0.74, 0.39, 4);
     beam(black, knee, ankle, 0.99, 0.87);
     beam(
       sand,
@@ -249,6 +354,24 @@ function machine(x, yaw) {
         ankle.clone().add(V(a * 0.54, 0, -0.23)),
         0.105,
       );
+    for (let i = 0; i < 3; i++)
+      beam(
+        i === 1 ? brass : steel,
+        V(s * 1.75, 1.38 + i * 0.39, 0.42 + i * 0.216),
+        V(s * 2.9, 1.38 + i * 0.39, 0.42 + i * 0.216),
+        0.087,
+        0.18,
+      );
+    for (let j = 0; j < 6; j++) {
+      const a = (j * pi) / 3;
+      ball(
+        silver,
+        knee.x + s * 0.815,
+        knee.y + 0.51 * Math.cos(a),
+        knee.z + 0.51 * Math.sin(a),
+        0.063,
+      );
+    }
     axle(ankle, 0.47);
     plate(black, s * 2.33, 0.17, 0.28, 1.64, 0.34, 2.67);
     plate(steel, s * 2.33, 0.48, 0.29, 1.5, 0.57, 2.36);
@@ -260,10 +383,30 @@ function machine(x, yaw) {
       box(amber, s * (1.37 + k * 0.24), 9.84, 2, 0.115, 0.43, 0.11);
     plate(iron, s * 2.29, 9.36, 0, 1.06, 2.12, 2.45);
     const shoulder = V(s * 2.48, 9.48, 0),
-      elbow = V(s * 3.89, 7.68, 0.39),
-      hand = V(s * (2.91 + 0.32 * s), 5.83 + s * 0.36, 1.82 + s * 0.58);
+      elbow = V(s * 4.02, 7.55, -0.07),
+      hand = V(s * (3.12 - 0.29 * s), 5.95 + s * 0.32, 1.96 + s * 0.5);
     axle(shoulder, 0.91);
     plate(sand, s * 2.34, 10.22, -0.06, 1.46, 0.56, 2.36);
+    for (let k = 0; k < 3; k++) {
+      const a = V(s * (2.11 + k * 0.14), 10.49, -1.03);
+      rod(gray, a, a.clone().add(V(0, 0.08, 1.93)), 0.086);
+    }
+    for (let k = 0; k < 6; k++)
+      box(iron, s * 2.14, 9.01 + k * 0.174, 1.29, 0.48, 0.08, 0.14);
+    for (const t of [-1, 1]) {
+      rod(
+        steel,
+        V(s * 1.49, 7.78, t * 0.59),
+        V(s * 1.16, 6.23, t * 0.73),
+        0.165,
+      );
+      rod(
+        silver,
+        V(s * 1.16, 6.28, t * 0.73),
+        V(s * 1.06, 5.8, t * 0.77),
+        0.116,
+      );
+    }
     beam(steel, shoulder, elbow, 0.96, 1);
     for (const k of [-1, 1])
       rod(
@@ -272,7 +415,11 @@ function machine(x, yaw) {
         elbow.clone().add(V(0, 0, k * 0.52)),
         0.118,
       );
-    axle(elbow, 0.49);
+    for (let k = 0; k < 3; k++) {
+      const a = shoulder.clone().lerp(elbow, 0.3 + k * 0.18);
+      rod(iron, a, a.clone().lerp(elbow, 0.13), 0.66);
+    }
+    axle(elbow, 0.56);
     beam(iron, elbow, hand, 1.05, 1.08);
     beam(
       sand,
@@ -281,6 +428,21 @@ function machine(x, yaw) {
       1.29,
       0.55,
     );
+    for (let j = 0; j < 4; j++) {
+      const p = elbow.clone().lerp(hand, 0.24 + j * 0.142);
+      box(
+        iron,
+        p.x,
+        p.y + 0.12,
+        p.z + 0.79,
+        0.63,
+        0.08,
+        0.13,
+        0.57,
+        0,
+        s * 0.38,
+      );
+    }
     ball(steel, hand.x, hand.y, hand.z, 0.6);
     plate(black, hand.x, hand.y - 0.28, hand.z + 0.25, 0.91, 0.87, 0.88);
     box(amber, hand.x, hand.y - 0.18, hand.z + 0.73, 0.31, 0.24, 0.05);
@@ -332,6 +494,120 @@ for (const x of [-16, 0, 16]) {
       if (h === 7) stripes(x + s * 4.1, h, -8.87, 4);
     }
   }
+  // Recessed maintenance decks behind the machines and side return walls.
+  for (const s of [-1, 1]) {
+    const u = x + s * 5.36;
+    for (const h of [4.8, 9.2, 13.4]) {
+      box(iron, u, h, -7.4, 4.9, 0.41, 3.58);
+      box(gray, u, h + 0.18, -5.61, 4.9, 0.18, 0.18);
+      rail(u, h + 0.21, -5.72, 4.7);
+      beam(
+        steel,
+        V(u + s * 2, h - 2, -8.6),
+        V(u + s * 2, h, -5.85),
+        0.18,
+        0.19,
+      );
+      for (let j = 0; j < 3; j++)
+        box(black, u, h - 0.43 - j * 0.15, -6.25, 4.62, 0.082, 0.12);
+    }
+    for (let j = 0; j < 3; j++)
+      rod(
+        j === 1 ? steel : iron,
+        V(u + s * (1.15 + j * 0.27), 0, -5.8),
+        V(u + s * (1.15 + j * 0.27), 17, -5.8),
+        0.117,
+      );
+    for (const h of [6.91, 11.22]) {
+      box(iron, u, h, -8.64, 4.54, 2.46, 0.59);
+      vent(u, h, -8.26, 3.95, 1.9, 10);
+      beam(
+        gray,
+        V(u - 1.76, h - 0.91, -8.13),
+        V(u + 1.76, h + 0.91, -8.13),
+        0.11,
+        0.09,
+      );
+    }
+    const column = x + s * 7.89;
+    for (let i = 0; i < 4; i++) {
+      const z = 0.84 - i * 2.55;
+      box(iron, column, 8.5, z, 0.39, 15.7, 2.45);
+      for (const h of [5.7, 8.8]) {
+        box(steel, column, h, z, 0.6, 1.7, 2.46);
+        for (let j = 0; j < 6; j++)
+          box(
+            brass,
+            column - s * 0.32,
+            h,
+            z - 1 + j * 0.37,
+            0.05,
+            0.83,
+            0.143,
+            0.46,
+          );
+      }
+      for (const h of [3.9, 7.32, 10.18, 14.12])
+        box(gray, column, h, z, 0.78, 0.16, 2.54);
+    }
+    for (let j = 0; j < 5; j++)
+      box(steel, column, 2.73 + j * 0.23, 3.16, 1.33, 0.093, 0.24);
+    for (let j = 0; j < 3; j++)
+      rod(
+        silver,
+        V(column + s * (0.39 + j * 0.19), 4, 3.19),
+        V(column + s * (0.39 + j * 0.19), 15.4, 3.19),
+        0.058,
+      );
+    for (let j = 0; j < 3; j++) {
+      const z = j * 4.16;
+      beam(
+        steel,
+        V(column, 12.3, z),
+        V(column - s * 3.85, 16.21, z),
+        0.43,
+        0.53,
+      );
+      beam(
+        iron,
+        V(column, 12.74, z),
+        V(column - s * 3.34, 16.21, z),
+        0.24,
+        0.64,
+      );
+      box(iron, column, 13.19, z, 0.64, 0.48, 4.14);
+    }
+    for (const a of [0, 0.33, 0.64])
+      rod(
+        steel,
+        V(column - s * (1.31 + a), 15.19, -7),
+        V(column - s * (1.31 + a), 15.19, 15),
+        0.092,
+      );
+    for (let j = 0; j < 13; j++) {
+      const p = V(x + s * (4.86 + j * 0.19), 0.22 + j * 0.28, -2.7);
+      box(steel, p.x, p.y, p.z, 0.25, 0.083, 1.12);
+    }
+    for (const z of [-2.15, -3.25]) {
+      beam(
+        brass,
+        V(x + s * 4.86, 1.02, z),
+        V(x + s * 7.21, 4.44, z),
+        0.051,
+        0.051,
+      );
+      for (let k = 0; k < 4; k++)
+        box(
+          brass,
+          x + s * (4.86 + 0.76 * k),
+          0.61 + k * 1.12,
+          z,
+          0.058,
+          0.87,
+          0.058,
+        );
+    }
+  }
   box(white, x, 6.55, -8.85, 1.71, 2.64, 0.18);
   rail(x, 2.3, -6.4, 14);
   box(steel, x, 2.21, -7.88, 15, 0.21, 3.19);
@@ -351,8 +627,14 @@ for (const x of [-16, 0, 16]) {
         V(x + s * (4 + j * 0.44), 17.1, 28),
         0.175,
       );
-  machine(x, x === 0 ? -0.41 : x < 0 ? 1.18 : -0.47);
-  const spot = new T.SpotLight(0xe1f3ff, 920, 29, 0.71, 0.75);
+  for (const s of [-1, 1]) {
+    box(white, x + s * 3.95, 1.31, 3.056, 1.04, 0.044, 0.081);
+    plate(gray, x + s * 3.91, 0.67, 3.05, 0.46, 0.71, 0.2);
+    for (let k = 0; k < 4; k++)
+      box(black, x + s * 3.91, 0.46 + 0.13 * k, 3.16, 0.35, 0.055, 0.036);
+  }
+  machine(x === -16 ? -17.4 : x, x === 0 ? -0.1 : x < 0 ? 1.93 : -0.21);
+  const spot = new T.SpotLight(0xe1f3ff, 565, 29, 0.71, 0.75);
   spot.position.set(x - 2, 17.25, 3.42);
   spot.target.position.set(x, 0, -1);
   scene.add(spot, spot.target);
@@ -369,24 +651,24 @@ function crate(x, y, z) {
   if (!y) obstacle(x, z, 1.65, 1.21);
 }
 for (const [x, z] of [
-  [-4.9, 18],
-  [-3.16, 18],
-  [-5.8, 16.6],
-  [5.98, 17],
-  [7.68, 17],
+  [-1.81, 17],
+  [-0.07, 17],
+  [-0.9, 14.6],
+  [12.6, 17],
+  [14.3, 17],
 ])
   crate(x, 0, z);
-crate(-4.68, 0.86, 18);
+crate(-1.78, 0.86, 17);
 for (const s of [-1, 1]) {
   for (let j = 0; j < 9; j++) {
     const z = 10 + j * 1.93;
-    box(black, s * 7.25, 0.69, z, 0.21, 1.39, 0.19);
-    for (const h of [0.3, 1.3]) box(iron, s * 7.25, h, z, 0.22, 0.16, 1.94);
+    box(black, 4 + s * 8.35, 0.69, z, 0.21, 1.39, 0.19);
+    for (const h of [0.3, 1.3]) box(iron, 4 + s * 8.35, h, z, 0.22, 0.16, 1.94);
   }
-  obstacle(s * 7.25, 17.7, 0.25, 17.5);
+  obstacle(4 + s * 8.35, 17.7, 0.25, 17.5);
 }
 // Scale reference: maintenance worker in the central aisle.
-parent.makeTranslation(3.28, 0, 4);
+parent.makeTranslation(5.11, 0, 4.55).scale(V(1.15, 1.41, 1.15));
 plate(iron, 0, 1.11, 0, 0.44, 0.59, 0.31);
 ball(black, 0, 1.61, 0, 0.164);
 plate(brass, 0, 1.62, 0.11, 0.25, 0.09, 0.12);
@@ -443,14 +725,14 @@ vec3 col=texture2D(image,st).rgb*.64+fog*len/38.*vec3(.04,.069,.099);vec2 px=1./
 pass.add(new T.Mesh(new T.PlaneGeometry(2, 2), post));
 
 function reset() {
-  camera.position.set(0, 0.92, 27);
-  camera.lookAt(0, 5.33, 0);
+  camera.position.set(8.25, 1.64, 27.6);
+  camera.lookAt(0.02, 5.39, 0);
 }
 reset();
 onresize = () => {
   camera.aspect = innerWidth / innerHeight;
   camera.fov =
-    (2 * Math.atan(Math.max(0.335, 0.701 / camera.aspect)) * 180) / pi;
+    (2 * Math.atan(Math.max(0.312, 0.686 / camera.aspect)) * 180) / pi;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
   target.setSize(renderer.domElement.width, renderer.domElement.height);
