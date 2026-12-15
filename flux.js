@@ -1,3 +1,4 @@
+import { workings } from "./workings.js";
 import R from "@dimforge/rapier3d-compat";
 import { Vector3, Quaternion } from "three";
 import { createRng } from "./rock2/SpatialNoise3D.js";
@@ -148,107 +149,92 @@ export async function yard(seed, theme = "") {
     o.B.setBodyType(R.RigidBodyType.Dynamic, true);
     o.B.wakeUp();
   }
-  for (let i = 0; i < 20; i++) {
-    const side = i % 2 ? 1 : -1,
-      z = -12 - i * 46,
-      x = side * (14 + r() * 15);
-    if (theme) {
-      for (const sign of [-1, 1]) {
-        obstacle(sign * 46, 10, z, 22, 20, 47, "bank");
-        if (theme === "candy" && i % 9 >= 4) {
-          for (let k = 0; k < 10; k++)
+  const pit =
+    theme === "mine"
+      ? workings({ r, V, world, obstacle, dynamic, lock, release, cars, metal })
+      : null;
+  if (!pit)
+    for (let i = 0; i < 20; i++) {
+      const side = i % 2 ? 1 : -1,
+        z = -12 - i * 46,
+        x = side * (14 + r() * 15);
+      if (theme) {
+        for (const sign of [-1, 1]) {
+          obstacle(sign * 46, 10, z, 22, 20, 47, "bank");
+          if (theme === "candy" && i % 9 >= 4) {
+            for (let k = 0; k < 10; k++)
+              obstacle(
+                sign * (9 + r() * 24),
+                4,
+                z + 6 - k * 4,
+                1.6,
+                8,
+                1.6,
+                "sweet",
+              );
+            continue;
+          }
+          obstacle(sign * (18 + r() * 10), 5, z, 10, 10, 11, "house");
+          for (let k = 0; k < 5; k++)
             obstacle(
-              sign * (9 + r() * 24),
+              sign * (13 + r() * 21),
               4,
-              z + 6 - k * 4,
+              z - 10 - k * 6,
               1.6,
               8,
               1.6,
               "sweet",
             );
-          continue;
         }
-        obstacle(
-          sign * (18 + r() * 10),
-          5,
-          z,
-          10,
-          10,
-          11,
-          theme === "mine" ? "mill" : "house",
-        );
-        for (let k = 0; k < 5; k++)
-          obstacle(
-            sign * (13 + r() * 21),
-            4,
-            z - 10 - k * 6,
-            1.6,
-            8,
-            1.6,
-            theme === "mine" ? "timber" : "sweet",
+        obstacle((r() - 0.5) * 21, 2, z - 17, 4, 4, 4, "gum");
+      } else {
+        const legs = [],
+          rooms = [];
+        for (const a of [-1, 1])
+          for (const b of [-1, 1])
+            legs.push(
+              lock(
+                dynamic(x + 3.6 * a, 4, z + 3 * b, 0.56, 8, 0.56, 340, "leg"),
+              ),
+            );
+        for (let k = 0, n = 3 + Math.floor(r() * 4); k < n; k++)
+          rooms.push(
+            lock(
+              dynamic(
+                x + r() - 0.5,
+                9.65 + k * 3.3,
+                z,
+                9,
+                3.3,
+                8,
+                2600,
+                "room",
+              ),
+            ),
           );
-      }
-      obstacle(
-        (r() - 0.5) * 21,
-        2,
-        z - 17,
-        4,
-        4,
-        4,
-        theme === "mine" ? "ore" : "gum",
-      );
-      if (theme === "mine" && i % 5 < 3) {
-        obstacle(0, 20, z, 74, 9, 47, "roof");
-        for (let k = -2; k <= 2; k++)
-          for (const a of [-1, 1])
-            collider(ground, 0.78, 12, 0.8, 0, a * 15, 6, z + k * 9);
-      }
-    } else {
-      const legs = [],
-        rooms = [];
-      for (const a of [-1, 1])
-        for (const b of [-1, 1])
-          legs.push(
-            lock(dynamic(x + 3.6 * a, 4, z + 3 * b, 0.56, 8, 0.56, 340, "leg")),
+        for (const l of legs) {
+          const o = lock(
+            dynamic(l.base.x, 6, l.base.z, 0.56, 4, 0.56, 170, "leg"),
           );
-      for (let k = 0, n = 3 + Math.floor(r() * 4); k < n; k++)
-        rooms.push(
-          lock(
-            dynamic(x + r() - 0.5, 9.65 + k * 3.3, z, 9, 3.3, 8, 2600, "room"),
-          ),
-        );
-      for (const l of legs) {
+          o.B.setEnabled(false);
+          o.half = true;
+          l.top = o;
+        }
+        towers.push({ legs, rooms });
+        obstacle(-side * 34, 2.5, z - 3, 5, 5, 14, "jet");
+      }
+      for (let k = 0; k < 5; k++) {
+        const h = theme ? 2 : 1.1,
+          X = (theme ? side * 9 : side * 7) + (k - 2) * 3,
+          Z = z - 11;
         const o = lock(
-          dynamic(l.base.x, 6, l.base.z, 0.56, 4, 0.56, 170, "leg"),
+          dynamic(X, 27, Z, 2, h, 2, 450, theme ? "dropgum" : "junk"),
         );
+        o.at = (i * 46 + 18) / 17 + r() * 4;
         o.B.setEnabled(false);
-        o.half = true;
-        l.top = o;
+        drops.push(o);
       }
-      towers.push({ legs, rooms });
-      obstacle(-side * 34, 2.5, z - 3, 5, 5, 14, "jet");
     }
-    for (let k = 0; k < 5; k++) {
-      const h = theme ? 2 : 1.1,
-        X = (theme ? side * 9 : side * 7) + (k - 2) * 3,
-        Z = z - 11;
-      const o = lock(
-        dynamic(
-          X,
-          theme === "mine" ? 13 : 27,
-          Z,
-          2,
-          h,
-          2,
-          450,
-          theme === "mine" ? "rock" : theme ? "dropgum" : "junk",
-        ),
-      );
-      o.at = (i * 46 + 18) / 17 + r() * 4;
-      o.B.setEnabled(false);
-      drops.push(o);
-    }
-  }
   function snap(l) {
     if (!l.B.isFixed()) return;
     l.half = true;
@@ -384,7 +370,7 @@ export async function yard(seed, theme = "") {
     let best = Infinity;
     const p = o.p,
       near = metal.filter(
-        (b) => b !== o && b.p.y < 4 && p.z - b.p.z > -3 && p.z - b.p.z < 50,
+        (b) => b !== o && b.p.y < 5 && p.z - b.p.z > -3 && p.z - b.p.z < 50,
       );
     for (let x = -40; x <= 40; x += 2) {
       let score =
@@ -400,7 +386,10 @@ export async function yard(seed, theme = "") {
         if (gap < 2.5) score += (2.5 - gap) * cost * (1.2 - dz / 62);
       }
       for (const b of fixed)
-        if (b.kind !== "roof") avoid(b.x, b.z, b.w, b.d, 16);
+        if (b.kind !== "cap") avoid(b.x, b.z, b.w, b.d, 16);
+      if (pit)
+        for (const b of pit.bays)
+          if (b.start && b.pieces.length) avoid(b.x, b.z, 13, 9, 8);
       for (const m of machines)
         avoid(
           m.x,
@@ -422,6 +411,7 @@ export async function yard(seed, theme = "") {
   function step(input) {
     time += dt;
     stepId++;
+    pit?.tick(time);
     cranesAt(time);
     for (const m of machines)
       if (m.kind === "press")
@@ -509,6 +499,7 @@ export async function yard(seed, theme = "") {
     damage();
   }
   return {
+    pit,
     towers,
     drops,
     reverse(i) {

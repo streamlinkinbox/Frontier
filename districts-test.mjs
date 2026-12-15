@@ -20,6 +20,9 @@ for (const theme of ["", "mine", "candy"]) {
     );
     assert(s.cars.some((o) => o.finish));
   }
-  assert(s.drops.some((o) => o.B.isDynamic()));
+  if (s.pit) {
+    assert(s.pit.bays.some((b) => b.splitAt));
+    assert(s.pit.bays.some((b) => b.blast && b.pieces[0].p.y < 8));
+  } else assert(s.drops.some((o) => o.B.isDynamic()));
   s.world.free();
 }

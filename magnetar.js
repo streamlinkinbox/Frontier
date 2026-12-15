@@ -1,3 +1,4 @@
+import { grade } from "./workings.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -307,6 +308,105 @@ const jet = kit((f) => {
   for (let j = 0; j < 10; j++)
     f(5, -1.6, 2.54, 0.09, 1.8, 0.13, steel, cube, 0, 0, j * 0.32);
 });
+if (mine) {
+  const wood = 0x905537;
+  parts.cart = kit((f) => {
+    f(0, -0.48, 0, 3, 0.23, 1.88, black);
+    for (const a of [-1, 1]) {
+      f(0, 0.24, a * 0.84, 3, 1.32, 0.12, rust, cube, a * 0.13);
+      f(a * 1.44, 0.24, 0, 0.12, 1.32, 1.73, iron);
+      f(0, 0.91, a * 0.95, 3, 0.12, 0.14, steel);
+      for (const b of [-1, 1]) {
+        f(b * 0.98, -0.74, a * 0.76, 0.72, 0.24, 0.72, black, cyl, PI / 2);
+        f(b * 0.98, -0.74, a * 0.9, 0.33, 0.1, 0.33, steel, cyl, PI / 2);
+        f(b * 1, 0.21, a * 0.94, 0.12, 1.37, 0.1, orange);
+      }
+    }
+    for (let i = 0; i < 15; i++)
+      f(
+        r() * 2.5 - 1.25,
+        0.78,
+        r() - 0.5,
+        0.74,
+        0.73,
+        0.79,
+        iron,
+        rock,
+        r(),
+        r(),
+      );
+  });
+  parts.pitprop = kit((f) => {
+    f(0, 0, 0, 0.56, 9.3, 0.56, wood);
+    for (let k = -4; k <= 4; k += 2) f(0, k, 0, 0.61, 0.22, 0.61, iron);
+  });
+  parts.lintel = kit((f) => {
+    f(0, 0, 0, 13, 0.8, 0.7, wood);
+    for (let k = -6; k <= 6; k += 2) f(k, 0, 0, 0.23, 0.86, 0.78, steel);
+  });
+  parts.slab = kit((f) => {
+    f(0, 0.17, 0, 2.55, 1.1, 7.6, 0x413b38);
+    for (let j = 0; j < 6; j++)
+      f(
+        0,
+        -0.24,
+        j * 1.26 - 3.15,
+        2.7,
+        1.25,
+        1.8,
+        pick([0x57504a, 0x665848, iron]),
+        rock,
+        r(),
+        r(),
+      );
+    for (let a of [-1, 1]) f(a * 0.93, -0.78, 0, 0.37, 0.19, 7.6, wood);
+  });
+}
+function tunnel(b) {
+  const { x, y, z, w, h, d, kind } = b,
+    cap = kind === "cap";
+  bar(x, y, z, w, h, d, 0x393432);
+  for (let j = 0; j < (cap ? 52 : 32); j++) {
+    const a = j % 2 ? 1 : -1;
+    place(
+      gem,
+      x + (cap ? r() - 0.5 : a * 0.4) * w,
+      cap ? 14.7 : r() * 14,
+      z + (r() - 0.5) * d,
+      cap ? 12 : 3.3,
+      cap ? 4 : 5 + r() * 4,
+      5 + r() * 5,
+      pick([0x443d37, 0x695448, 0x574b45, 0x746254]),
+      r() * 0.4,
+      r() * 0.4,
+      r() * 0.28,
+    );
+  }
+  if (!cap) return;
+  for (const a of [-1, 1]) {
+    bar(0, 0.04, z + 5 + a * 0.76, 68, 0.09, 0.13, steel);
+    for (let j = -6; j <= 6; j++) {
+      bar(j * 5, 12, z + a * 12, 5, 0.38, 0.38, 0x7b5239);
+      tube(j * 5, 11.56, z + a * 12, 0.42, 0.6, 0.42, 0xffcb72);
+    }
+    for (let j = 0; j < 15; j++) {
+      const u = j / 14;
+      bar(
+        a * u * 14,
+        0.053,
+        z + 5 + u * u * 12,
+        2,
+        0.09,
+        0.14,
+        steel,
+        0,
+        -a * Math.atan(u * 1.71),
+      );
+    }
+  }
+  for (let j = -22; j <= 22; j++)
+    bar(j * 1.5, 0.02, z + 5, 0.27, 0.08, 2.6, 0x503929);
+}
 function factory(s) {
   bar(
     0,
@@ -375,49 +475,22 @@ function scenery({ kind, x, y, z, w, h, d }) {
     cream = 0xfff6da;
   if (kind === "jet")
     place(jet, x, y, z, 1, 1, 1, 0xffffff, 0.15, x > 0 ? 0 : PI, 0.06);
-  else if (kind === "bank" || kind === "roof") {
-    bar(x, y, z, w, h, d, mine ? 0x392f2b : 0xf997c6);
+  else if (kind === "bank") {
+    bar(x, y, z, w, h, d, 0xf997c6);
     for (let j = 0; j < 48; j++)
       place(
-        mine ? gem : orb,
+        orb,
         x + (r() - 0.5) * w,
-        kind === "roof" ? 20 : r() * 21,
+        r() * 21,
         z + (r() - 0.5) * d,
         7 + r() * 10,
         6 + r() * 7,
         10,
-        mine ? pick([0x433d39, 0x665346, 0x554c46]) : pick(sugar),
+        pick(sugar),
         r(),
         r(),
       );
-    if (kind === "roof")
-      for (let i = -2; i <= 2; i++) {
-        const Z = z + i * 9;
-        bar(0, 12, Z, 35, 0.9, 0.8, wood);
-        for (const a of [-1, 1]) {
-          bar(a * 15, 6, Z, 0.78, 12, 0.8, wood);
-          bar(a * 13, 10, Z, 0.5, 5, 0.5, wood, -a * 0.78);
-          bar(a * 7, 11, Z, 0.13, 1, 0.13, black);
-          tube(a * 7, 10.3, Z, 0.54, 0.8, 0.54, 0xffbf52);
-        }
-      }
-  } else if (kind === "timber") {
-    bar(x, 4, z, 1, 8, 1, wood);
-    for (let i = 0; i < 4; i++) bar(x, 1 + 2 * i, z, 1.16, 0.28, 1.16, iron);
-    bar(x, 8, z, 1, 1, 6, wood);
-  } else if (kind === "mill") {
-    bar(x, 5, z, 10, 10, 11, wood);
-    for (let i = -6; i <= 6; i++)
-      bar(x + i * 0.8, 5, z + 5.55, 0.68, 10, 0.1, i % 3 ? 0x906445 : 0x574536);
-    for (const a of [-1, 1]) {
-      bar(x + a * 2.8, 11, z, 6.7, 0.34, 13, iron, -a * 0.39);
-      for (let k = 0; k < 3; k++)
-        bar(x + a * 2.7, 3 + k * 2.4, z + 5.7, 3, 1.5, 0.18, black);
-    }
-    for (let j = 0; j < 9; j++)
-      place(gem, x + r() * 7 - 3, 1, z + 6, 2, 2, 2, steel);
-  } else if (kind === "ore" || kind === "gum")
-    place(mine ? gem : orb, x, y, z, 4, 4, 4, mine ? 0x80746b : pink);
+  } else if (kind === "gum") place(orb, x, y, z, 4, 4, 4, pink);
   else if (kind === "sweet") {
     const h = 6 + r() * 9;
     tube(x, h / 2, z, 1, h, 1, cream);
@@ -581,7 +654,25 @@ function machine(m) {
 yard(seed, theme).then((s) => {
   factory(s);
   const lamp = new T.PointLight(0xffbf76, 650, 48);
-  if (mine) scene.add(lamp);
+  const flash = new T.PointLight(0xff852e, 0, 42),
+    cloud = new T.InstancedMesh(
+      rock,
+      new T.MeshBasicMaterial({
+        color: 0xa38b73,
+        transparent: true,
+        opacity: 0.3,
+        depthWrite: false,
+      }),
+      60,
+    );
+  if (mine) {
+    scene.rotation.x = -grade;
+    scene.add(lamp, flash, cloud);
+    cloud.frustumCulled = false;
+    sky.visible = false;
+    scene.background = scene.fog.color;
+  }
+
   for (const b of s.fixed) {
     const { x, y, z, w, h, d, kind } = b;
     if (kind === "bales") {
@@ -600,7 +691,8 @@ yard(seed, theme).then((s) => {
               0.03 * r(),
               0.18 * r(),
             );
-    } else scenery(b);
+    } else if (mine && kind !== "gate" && kind !== "wall") tunnel(b);
+    else scenery(b);
   }
   for (const c of s.cranes) crane(c);
   for (const m of s.machines) machine(m);
@@ -669,7 +761,7 @@ yard(seed, theme).then((s) => {
       follow = -1;
       manual = false;
       cam.position.set(6, 6, 8 - which * 46);
-      cam.lookAt(0, 4, -28 - which * 46);
+      cam.lookAt(0, mine ? -4 : 4, -28 - which * 46);
       return;
     }
     which = (i + 10) % 10;
@@ -684,7 +776,7 @@ yard(seed, theme).then((s) => {
     manual = false;
     follow = -1;
     cam.position.set(-13, 7, 28);
-    cam.lookAt(4, 6, -26);
+    cam.lookAt(4, mine ? -7 : 6, -26);
   }
   start();
   if (new URLSearchParams(location.search).has("drive")) {
@@ -796,6 +888,38 @@ yard(seed, theme).then((s) => {
       cam.lookAt(p.x, p.y, p.z - 7);
     } else cam.position.add(fly(delta).multiplyScalar(2.2));
     if (mine) {
+      flash.intensity = 0;
+      cloud.count = 0;
+      const bay = s.pit.bays
+        .filter(
+          (b) =>
+            b.start && b.pieces.length && (!b.blast || s.time - b.blast < 3),
+        )
+        .sort(
+          (a, b) => abs(a.z - cam.position.z) - abs(b.z - cam.position.z),
+        )[0];
+      if (bay) {
+        const age = s.time - bay.blast;
+        flash.position.set(bay.x, 6, bay.z);
+        flash.intensity = bay.blast
+          ? 9000 * Math.exp(-age * 5)
+          : 230 * (1 + sin(s.time * 26));
+        if (bay.blast) {
+          cloud.count = 60;
+          cloud.material.opacity = 0.29 * (1 - age / 3);
+          for (let k = 0; k < 60; k++) {
+            dummy.position.set(
+              bay.x + sin(k * 41) * (3 + age * 4),
+              8 - age * 2 + 3 * cos(k),
+              bay.z + cos(k * 21) * age * 4,
+            );
+            dummy.scale.setScalar(1 + age * 3);
+            dummy.updateMatrix();
+            cloud.setMatrixAt(k, dummy.matrix);
+          }
+          cloud.instanceMatrix.needsUpdate = true;
+        }
+      }
       lamp.position.copy(cam.position);
       lamp.position.z -= 8;
     }
@@ -811,9 +935,11 @@ yard(seed, theme).then((s) => {
           : "FOLLOW 0" + (follow + 1)) +
       "　 /　 " +
       seed +
-      (theme
-        ? ""
-        : `　 ·　 CRANE ${which + 1}　 /　 ${s.cranes[which].power < 0 ? "RELEASE" : s.cranes[which].power > 0.2 ? "PULL" : "OFF"}`);
+      (mine
+        ? ` · ${Math.max(0, Math.round(-cam.position.z * Math.sin(grade)))} M BELOW PORTAL`
+        : theme
+          ? ""
+          : `　 ·　 CRANE ${which + 1}　 /　 ${s.cranes[which].power < 0 ? "RELEASE" : s.cranes[which].power > 0.2 ? "PULL" : "OFF"}`);
     document.querySelector("aside").innerHTML =
       (run ? (slow ? "¼ SPEED" : "LIVE") : "PAUSED") +
       "　" +
@@ -825,7 +951,15 @@ yard(seed, theme).then((s) => {
             `0${c.i + 1}　${c.out ? "OUT" : c.finish ? c.finish.toFixed(1) + " S" : Math.round(c.B.translation().z + finish) + " M　" + Math.ceil(c.health) + "%"}`,
         )
         .join("<br>");
+    if (mine) {
+      cam.position.applyAxisAngle(V(1, 0, 0), -grade);
+      if (follow >= 0) cam.rotateX(-grade);
+    }
     renderer.render(scene, cam);
+    if (mine) {
+      if (follow >= 0) cam.rotateX(grade);
+      cam.position.applyAxisAngle(V(1, 0, 0), grade);
+    }
   }
   renderer.setAnimationLoop(render);
 });

@@ -4,10 +4,15 @@ for (const seed of [74, 102, 17]) {
   const s = span(seed);
   let tilt = 0;
   for (const a of s.sections) {
+    for (const lane of [2, 3]) {
+      assert.equal(s.route(a.start, lane), -s.route(a.end, lane));
+      for (let i = a.start; i < a.end; i++)
+        assert(Math.abs(s.route(i, lane) - s.route(i + 1, lane)) < 0.11);
+    }
     const heights = a.layout.map((_, lane) =>
       s.route((a.start + a.end) / 2, lane),
     );
-    assert(Math.min(...heights) < -7 && Math.max(...heights) > 7);
+    assert(Math.min(...heights) < -4 && Math.max(...heights) > 4);
   }
   for (let i = 0; i < 6600; i++) {
     if (i === 1800 && seed === 17) s.gust();

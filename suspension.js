@@ -27,26 +27,21 @@ export function span(seed) {
     force = 0,
     storm = 0,
     broken = 0;
+  const initial = [-1, -1, seed % 2 ? 1 : -1, seed % 2 ? -1 : 1, 1, 1];
   for (let j = 0; j < 4; j++) {
-    const layout = [
-      [0, 1, -1, 0],
-      [1, 0, 0, -1],
-      [-1, 0, 1, 0],
-      [0, -1, 0, 1],
-    ][(j + seed) % 4];
-    const start = 204 + j * 444 + r() * 46;
-    sections.push({ start, layout: [0, ...layout, 0], end: start + 308 });
+    const start = Math.round(213 + j * 451 + r() * 48),
+      sign = initial[2] * (j % 2 ? 1 : -1);
+    sections.push({
+      start,
+      end: start + 120,
+      layout: [0, 0, sign, -sign, 0, 0],
+    });
   }
   function route(s, lane) {
+    let level = initial[lane];
     for (const a of sections)
-      if (s > a.start && s < a.end)
-        return (
-          a.layout[lane] *
-          8.4 *
-          smooth((s - a.start) / 90) *
-          smooth((a.end - s) / 90)
-        );
-    return 0;
+      level += 2 * a.layout[lane] * smooth((s - a.start) / 120);
+    return level * 4.2;
   }
   for (let i = 0; i <= count; i++) {
     const u = abs(i - 65),
@@ -251,6 +246,7 @@ export function span(seed) {
           o.chosen = a;
           let best = Infinity;
           for (let j = 1; j <= 4; j++) {
+            if (route(o.s, j) !== route(o.s, lane)) continue;
             const cost =
               abs(j - lane) * 0.41 +
               r() * 1.6 +
@@ -283,7 +279,7 @@ export function span(seed) {
         storm * sin(time * 1.53 + o.s * 0.014) * 2.15;
     o.vx += dt * (drift + clamp((target - o.x) * 3.7 - o.vx * 2.8, -8, 8));
     o.x += o.vx * dt;
-    if (abs(h) > 0.1 && abs(o.x - target) > 1.93) {
+    if (abs(h) < 4.19 && abs(o.x - target) > 1.93) {
       o.x = target + Math.sign(o.x - target) * 1.93;
       o.vx *= -0.33;
       o.speed *= 0.95;

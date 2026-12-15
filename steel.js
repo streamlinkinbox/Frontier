@@ -345,21 +345,49 @@ function draw(type, ...a) {
       part(scene, x, y, z, w, h, d, floor, cube).rotation.x = c;
       break;
     case "deck":
-      return assembly(w ? "damaged" : "deck", x, y + 0.25, z, 0.1, (add) => {
-        for (let k = -5; k <= 5; k++)
-          add(k, 0, 0, 0.98, 0.32, 8, w ? rust : gray);
-        add(0, 0.16, -3.82, 11, 0.04, 0.32, gold);
-        for (const side of [-1, 1]) {
-          let u = side * 5.25;
-          add(u, -0.39, 0, 0.23, 0.5, 8, iron);
-          for (let j = -3; j <= 3; j += 2) {
-            add(u, 0.69, j, 0.095, 1.38, 0.095, gold);
-            add(u, 0.18, j, 0.26, 0.16, 0.24, iron);
+      const sheet = (Math.round((x - 7.5) / 15) + Math.round(y / 6)) % 2 === 0;
+      return assembly(
+        (w ? "damaged" : "deck") + sheet,
+        x,
+        y + 0.25,
+        z,
+        0.1,
+        (add) => {
+          for (let k = 0; k < (sheet ? 4 : 24); k++) {
+            const spacing = sheet ? 2 : 1 / 3,
+              Z = -4 + (k + 0.5) * spacing;
+            add(
+              0,
+              0.07,
+              Z,
+              10.94,
+              0.18,
+              spacing - 0.018,
+              sheet
+                ? k % 2
+                  ? gray
+                  : iron
+                : [0x947050, 0xb68c5a, 0xa38058][k % 3],
+            );
+            for (const X of [-3.7, 3.7])
+              add(X, 0.165, Z, 0.09, 0.025, 0.09, iron);
           }
-          for (let k = 1; k <= 2; k++)
-            add(u, k * 0.66, 0, 0.09, 0.09, 7.4, gold);
-        }
-      });
+          for (const X of [-3.7, 3.7]) {
+            add(X, -0.38, 0, 0.16, 0.76, 8, rust);
+            for (const Y of [-0.76, -0.04]) add(X, Y, 0, 0.72, 0.1, 8, iron);
+          }
+          for (const side of [-1, 1]) {
+            let u = side * 5.25;
+            add(u, -0.39, 0, 0.23, 0.5, 8, iron);
+            for (let j = -3; j <= 3; j += 2) {
+              add(u, 0.69, j, 0.095, 1.38, 0.095, gold);
+              add(u, 0.18, j, 0.26, 0.16, 0.24, iron);
+            }
+            for (let k = 1; k <= 2; k++)
+              add(u, k * 0.66, 0, 0.09, 0.09, 7.4, gold);
+          }
+        },
+      );
     case "leg":
       return assembly("leg", x, y, z, 0, (add) => {
         add(0, 0, 0, 0.32, 6, 0.32, gold);

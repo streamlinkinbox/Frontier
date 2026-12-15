@@ -240,25 +240,40 @@ for (let l = 0; l < 6; l++) {
         band(start, end, l, x + a * 2.81, 0.58, x + a * 2.99, 0.58, amber);
       }
   }
-  for (const section of s.sections) {
-    const start = Math.ceil(section.start + 76),
-      end = Math.floor(section.end - 76);
-    if (section.layout[l] === -1) {
-      band(start, end, -1, x - 3, -0.35, x + 3, -0.35, steel);
-      band(start, end, -1, x - 3, 0, x + 3, 0, 0x393f42);
-      for (const a of [-1, 1])
-        band(start, end, -1, x + a * 3, -0.4, x + a * 3, 0, red);
+  // The second slab is continuous except for the two transfer slots.
+  let from = 0;
+  for (const portal of [...s.sections, { start: length }]) {
+    if (portal.start !== length && !portal.layout[l]) continue;
+    const end = portal.start,
+      y = -s.route(from, l);
+    band(from, end, -1, x - 3, y, x + 3, y, 0x363d43);
+    band(from, end, -1, x - 3, y - 0.68, x + 3, y - 0.68, steel);
+    for (const a of [-1, 1]) {
+      band(from, end, -1, x + a * 3, y, x + a * 3, y - 0.68, red);
+      band(
+        from,
+        end,
+        -1,
+        x + a * 2.76,
+        y + 0.025,
+        x + a * 2.9,
+        y + 0.025,
+        ivory,
+      );
+      if (abs(x + a * 3) >= 12)
+        band(from, end, -1, x + a * 2.94, y, x + a * 2.94, y + 0.8, red);
     }
+    from = portal.end;
   }
 }
 for (const a of [-1, 1]) {
-  for (const y of [-5.5, -1.1, 1.26]) {
+  for (const y of [-5.5, 3.1, 5.26]) {
     band(0, length, -1, a * 17.85, y, a * 17.85, y + 0.25, red);
     band(0, length, -1, a * 17.65, y, a * 18.1, y, red);
   }
   for (let i = 0; i < length; i += 8) {
-    const A = i % 16 === 0 ? -5.5 : -1.1,
-      B = -6.6 - A;
+    const A = i % 16 === 0 ? -5.5 : 3.1,
+      B = -2.4 - A;
     strip(
       i,
       i + 8,
@@ -374,16 +389,22 @@ function cables() {
   for (let i = 0; i <= length; i += 8) {
     const pt = (x, h) => v(...s.point(i, x, h));
     for (const a of [-1, 1]) {
-      spanBar(frames, pt(a * 17.85, -5.5), pt(a * 17.85, 1.4), 0.26);
+      spanBar(frames, pt(a * 17.85, -5.5), pt(a * 17.85, 5.4), 0.26);
       if (i % 32 === 0)
-        spanBar(frames, pt(a * 17.89, 1), pt(a * 17.89, 8), 0.16);
+        spanBar(frames, pt(a * 17.89, 5), pt(a * 17.89, 8), 0.16);
     }
     for (let l = 1; l <= 4; l++) {
       const h = s.route(i, l);
-      if (abs(h) < 1.35) continue;
+      if (abs(h) >= 4.2) continue;
       const x = laneX(l);
       for (const a of [-1, 1])
-        spanBar(frames, pt(x + a * 2.95, h), pt(x + a * 2.95, 0), 0.24, 0.32);
+        spanBar(
+          frames,
+          pt(x + a * 2.95, -4.2),
+          pt(x + a * 2.95, 3.5),
+          0.24,
+          0.32,
+        );
     }
   }
   ropes.instanceMatrix.needsUpdate = frames.instanceMatrix.needsUpdate = true;
@@ -472,12 +493,12 @@ function view(i) {
       [0, 23, 440],
     ],
     7: [
-      [-22, 22, 1080 - a.start],
-      [0, 1, 930 - a.start],
+      [-49, 9, 1070 - a.start],
+      [0, 1, 962 - a.start],
     ],
     8: [
-      [x, -4, 914 - a.start],
-      [x, -5, 851 - a.start],
+      [x, -1.6, 914 - a.start],
+      [x, -2, 851 - a.start],
     ],
     9: [
       [76, 24, 156],

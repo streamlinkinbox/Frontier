@@ -154,8 +154,10 @@ export async function steel(seed, draw = () => {}) {
       const X = lane * 15 + 7.5;
       if (abs(X) > 102) continue;
       if (i < 20) {
+        const offset = (seed + i * 7) % 3;
         if (i && r() < 0.14 && abs(X) > 10) continue;
-        for (let k = 0; k < 3; k++) {
+        if (abs(X) > 38 && (lane + 9 + offset) % 3 !== 0) continue;
+        for (const k of [0, 1 + ((lane + 8 + i + seed) % 2)]) {
           const d = scaffold(
             X,
             y - k * 6,
