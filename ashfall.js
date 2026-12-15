@@ -64,9 +64,17 @@ function puff(p, size, age, speed, kind = 0) {
 function glow(p, size, life, kind = 1) {
   lights.push({ p: p.clone(), size, life, age: 0, kind });
 }
-function event(kind, p, s, v) {
+function event(kind, p, s, v, sample) {
   if (kind === "trail") {
-    puff(p, max(0.88, s * 0.82), 3.6 + r() * 3.4, 1 + r() * 2);
+    // Keep every fifth sample as a broad, slowly dispersing wind wake.
+    const wake = sample % 5 === 1;
+    puff(
+      p,
+      max(0.92, s * 0.92),
+      wake ? 19 + r() * 6 : 2.5 + r(),
+      1.15 + r() * 0.38,
+      wake ? 1 : -1,
+    );
     return;
   }
   const impact = kind === "impact",
@@ -340,12 +348,17 @@ function particles(dt) {
   smoke.sort((a, b) => b.dist - a.dist);
   for (const p of smoke) {
     const f = p.age / p.life;
+    const wake = p.kind === 1;
+    if ((wake || p.kind === -1) && p.age < 0.48)
+      fire.push(p.x, p.y, p.z, p.size * 1.65, 1.24 * (1 - p.age / 0.48) ** 2);
     soot.push(
       p.x,
       p.y,
       p.z,
-      p.size * (1 + f * 1.8) + 0.67 * p.age,
-      0.42 * (1 - f) ** 1.3,
+      wake
+        ? p.size + 5.8 * (1 - exp(-p.age * 0.27)) + p.age * 0.15
+        : p.size * (1 + f * 1.8) + 0.67 * p.age,
+      (wake ? 0.17 + 0.25 * exp(-p.age) : 0.42) * (1 - f) ** 1.3,
       p.key,
       p.kind,
     );

@@ -255,7 +255,8 @@ export function simulation(seed, emit = () => {}) {
       v.y -= 9.8 * dt;
       o.trail -= dt;
       if (o.trail <= 0) {
-        emit("trail", p, s, v);
+        o.samples = (o.samples ?? 0) + 1;
+        emit("trail", p, s, v, o.samples);
         o.trail = 0.014;
       }
       if (p.y <= height(p.x, p.z) + s * 0.44) strike(o);
