@@ -4,6 +4,7 @@ import {
   EvalAsymmetricDuneWave as wave,
   EvalStratifiedTerrace as bench,
   StepWind,
+  shapeErg,
 } from "./landscape.js";
 import { evaluateSparseSdf } from "./rock2/SparseSdfBrickGrid.js";
 import {
@@ -53,7 +54,7 @@ export function erg(seed) {
     );
   }
   // The rendered grid and walker sample the same transported sand layer.
-  function bake(size = 1025, step = 2.5) {
+  function bake(size = 1025, step = 2.5, passes = 36) {
     const count = size * size,
       arr = () => new Float32Array(count),
       h = arr(),
@@ -95,6 +96,19 @@ export function erg(seed) {
         0.23,
       );
     }
+    // Separate the hard pan from the mobile dune volume, protecting the canyon trail.
+    for (let j = 0; j < size; j++)
+      for (let i = 0; i < size; i++) {
+        const id = i + j * size,
+          x = i * step - half,
+          z = j * step - half;
+        const loose =
+          smoothstep(35, 132, max(abs(x) - 12, abs(z + 102) - 144)) *
+          max(0, h[id] + 12);
+        h[id] -= loose;
+        state.sand[id] += loose;
+      }
+    shapeErg(state, angle, wind, passes);
     for (let i = 0; i < count; i++) h[i] += state.sand[i];
     function height(x, z) {
       const u = (x + half) / step,
