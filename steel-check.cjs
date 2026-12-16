@@ -30,6 +30,7 @@ const c = require("@sparticuz/chromium");
       ["7", "scaffold.jpg"],
       ["9", "skybridge.jpg"],
       ["8", "opening.jpg"],
+      ["b", "pour.jpg"],
     ]) {
       await p.keyboard.press(key);
       await p.evaluate(() => advance(0));

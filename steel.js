@@ -51,6 +51,10 @@ const gray = 0x526273,
 const cube = new T.BoxGeometry(),
   trim = new RoundedBoxGeometry(1, 1, 1, 1, 0.04),
   tube = new T.CylinderGeometry(0.5, 0.5, 1, 12),
+  barZ = tube.clone().rotateX(PI / 2),
+  hopper = new T.CylinderGeometry(0.5, 0.14, 1, 32),
+  hoop = new T.TorusGeometry(0.47, 0.03, 6, 32).rotateX(PI / 2).scale(1, 16, 1),
+  bail = new T.TorusGeometry(0.5, 0.021, 6, 30, PI).scale(1, 1, 20),
   obj = new T.Object3D(),
   batches = new Map(),
   mat = new T.MeshStandardMaterial({ roughness: 0.69 }),
@@ -216,7 +220,9 @@ function tower(x, y, z, w, d, n, zone, i, j, high, hole) {
   }
   if (high) {
     for (let k = 1; k <= high; k++) {
-      block(x, y + k * 6 - 0.25, z, w, 0.5, 43, floor);
+      const cut =
+        j && k === high && (i + seed + (j > 0 ? 1 : 0)) % 3 !== 0 ? 18 : 0;
+      block(x - (j * cut) / 2, y + k * 6 - 0.25, z, w - cut, 0.5, 43, floor);
       for (let a = -2; a <= 2; a++)
         for (let b = -1; b <= 1; b++)
           block(
@@ -345,11 +351,154 @@ function draw(type, ...a) {
 function build(type, ...a) {
   const [x, y, z, w, h, d, c] = a;
   switch (type) {
+    case "pour": {
+      block(x - w * 7.65, y - 0.14, z, 2.7, 0.28, 43, 0x989895);
+      const rod = 0x674638,
+        ply = 0xb98450;
+      // Shuttering below the top of the pour, with a pair of tied reinforcement mats.
+      for (let i = 0; i < 12; i++)
+        for (let k = 0; k < 14; k++)
+          block(
+            x - 8.25 + i * 1.5,
+            y - 0.32,
+            z - 19.95 + k * 3.07,
+            1.484,
+            0.08,
+            3.054,
+            [ply, 0xa46f43, 0xc49562][(i + k) % 3],
+          );
+      for (let k = -21; k <= 21; k++)
+        block(x, y - 0.49, z + k, 18, 0.25, 0.115, 0x986337);
+      for (const sign of [-1, 1]) {
+        block(x + sign * 8.95, y - 0.14, z, 0.11, 0.42, 43, ply);
+        block(x, y - 0.14, z + sign * 21.46, 18, 0.42, 0.1, ply);
+        for (let i = -10; i <= 10; i++)
+          block(x + sign * 9.08, y - 0.33, z + i * 2, 0.16, 0.86, 0.14, iron);
+      }
+      for (const H of [-0.216, -0.07]) {
+        for (let i = -35; i <= 35; i++)
+          block(x + i * 0.25, y + H, z, 0.033, 0.033, 42.9, rod, 0, barZ);
+        for (let i = -85; i <= 85; i++)
+          block(
+            x - w * 0.45,
+            y + H + 0.035,
+            z + i * 0.25,
+            0.034,
+            18.8,
+            0.034,
+            0x594943,
+            PI / 2,
+            tube,
+          );
+      }
+      for (let i = -4; i <= 4; i++)
+        for (let k = -10; k <= 10; k++)
+          block(
+            x + i * 2,
+            y - 0.15,
+            z + k * 2,
+            0.052,
+            0.24,
+            0.052,
+            iron,
+            0,
+            tube,
+          );
+      for (const k of [-16, -4, 14]) {
+        const X = x + w * 6.25,
+          Z = z + k;
+        for (const a of [-1, 1])
+          for (const b of [-1, 1]) {
+            block(
+              X + a * 0.42,
+              y + 1.29,
+              Z + b * 0.42,
+              0.065,
+              3.15,
+              0.065,
+              rod,
+              0,
+              tube,
+            );
+            block(
+              X + a * 0.42,
+              y + 2.86,
+              Z + b * 0.42,
+              0.1,
+              0.11,
+              0.1,
+              gold,
+              0,
+              tube,
+            );
+          }
+        for (let i = 0; i < 12; i++)
+          for (const a of [-1, 1]) {
+            block(X, y + i * 0.209, Z + a * 0.44, 0.95, 0.032, 0.032, iron);
+            block(X + a * 0.44, y + i * 0.209, Z, 0.032, 0.032, 0.95, iron);
+          }
+      }
+      // Work boards, concrete skip, lifting frame and coiled delivery hose.
+      for (let i = 0; i < 4; i++)
+        block(x - w * 3 + i * 0.31, y + 0.025, z + 2, 0.29, 0.09, 19, ply);
+      const Z = z + 6;
+      for (const a of [-1, 1]) {
+        block(x + a * 1.12, y + 0.1, Z, 0.14, 0.16, 3.2, iron);
+        for (const b of [-1, 1])
+          block(x + a * 1.12, y + 1, Z + b * 1.13, 0.13, 2, 0.13, iron);
+      }
+      block(x, y + 1.25, Z, 2.26, 1.72, 2.26, gold, 0, hopper);
+      block(x, y + 2.115, Z, 2.15, 0.02, 2.15, gray, 0, tube);
+      block(x, y + 2.13, Z, 2.3, 0.09, 2.3, iron, 0, hoop);
+      block(x, y + 2.07, Z, 2.5, 3.25, 0.1, iron, 0, bail);
+      for (let k = 0; k < 4; k++)
+        block(
+          x + 3,
+          y + 0.085 + k * 0.12,
+          Z + 3,
+          2.1,
+          0.13,
+          2.1,
+          black,
+          0,
+          hoop,
+        );
+      draw("site", x - w * 5, y, z - 5);
+      break;
+    }
+    case "site": {
+      // Towable compressor with a drawbar, radiator louvres and axle.
+      block(x, y + 0.54, z, 1.65, 0.21, 3.3, iron);
+      block(x, y + 1.07, z, 1.62, 0.99, 2.96, gold, 0, trim);
+      block(x, y + 1.09, z + 1.5, 1.34, 0.72, 0.065, black);
+      for (let k = -4; k <= 4; k++)
+        block(x, y + 1.09 + k * 0.078, z + 1.55, 1.33, 0.028, 0.05, gray);
+      for (const a of [-1, 1]) {
+        block(x + a * 0.92, y + 0.41, z, 0.82, 0.26, 0.82, black, PI / 2, tube);
+        block(x + a * 1.06, y + 0.41, z, 0.43, 0.06, 0.43, gray, PI / 2, tube);
+        block(x + a * 0.92, y + 0.89, z, 0.39, 0.065, 1.05, iron);
+        for (let k = -5; k <= 5; k++)
+          block(
+            x + a * 0.82,
+            y + 1.21,
+            z + k * 0.112,
+            0.032,
+            0.36,
+            0.055,
+            iron,
+          );
+      }
+      block(x, y + 0.46, z - 2, 0.13, 0.13, 1.24, iron);
+      block(x + 0.49, y + 1.83, z - 0.84, 0.1, 0.67, 0.1, black, 0, tube);
+      for (let k = 0; k < 3; k++)
+        block(x, y + 0.08 + k * 0.115, z + 3, 1.45, 0.12, 1.45, black, 0, hoop);
+      break;
+    }
     case "link": {
       const length = h,
         angle = d;
       assembly(
-        "link" + w + ":" + length + ":" + angle,
+        "link" + w + ":" + length + ":" + angle + ":" + (c % 2),
         x,
         y,
         z,
@@ -658,6 +807,14 @@ steel(seed, draw).then((sim) => {
   onkeydown = (e) => {
     keys.add(e.code);
     if (e.repeat) return;
+    if (e.key === "b") {
+      manual = false;
+      follow = -1;
+      const sites = sim.rows.filter((row) => row.pour),
+        { x, y, z, side } = sites[edgeIndex++ % sites.length].pour;
+      cam.position.set(x - side * 9, y + 5, z + 13);
+      cam.lookAt(x, y + 0.25, z + 2);
+    }
     if (e.code === "KeyV") {
       if (follow < 0) follow = 2;
       manual = !manual;

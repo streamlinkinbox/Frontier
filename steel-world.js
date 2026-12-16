@@ -159,8 +159,27 @@ export async function steel(seed, draw = () => {}) {
           : 0;
       const hole = !j ? row.hole : null;
       draw("tower", x, base, z, width, depth, levels, zone, i, j, extra, hole);
-      for (let k = 1; k <= extra; k++)
-        box(x, y + 6 * k - 0.25, z, width, 0.5, 43);
+      const pour = j && (i + seed + (j > 0 ? 1 : 0)) % 3 !== 0;
+      for (let k = 1; k <= extra; k++) {
+        if (pour && k === extra) {
+          const Y = y + 6 * k,
+            X = x + j * (width / 2 - 9);
+          box(x - j * 9, Y - 0.25, z, width - 18, 0.5, 43);
+          box(X, Y - 0.39, z, 18, 0.22, 43);
+          draw("pour", X, Y, z, j);
+          row.pour = { x: X, y: Y, z, side: j };
+          box(X - j * 7.65, Y - 0.14, z, 2.7, 0.28, 43);
+          box(X - j * 5, Y + 0.83, z - 5, 2.1, 1.65, 3.8);
+          for (const offset of [-16, -4, 14])
+            box(X + j * 6.25, Y + 1.35, z + offset, 1, 3, 1);
+          box(X, Y + 1, z + 6, 3, 2.5, 4);
+        } else box(x, y + 6 * k - 0.25, z, width, 0.5, 43);
+      }
+      if (hole) {
+        const X = hole.x > 0 ? -0.7 : 0.7;
+        draw("site", X, y, z - 10);
+        box(X, y + 0.83, z - 10, 2.1, 1.65, 3.8);
+      }
       if (j) box(x + j * width * 0.23, y + 7, z, 12, 14, 19);
       for (let k = 0; k < levels; k++) {
         const h = base - 6 * k;
@@ -267,9 +286,9 @@ export async function steel(seed, draw = () => {}) {
         end = rows[row.i + 1].z + 56,
         span = start - end;
       const { x, w: width } = link;
-      // Continuous eased grade meets both floor plates with a level tangent.
+      // One constant grade from landing to landing.
       for (let j = 0; j < 12; j++) {
-        const height = (t) => row.y - 18 * t * t * (3 - 2 * t),
+        const height = (t) => row.y - 18 * t,
           a = height(j / 12),
           b = height((j + 1) / 12),
           y = (a + b) / 2,
