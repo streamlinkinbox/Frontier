@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { steel } from "./steel-world.js";
 const s = await steel(74);
+for (const row of s.rows)
+  for (const d of row.launch.values()) assert(row.z - d.z + 4 < 41);
 let airborne = false;
 for (let i = 0; i < 18000; i++) {
   s.step();
@@ -22,16 +24,18 @@ console.log(
 const d = s.decks.find((d) => d.weak && !d.broken),
   leg = d.legs[0];
 const car = s.cars[0];
-car.B.setTranslation({ x: leg.X, y: d.y - 5, z: leg.Z + 2.3 }, true);
+car.B.setTranslation({ x: leg.X, y: d.y + 0.65, z: leg.Z + 2.3 }, true);
 car.B.setLinvel({ x: 0, y: 0, z: -12 }, true);
 car.out = false;
+car.finish = undefined;
 car.last = s.time;
-car.row = s.rows.findIndex((row) => Math.abs(row.z - d.z - 54) < 1);
+car.row = s.rows.findIndex((row) => Math.abs(row.z - d.z - 32) < 5);
 s.step();
 assert.equal(d.broken, 1);
 car.out = true;
+car.B.setTranslation({ x: 0, y: 400, z: 60 }, true);
 for (let i = 0; i < 160; i++) s.step();
 assert.equal(d.broken, 2);
-assert(Math.abs(d.B.rotation().x) > 0.06);
-console.log("Support loss and hinged collapse passed");
+assert(Math.abs(d.B.rotation().x) < 0.09);
+console.log("Support loss and loose panel settling passed");
 s.w.free();

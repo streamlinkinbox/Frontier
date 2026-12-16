@@ -48,18 +48,22 @@ export async function steel(seed, draw = () => {}) {
   function link(a, b, p, q, len) {
     return w.createImpulseJoint(R.JointData.rope(len, p, q), a, b, true);
   }
+  const layout = createRng(seed ^ 0x4f982).float;
   function scaffold(x, y, z, weak) {
     const d = { x, y, z, weak, legs: [], broken: 0 };
     decks.push(d);
-    // Each edge bears on two sacrificial standards. Rear bearings survive a front failure.
-    d.col = box(x, y + 0.25, z, 11, 0.32, 8, staticBody, 0.1);
-    box(x, y - 0.56, z + 0.82, 10.84, 0.46, 6.4);
+    d.col = box(x, y + 0.68, z, 11, 0.32, 8, staticBody, 0.21);
     d.display = draw("deck", x, y, z, weak);
-    for (const side of [-1, 1]) {
-      const X = x + side * 5.2,
-        Z = z + 4.4;
-      const col = box(X, y - 3, Z, 0.32, 6, 0.32);
-      d.legs.push({ X, Z, col, display: draw("leg", X, y - 3, Z) });
+    const side = layout() < 0.5 ? -1 : 1;
+    const Xpile = x + side * 6.48,
+      Zpile = z + layout() * 3 - 1.5;
+    box(Xpile, y + 0.52, Zpile, 1.48, 1.04, 5);
+    draw("stock", Xpile, y, Zpile, Math.floor(layout() * 3));
+    for (const sign of [-1, 1]) {
+      const X = x + sign * 3.7,
+        Z = z - 2.9;
+      const col = box(X, y + 0.56, Z, 1.46, 1.12, 0.91);
+      d.legs.push({ X, Z, col, display: draw("leg", X, y + 0.56, Z, sign) });
     }
     return d;
   }
@@ -68,28 +72,18 @@ export async function steel(seed, draw = () => {}) {
     l.down = true;
     d.broken++;
     w.removeCollider(l.col, true);
-    let B = body(l.X, d.y - 3, l.Z);
-    box(0, 0, 0, 0.32, 6, 0.32, B, 0, 90);
+    let B = body(l.X, d.y + 0.56, l.Z);
+    box(0, 0, 0, 1.46, 1.12, 0.91, B, 0, 90);
     B.setAngvel(v(1, 0, 0.7), true);
+    B.setLinvel(v(0, 0, -7), true);
     parts.push({ B, display: l.display });
     if (!d.B) {
       w.removeCollider(d.col, true);
-      let B = (d.B = body(d.x, d.y + 0.25, d.z));
-      B.setRotation(new Q().setFromAxisAngle(v(1, 0, 0), 0.1), true);
+      let B = (d.B = body(d.x, d.y + 0.68, d.z));
+      B.setRotation(new Q().setFromAxisAngle(v(1, 0, 0), 0.21), true);
       box(0, 0, 0, 11, 0.32, 8, B, 0, 1800);
       parts.push({ B, display: d.display });
-      for (const side of [-1, 1]) {
-        let p = v(side * 5, 0, 3.9);
-        w.createImpulseJoint(
-          R.JointData.spherical(
-            p.clone().applyQuaternion(B.rotation()).add(B.translation()),
-            p,
-          ),
-          staticBody,
-          B,
-          true,
-        );
-      }
+      // Salvaged panels rest on the slab; no mechanical hinge at the toe.
       d.fatigue = 0;
       for (const other of d.legs)
         if (!other.down)
@@ -151,18 +145,28 @@ export async function steel(seed, draw = () => {}) {
             box(X, base + 3 * (extra + 1), Z, 1.1, 6 * (extra - 1), 1.1);
         }
     }
+    for (const side of [-1, 1]) {
+      const X = side * (50 + layout() * 12),
+        Z = z - 22.8;
+      for (let j = 0; j < 5; j++) {
+        const height = 2 + Math.floor(layout() * 5);
+        const x = X + side * j * 4;
+        draw("works", x, y, Z, height, layout() < 0.42);
+        box(x, y + height * 1.5, Z, 4, height * 3, 1.7);
+      }
+    }
     for (let lane = -8; lane <= 8; lane++) {
       const X = lane * 15 + 7.5;
       if (abs(X) > 102) continue;
       if (i < 20) {
         const offset = (seed + i * 7) % 3;
-        if (i && r() < 0.14 && abs(X) > 10) continue;
+        if (i && r() < 0.14 && abs(X) > 38) continue;
         if (abs(X) > 38 && (lane + 9 + offset) % 3 !== 0) continue;
         for (const k of [0, 1 + ((lane + 8 + i + seed) % 2)]) {
           const d = scaffold(
-            X,
+            X + (layout() - 0.5) * 1.4,
             y - k * 6,
-            z - 54,
+            z - 29 - layout() * 7,
             k === 0 && zone === 4 && abs(X) > 10 && r() < 0.6,
           );
           if (!k) row.launch.set(lane, d);
@@ -218,14 +222,14 @@ export async function steel(seed, draw = () => {}) {
       B = body(x, 360.92, 36 + i * 2);
     B.enableCcd(true);
     box(0, 0, 0, 1.96, 0.74, 4.25, B, 0, 1250);
-    B.setAngularDamping(2.1);
+    B.setAngularDamping(3.6);
     cars.push({
       B,
       i,
       lane: i - 2,
       caution: (i + seed) % 3 === 0,
       row: 0,
-      speed: 15 + r() * 2,
+      speed: 22.4 + r() * 0.8,
       display: draw("car", i),
       jumps: 0,
       contact: false,
@@ -262,11 +266,12 @@ export async function steel(seed, draw = () => {}) {
         (k) => abs(k - c.lane) <= 2 && !row.launch.get(k).broken,
       );
       if (lanes.length) {
+        const current = c.lane;
         let best = Infinity;
         for (const k of lanes) {
           let cost =
-            r() * 3 +
-            abs(k - c.lane) * (c.caution ? 3.2 : 1.2) +
+            r() * 1.1 +
+            abs(k - current) * (c.caution ? 4.2 : 2.8) +
             cars.filter((b) => b !== c && b.lane === k && !b.out).length * 4 +
             (row.launch.get(k).weak ? 1 : 0);
           if (cost < best) {
@@ -285,7 +290,7 @@ export async function steel(seed, draw = () => {}) {
               ? clamp(c.lane * 15 + 7.5, 8)
               : Math.sign(c.lane) * 39
             : c.lane * 15 + 7.5
-        : c.lane * 15 + 7.5;
+        : (row.launch.get(c.lane)?.x ?? c.lane * 15 + 7.5);
     let count = 0;
     for (const a of [-0.79, 0.79])
       for (const b of [-1.5, 1.5]) {
@@ -340,8 +345,8 @@ export async function steel(seed, draw = () => {}) {
           !l.down &&
           abs(p.x - l.X) < 1.35 &&
           abs(p.z - l.Z) < 2.5 &&
-          p.y < d.y &&
-          p.y > d.y - 6
+          p.y < d.y + 1.1 &&
+          p.y > d.y
         )
           knock(d, l);
     }

@@ -303,8 +303,13 @@ const templates = new Map();
 function assembly(key, x, y, z, tilt, make) {
   if (!templates.has(key)) {
     const list = [];
-    make((x, y, z, w, h, d, c, angle = 0) => {
-      let g = cube.clone().scale(w, h, d).rotateX(angle).translate(x, y, z);
+    make((x, y, z, w, h, d, c, angle = 0, roll = 0) => {
+      let g = cube
+        .clone()
+        .scale(w, h, d)
+        .rotateX(angle)
+        .rotateZ(roll)
+        .translate(x, y, z);
       const arr = [];
       const col = new T.Color(c);
       for (let i = 0; i < 24; i++) arr.push(col.r, col.g, col.b);
@@ -350,56 +355,7 @@ function draw(type, ...a) {
           Math.imul(Math.round(x * 2 + z * 7 + y * 13) ^ seed, 2654435761) >>>
             8,
         ) % 5;
-      // The tongue of the unfinished floor ends short of the raised lip.
-      // Stacks stay with the floor when the loose panel breaks away.
-      assembly("offcuts" + style, x, y, z, 0, (add) => {
-        add(0, -0.56, 0.82, 10.84, 0.46, 6.4, 0x88867b);
-        for (const side of [-1, 1]) {
-          add(side * 3.8, -0.99, 0.8, 0.29, 0.46, 6.4, iron);
-          for (const Y of [-0.8, -1.22])
-            add(side * 3.8, Y, 0.8, 0.65, 0.08, 6.4, rust);
-          for (let j = 0; j < 2; j++) {
-            const Z = -1.86 + j * 1.7,
-              height = 0.42 - Z * 0.1;
-            const X = side * (3.5 + Math.sin(style + j + side) * 0.42);
-            if (style === 1 || style === 4) {
-              for (let k = 0; k < 3; k++)
-                add(
-                  X + 0.09 * (k % 2),
-                  -0.33 + (height * (k + 0.5)) / 3,
-                  Z,
-                  2.5 - k * 0.18,
-                  height / 3 - 0.007,
-                  0.58,
-                  k === 1 ? 0x976339 : 0xc29359,
-                );
-            } else {
-              for (let k = 0; k < 2; k++) {
-                add(
-                  X + k * 0.11,
-                  -0.33 + (height * (k + 0.5)) / 2,
-                  Z,
-                  1.48,
-                  height / 2 - 0.009,
-                  0.75,
-                  k ? 0xaaa698 : gray,
-                );
-                for (const hole of [-0.38, 0.38])
-                  add(
-                    X + k * 0.11 + hole,
-                    -0.33 + (height * (k + 0.5)) / 2,
-                    Z + 0.377,
-                    0.38,
-                    height * 0.26,
-                    0.01,
-                    0x47453f,
-                  );
-              }
-            }
-          }
-        }
-      });
-      return assembly("salvage" + style, x, y + 0.25, z, 0.1, (add) => {
+      return assembly("salvage" + style, x, y + 0.68, z, 0.21, (add) => {
         if (style === 0 || style === 3) {
           const cut = style === 0 ? 1.4 : -2.25;
           for (const [lo, hi] of [
@@ -453,12 +409,80 @@ function draw(type, ...a) {
         }
       });
     }
+    case "works": {
+      const zinc = 0xb5b9b7,
+        red = 0xb23d27;
+      for (let level = 0; level < w; level++) {
+        const open = level === w - 1 && h,
+          ladder = level % 3 === 0;
+        assembly("bay" + open + ladder, x, y + level * 3, z, 0, (add) => {
+          for (const a of [-1, 1]) {
+            for (const b of [-1, 1]) {
+              const X = a * 1.96,
+                Z = b * 0.81;
+              add(X, 1.5, Z, 0.082, 3, 0.082, zinc);
+              for (const Y of [0.17, 1.08, 2.89])
+                add(X, Y, Z, 0.126, 0.105, 0.126, Y === 1.08 ? red : iron);
+              add(X, 2.38, Z, 0.095, 0.22, 0.095, red);
+            }
+            for (const Y of [0.05, 1.05, 2.92])
+              add(a * 1.96, Y, 0, 0.086, 0.086, 1.7, zinc);
+            if (!open) {
+              for (const Y of [0.58, 1.1])
+                add(0, Y, a * 0.81, 4, 0.064, 0.064, zinc);
+              add(0, 0.18, a * 0.79, 3.93, 0.2, 0.06, red);
+              for (const b of [-1, 1])
+                add(0, 1.48, a * 0.87, 4.78, 0.061, 0.061, zinc, 0, b * 0.619);
+            }
+          }
+          if (!open)
+            for (let k = -2; k <= 2; k++)
+              add(0, 0.035, k * 0.306, 3.88, 0.092, 0.29, k % 2 ? gray : zinc);
+          if (ladder) {
+            for (const a of [-1, 1])
+              add(-1.82, 1.5, a * 0.29, 0.064, 3, 0.064, zinc);
+            for (let i = 1; i <= 9; i++)
+              add(-1.82, i * 0.31, 0, 0.058, 0.048, 0.62, zinc);
+          }
+        });
+      }
+      break;
+    }
+    case "stock": {
+      assembly("stock" + w, x, y, z, 0, (add) => {
+        for (const Z of [-2, 0, 2]) add(0, 0.09, Z, 1.54, 0.18, 0.25, 0x946846);
+        for (let j = 0; j < 5; j++)
+          for (let k = 0; k < 3; k++)
+            add(
+              (k - 1) * 0.48,
+              0.27 + j * 0.17,
+              -0.18 + sin(k + j) * 0.17,
+              0.45,
+              0.15,
+              4.62 - k * 0.16,
+              [0xbd9561, iron, rust][w],
+            );
+        for (const Z of [-1.65, 1.65]) add(0, 0.61, Z, 1.48, 0.9, 0.069, gold);
+      });
+      break;
+    }
     case "leg":
-      return assembly("leg", x, y, z, 0, (add) => {
-        add(0, 0, 0, 0.32, 6, 0.32, gold);
-        add(0, 0.33, -2.2, 0.19, 6.8, 0.19, gray, -0.71);
-        add(0, -2.88, 0, 0.62, 0.22, 0.62, iron);
-        for (let i = -2; i <= 2; i++) add(0, i, 0, 0.39, 0.1, 0.39, iron);
+      return assembly("crib" + w, x, y, z, 0, (add) => {
+        for (let i = 0; i < 4; i++) {
+          add(
+            0.04 * sin(i),
+            -0.42 + i * 0.28,
+            0,
+            1.44,
+            0.273,
+            0.89,
+            w > 0 ? 0xa4a198 : 0xaf8454,
+          );
+          if (w > 0)
+            for (const X of [-0.36, 0.36])
+              for (const a of [-1, 1])
+                add(X, -0.42 + i * 0.28, a * 0.447, 0.38, 0.138, 0.01, iron);
+        }
       });
     case "pane": {
       let m = part(scene, x, y, z, w || 9, 4.8, 0.1, glass, cube);
@@ -564,11 +588,17 @@ steel(seed, draw).then((sim) => {
   onkeydown = (e) => {
     keys.add(e.code);
     if (e.repeat) return;
+    if (e.key === "7") {
+      follow = -1;
+      const row = sim.rows[edgeIndex++ % 20];
+      cam.position.set(41, row.y + 8, row.z - 37);
+      cam.lookAt(64, row.y + 6, row.z - 22);
+    }
     if (e.key === "6") {
       follow = -1;
       const d = sim.rows[edgeIndex++ % 20].launch.get(0);
-      cam.position.set(d.x + 9, d.y + 1.45, d.z - 6.2);
-      cam.lookAt(d.x, d.y - 0.2, d.z);
+      cam.position.set(d.x + 6, d.y + 3, d.z - 8);
+      cam.lookAt(d.x, d.y + 0.6, d.z);
     }
     if (e.code === "Space") run = !run;
     if (e.key === "Enter") location.search = "?seed=" + seed;

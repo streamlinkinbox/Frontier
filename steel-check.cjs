@@ -25,6 +25,14 @@ const c = require("@sparticuz/chromium");
     await p.goto("http://localhost:5191/?seed=74");
     await p.waitForFunction(() => window.advance !== undefined);
     await p.screenshot({ path: "steel.jpg" });
+    for (const [key, path] of [
+      ["6", "edge.jpg"],
+      ["7", "scaffold.jpg"],
+    ]) {
+      await p.keyboard.press(key);
+      await p.evaluate(() => advance(0));
+      await p.screenshot({ path });
+    }
     await p.keyboard.press("3");
     console.log(await p.evaluate(() => advance(448)));
     await p.screenshot({ path: "launch.jpg" });
