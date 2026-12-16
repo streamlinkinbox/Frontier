@@ -263,7 +263,7 @@ export function span(seed) {
       works.push({
         kind,
         x: x * side,
-        s: at + d,
+        s: at + d + (kind === "roller" ? 19 * sin(j * 1.73) : 0),
         h,
         side,
         radius,
@@ -276,12 +276,48 @@ export function span(seed) {
         drop: 0,
       });
     }
+    place("roller", 8.5, 57, 1.55, 1950);
+    Object.assign(works.at(-1), { home: at + 57, phase: j * 1.73, travel: 0 });
     place("board", 10, -12, 1.25, 85);
     for (let k = 0; k < 6; k++)
       place("cone", 11 - k * 0.7, -9 + 2.8 * k, 0.32, 7);
     for (let k = 0; k < 3; k++) place("block", 8.7, 10 + k * 5, 1.55, 330);
     place("compressor", 10.4, 28, 1.42, 720);
     place("mast", 7.8, 26, 0.54, 126);
+  }
+  const lamps = [];
+  for (let station = 32; station < length; station += 48) {
+    for (const side of [-1, 1, 0]) {
+      if (
+        !side &&
+        (station % 96 !== 32 ||
+          sections.some(
+            (r) => station >= r.start - 16 && station <= r.end + 16,
+          ))
+      )
+        continue;
+      lamps.push({
+        s: station,
+        x: side * 17.28,
+        side: side || ((station - 32) % 192 ? 1 : -1),
+        tip: 0,
+        rate: 0,
+        wear: 0,
+        broken: false,
+      });
+    }
+  }
+  function moveLamps() {
+    for (const l of lamps) {
+      const n = nodes[Math.round(l.s / ds)];
+      l.wear += dt * max(0, abs(n.roll) * 2 + abs(n.vr) * 0.45 - 0.32);
+      if (n.free || n.damage > 0.23 || l.wear > 0.75 + 0.45 * sin(l.s))
+        l.broken = true;
+      if (l.broken) {
+        l.rate += dt * (1.2 + 2.4 * sin(l.tip));
+        l.tip = min(1.55, l.tip + dt * l.rate);
+      }
+    }
   }
   function fracture(station, x) {
     const i = Math.round(station / ds),
@@ -303,10 +339,37 @@ export function span(seed) {
         continue;
       }
       const tilt = sample(b.s, "roll");
-      if (b.hit || abs(tilt) > 0.22) {
+      if (b.kind === "roller" && !b.hit) {
+        const phase = time * 0.26 + b.phase,
+          previous = b.s;
+        b.s = b.home + 19 * sin(phase);
+        b.vs = (b.s - previous) / dt;
+        b.x = b.side * (9.6 + 1.67 * sin(phase * 2));
+        b.yaw = -b.side * 0.28 * cos(phase * 2) * cos(phase);
+        b.travel += b.s - previous;
+        continue;
+      }
+      const slope = (sample(b.s + 1, "y") - sample(b.s - 1, "y")) * 0.5;
+      const grip =
+        b.kind === "compressor"
+          ? 0.008
+          : b.kind === "mast"
+            ? 0.025
+            : b.mass < 100
+              ? 0.06
+              : 0.145;
+      if (
+        b.hit ||
+        abs(tilt) > grip ||
+        abs(slope) > grip ||
+        abs(b.vx) + abs(b.vs) > 0.01
+      ) {
+        b.vs -= dt * 9.81 * slope;
+        if (b.mass < 100)
+          b.vx += dt * storm * sin(time * 1.73 + b.s * 0.023) * 1.72;
         b.vx -= dt * 9.81 * sin(tilt);
         b.vx *= 0.977;
-        b.vs *= 0.976;
+        b.vs *= b.kind === "compressor" ? 0.994 : 0.976;
         b.spin *= 0.983;
         b.x += b.vx * dt;
         b.s += b.vs * dt;
@@ -366,11 +429,33 @@ export function span(seed) {
         storm * sin(time * 1.53 + o.s * 0.014) * 2.15;
     o.vx += dt * (drift + clamp((target - o.x) * 3.7 - o.vx * 2.8, -8, 8));
     o.x += o.vx * dt;
-    if (abs(h) < 4.19 && abs(o.x - target) > 1.93) {
-      o.x = target + Math.sign(o.x - target) * 1.93;
-      o.vx *= -0.33;
-      o.speed *= 0.95;
+    // Open edges: a car leaving a ramp can land on the adjacent slab or fall.
+    if (abs(h) < 4.19 && abs(o.x - laneX(lane)) > 3) {
+      const next = clamp(Math.round(o.x / 6 + 2.5), 0, 5);
+      if (abs(route(o.s, next) - h) < 0.8) o.lane = next;
+      else {
+        o.out = true;
+        o.fall = 0;
+        return;
+      }
     }
+    if (h > 3.9)
+      for (const l of lamps) {
+        if (abs(l.s - o.s) > 2.26 || o.dir * (l.s - o.s) < 0) continue;
+        const along = (l.x - o.x) * l.side;
+        if (
+          along < -1.16 ||
+          along > 1.16 + 8.3 * sin(l.tip) ||
+          max(0, along - 1) * cos(l.tip) > 1.65
+        )
+          continue;
+        if (l.last === o) continue;
+        l.last = o;
+        l.broken = true;
+        l.rate = max(l.rate, 1.4);
+        o.speed *= 0.79;
+        o.vx -= l.side * 1.1;
+      }
     for (const b of works) {
       if (
         b.drop ||
@@ -414,11 +499,13 @@ export function span(seed) {
     time += dt;
     physics();
     moveWorks();
+    moveLamps();
     for (const o of all) drive(o);
   }
   return {
     step,
     works,
+    lamps,
     point,
     nodes,
     cars,

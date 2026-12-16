@@ -55,3 +55,19 @@ for (const seed of [74, 102, 17]) {
   for (let i = 0; i < 600; i++) s.step();
   assert(s.works.some((b) => b.hit));
 }
+{
+  const s = span(74),
+    roller = s.works.find((b) => b.kind === "roller"),
+    start = roller.s;
+  const lamp = s.lamps.find((l) => !l.x);
+  assert(lamp);
+  lamp.broken = true;
+  for (let i = 0; i < 120; i++) s.step();
+  assert(roller.s > start + 5);
+  assert(lamp.tip > 1.5);
+  assert(
+    s.lamps
+      .filter((l) => !l.x)
+      .every((l) => !s.sections.some((a) => l.s >= a.start && l.s <= a.end)),
+  );
+}

@@ -326,14 +326,7 @@ for (let l = 0; l < 6; l++) {
     if (abs(x + a * 3) >= 12) {
       edge(a * 2.94, 0, a * 2.94, 0.78, steel);
       edge(a * 2.82, 0.78, a * 3, 0.78, red);
-    } else
-      for (const section of s.sections) {
-        if (!section.layout[l]) continue;
-        const start = Math.ceil(section.start + 9),
-          end = Math.floor(section.end - 9);
-        band(start, end, l, x + a * 2.92, 0, x + a * 2.92, 0.58, dark);
-        band(start, end, l, x + a * 2.81, 0.58, x + a * 2.99, 0.58, amber);
-      }
+    }
   }
   // The second slab is continuous except for the two transfer slots.
   let from = 0;
@@ -451,6 +444,27 @@ for (const b of s.works) {
   const g = (b.group = new T.Group());
   scene.add(g);
   const part = (...args) => piece(g, ...args);
+  if (b.kind === "roller") {
+    b.drums = [];
+    for (const sign of [-1, 1]) {
+      b.drums.push(
+        part(0, 0.73, sign * 1.57, 1.45, 2.57, 1.45, steel, tube, PI / 2),
+      );
+      for (const a of [-1, 1]) {
+        part(a * 1.33, 0.77, sign * 1.57, 0.19, 0.44, 1.7, amber, round);
+        part(a * 1.45, 0.74, sign * 1.57, 0.47, 0.17, 0.47, dark, tube, PI / 2);
+        part(a * 0.91, 2.46, sign * 0.82, 0.095, 2, 0.1, coal);
+      }
+    }
+    part(0, 1.26, 0, 2.7, 0.87, 2.3, amber, round);
+    part(0, 1.79, 1, 2.39, 0.58, 1.12, amber, round);
+    for (let j = -4; j <= 4; j++)
+      part(j * 0.19, 1.8, 1.57, 0.09, 0.37, 0.06, coal);
+    part(0, 2.03, 0, 1, 0.25, 1, coal, round);
+    part(0, 2.44, 0.39, 1, 0.92, 0.22, coal, round);
+    part(0, 3.51, 0, 2.45, 0.19, 2.39, amber, round);
+    part(0.78, 3.73, 0.54, 0.28, 0.3, 0.28, amber, tube).material = beacon;
+  }
   if (b.kind === "cone") {
     part(0, 0.055, 0, 0.72, 0.11, 0.72, coal);
     part(0, 0.54, 0, 1, 1, 1, amber, coneForm);
@@ -496,6 +510,7 @@ function repairs() {
   beacon.color.setHex(sin(s.time * 8) > 0 ? 0xffbf16 : 0x954118);
   for (const b of s.works) {
     const g = b.group;
+    if (b.drums) for (const drum of b.drums) drum.rotation.x = -b.travel / 0.73;
     g.visible = b.drop < 4;
     if (!g.visible) continue;
     if (!b.drop) g.position.set(...s.point(b.s, b.x, b.h));
@@ -665,23 +680,29 @@ function cables() {
       }
       if (i % 40 === 0) {
         spanBar(lights, pt(a * 11, 2.46), pt(a * 14, 2.46), 0.11, 0.33);
-        spanBar(plates, pt(a * 17.6, 5), pt(a * 17.6, 13), 0.2);
-        spanBar(plates, pt(a * 17.6, 13), pt(a * 14, 13.65), 0.17);
-        spanBar(lights, pt(a * 14, 13.56), pt(a * 12.45, 13.56), 0.2, 0.56);
       }
     }
-    for (let l = 1; l <= 4; l++) {
-      const h = s.route(i, l);
-      if (abs(h) >= 4.2) continue;
-      const x = laneX(l);
-      for (const a of [-1, 1])
-        spanBar(
-          frames,
-          pt(x + a * 2.95, -4.2),
-          pt(x + a * 2.95, 3.5),
-          0.24,
-          0.32,
-        );
+  }
+  for (const l of s.lamps) {
+    const base = (x, y) => v(...s.point(l.s, x, y)),
+      root = base(l.x, 4.2);
+    const pivot = (h, w = 0) =>
+      base(
+        l.x - l.side * (sin(l.tip) * h + cos(l.tip) ** 2 * w),
+        4.36 + cos(l.tip) * h - sin(l.tip) * cos(l.tip) * w,
+      ).add(v(0, 0, w * sin(l.tip)));
+    spanBar(plates, root, base(l.x, 4.56), 0.44, 0.44);
+    spanBar(plates, pivot(0), pivot(8.3), 0.18);
+    for (const sign of l.x ? [1] : [-1, 1]) {
+      const reach = sign * 2.6;
+      spanBar(plates, pivot(8.3), pivot(8.88, reach), 0.15);
+      spanBar(
+        l.broken ? plates : lights,
+        pivot(8.88, reach),
+        pivot(8.88, reach + sign * 1.31),
+        0.21,
+        0.52,
+      );
     }
   }
   lights.instanceMatrix.needsUpdate = cracks.instanceMatrix.needsUpdate = true;
@@ -795,6 +816,14 @@ onkeydown = (e) => {
   if (e.code === "Space") run = !run;
   if (e.code === "KeyL") weather.strike(s.time);
   if (e.code === "KeyM") weather.mute();
+  if (e.code === "KeyJ") {
+    follow = -1;
+    const roller = s.works.find((b) => b.drums && !b.drop);
+    if (roller) {
+      cam.position.set(...s.point(roller.s - 10, roller.x + 4, roller.h + 2.8));
+      cam.lookAt(...s.point(roller.s, roller.x, roller.h + 1.5));
+    }
+  }
   if (e.code === "KeyB") {
     follow = -1;
     cam.position.set(-4, -1, 943);
