@@ -1,3 +1,4 @@
+import { launchpad } from "./launchpad.js";
 import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -7,23 +8,26 @@ renderer.setClearColor(0x17191c);
 const canvas = renderer.domElement;
 document.body.append(canvas);
 const scene = new T.Scene(),
-  camera = new T.OrthographicCamera(-300, 300, 300, -300, 1, 3000);
-camera.position.z = 1000;
+  camera = new T.PerspectiveCamera(37, 1, 1, 50000);
+camera.position.set(95, -233, 1050);
 const controls = new OrbitControls(camera, canvas);
+controls.minDistance = 330;
+controls.maxDistance = 2200;
+controls.maxPolarAngle = 1.86;
 controls.enablePan = false;
 controls.minZoom = 0.5;
 controls.maxZoom = 6;
 controls.addEventListener("change", draw);
 canvas.ondblclick = () => controls.reset();
 function draw() {
+  pad.visible = controls.target.y >= 0;
   renderer.render(scene, camera);
 }
 function resize() {
-  const scale = Math.max(580 / innerHeight, 360 / innerWidth) / 2;
-  camera.right = innerWidth * scale;
-  camera.left = -camera.right;
-  camera.top = innerHeight * scale;
-  camera.bottom = -camera.top;
+  camera.aspect = innerWidth / innerHeight;
+  camera.fov = T.MathUtils.radToDeg(
+    2 * Math.atan(Math.max(0.335, 0.21 / camera.aspect)),
+  );
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
   draw();
@@ -77,14 +81,15 @@ function loft(name, rows, power = 1, material = paint) {
 }
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
-key.position.set(340, 420, 500);
+key.position.set(760, 235, 490);
+const pad = launchpad(scene, key);
 key.castShadow = true;
 Object.assign(key.shadow.camera, {
-  left: -310,
-  right: 310,
-  top: 310,
-  bottom: -310,
-  far: 1200,
+  left: -510,
+  right: 510,
+  top: 510,
+  bottom: -510,
+  far: 2000,
 });
 key.shadow.camera.updateProjectionMatrix();
 key.shadow.mapSize.set(2048, 2048);
@@ -543,6 +548,14 @@ for (const side of [-1, 1]) {
 bell(0, 511, 93, 1);
 window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
+  if (e.code === "KeyW") {
+    controls.reset();
+    controls.target.set(-80, 105, 0);
+    camera.position.set(310, -180, 1790);
+    controls.update();
+    draw();
+    return;
+  }
   if (e.code === "KeyC") {
     if (controls.target.y > 0) {
       controls.reset();
@@ -562,8 +575,8 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   controls.target.set(0, -218, 64);
-  camera.position.set(360, -800, 790);
-  camera.zoom = 3.1;
+  camera.position.set(260, -470, 580);
+  camera.zoom = 2.1;
   camera.updateProjectionMatrix();
   controls.update();
   draw();
