@@ -9,10 +9,10 @@ const canvas = renderer.domElement;
 document.body.append(canvas);
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(37, 1, 1, 50000);
-camera.position.set(95, -233, 1050);
+camera.position.set(135, -122, 1190);
 const controls = new OrbitControls(camera, canvas);
 controls.minDistance = 330;
-controls.maxDistance = 2200;
+controls.maxDistance = 6500;
 controls.maxPolarAngle = 1.86;
 controls.enablePan = false;
 controls.minZoom = 0.5;
@@ -108,7 +108,7 @@ const paint = finish(0xeae4dd),
   edge = finish(0xbcb6b1);
 // Station dimensions measured from the tip, centered on the stack axis.
 const centered = (rows) => rows.map(([y, r, z = 0, d = r]) => [y, -r, r, z, d]);
-loft(
+const external = loft(
   "Tank",
   centered([
     [0, 0.6],
@@ -126,6 +126,8 @@ loft(
     [456, 47],
     [468, 40],
   ]),
+  1,
+  finish(0xbc5925, 0.92),
 );
 loft(
   "Tank joint",
@@ -136,6 +138,22 @@ loft(
   1,
   joint,
 );
+// Dark thermal underside, with the upper shell left white.
+const thermal = paint.clone();
+thermal.onBeforeCompile = (shader) => {
+  shader.vertexShader =
+    "varying float underside;\n" +
+    shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      "#include <begin_vertex>\n underside=position.z;",
+    );
+  shader.fragmentShader =
+    "varying float underside;\n" +
+    shader.fragmentShader.replace(
+      "#include <color_fragment>",
+      "#include <color_fragment>\n diffuseColor.rgb*=mix(.045,1.,smoothstep(59.8,60.2,underside));",
+    );
+};
 const cabin = [
   [130, 1, 49],
   [132, 5, 51],
@@ -298,6 +316,7 @@ for (const s of [-1, 1]) {
     ],
     0.51,
   );
+  wing.material = thermal;
   // Split trailing control surfaces at the hinge break.
   pair(
     "Inner elevon",
@@ -548,10 +567,25 @@ for (const side of [-1, 1]) {
 bell(0, 511, 93, 1);
 window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
+  if (e.code === "KeyT") {
+    external.material.color.setHex(
+      external.material.color.getHex() === 0xbc5925 ? 0xeae4dd : 0xbc5925,
+    );
+    draw();
+    return;
+  }
+  if (e.code === "KeyR") {
+    controls.reset();
+    controls.target.set(0, 0, 780);
+    camera.position.set(1120, 1480, 3930);
+    controls.update();
+    draw();
+    return;
+  }
   if (e.code === "KeyW") {
     controls.reset();
     controls.target.set(-80, 105, 0);
-    camera.position.set(310, -180, 1790);
+    camera.position.set(590, 330, 2110);
     controls.update();
     draw();
     return;
