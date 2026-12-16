@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import { district } from "./salvage.js";
+import { shacks } from "./shacks.js";
+// Catch missing dimensions (e.g. a paint value passed as pipe depth).
+function check(x, y, z, w, h, d, color) {
+  assert.ok([x, y, z, w, h, d, color].every(Number.isFinite));
+  assert.ok(Math.min(w, h, d) > 0 && Math.max(w, h, d) < 50);
+}
+const build = shacks({
+  bar: check,
+  tube: check,
+  place: (_, ...args) => check(...args),
+  distant: [],
+});
+for (const seed of [74, 102, 3358987535]) {
+  for (const site of district(seed, () => {}).sites) {
+    if (!["hut", "shop", "arcade"].includes(site.kind)) continue;
+    const tiers = build(site);
+    assert.equal(tiers[0][1], site.kind === "arcade" ? 5 : 0);
+  }
+}

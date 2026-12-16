@@ -6,7 +6,7 @@ const worlds = [
   ["04", "reef", "Prism Reef"],
   ["05", "desert", "The Shifting Sea"],
   ["06", "narrows", "Rock Formation Editor"],
-  ["07", "magnetar", "Magnetar"],
+  ["07", "magnetar", "Rustwater"],
   ["08", "tunnel", "Tunnel"],
   ["09", "root-collapse", "Root Collapse"],
   ["10", "ashfall", "Ashfall"],

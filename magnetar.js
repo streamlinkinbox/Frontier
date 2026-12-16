@@ -108,6 +108,14 @@ function kit(fn) {
   fn(piece);
   return mergeGeometries(list);
 }
+// Switch all parts of a block together, including overhanging roofs and wiring.
+let cell = null;
+function lot(x, z, detail) {
+  cell =
+    x === undefined
+      ? null
+      : { x: Math.round(x / 68) * 68, z: Math.round(z / 68) * 68, detail };
+}
 const blocks = new Map(),
   dummy = new T.Object3D();
 function place(
@@ -123,8 +131,11 @@ function place(
   ry = 0,
   rx = 0,
 ) {
-  const key = g.uuid + ":" + Math.floor(z / 140);
-  if (!blocks.has(key)) blocks.set(key, { g, list: [] });
+  const key =
+    g.uuid +
+    ":" +
+    (cell ? `${cell.x}/${cell.z}/${cell.detail}` : Math.floor(z / 140));
+  if (!blocks.has(key)) blocks.set(key, { g, cell, list: [] });
   dummy.position.set(x, y, z);
   dummy.rotation.set(rx, ry, rz);
   dummy.scale.set(w, h, d);
@@ -350,6 +361,7 @@ function factory(s) {
     scene.fog.color.set(0xe0bd91);
     scene.fog.density = 0.0046;
     boneyard(s.city, {
+      lot,
       kit,
       place,
       bar,
@@ -639,13 +651,15 @@ yard(seed, theme).then((s) => {
     bar(8 * a, 6, -finish + 1, 0.42, 12, 0.49, 0x38ffbd);
   }
   bar(0, 12, -finish, 18, 1, 1, orange);
-  for (const { g, list } of blocks.values()) {
+  const lots = [];
+  for (const { g, list, cell } of blocks.values()) {
     const m = new T.InstancedMesh(g, g.finish || mat, list.length);
     list.forEach(([a, c], i) => {
       m.setMatrixAt(i, a);
       m.setColorAt(i, c);
     });
     m.castShadow = m.receiveShadow = true;
+    if (cell) lots.push({ m, cell });
     scene.add(m);
   }
   blocks.clear();
@@ -719,7 +733,29 @@ yard(seed, theme).then((s) => {
     cam.position.set(candy ? -4 : -13, candy ? 4 : 7, candy ? 21 : 28);
     cam.lookAt(4, mine ? -7 : 6, -26);
   }
-  start();
+  let alley = 0;
+  function shantyView() {
+    const huts = s.city.sites.filter(
+      (b) =>
+        b.kind === "hut" &&
+        b.w > 14 &&
+        b.height > 7 &&
+        !s.city.sites.some(
+          (o) =>
+            o !== b &&
+            Math.abs(o.x - b.x - 8.7) < o.w / 2 + 1.5 &&
+            Math.abs(o.z - b.z - b.d / 2 - 12.5) < o.d / 2 + 2,
+        ),
+    );
+    if (!huts.length) return start();
+    const b = huts[alley++ % huts.length];
+    follow = -1;
+    manual = false;
+    cam.position.set(b.x + 8.7, 2.3, b.z + b.d / 2 + 12.5);
+    cam.lookAt(b.x - 1, 4.28, b.z + b.d / 2);
+  }
+  if (theme) start();
+  else shantyView();
   if (new URLSearchParams(location.search).has("drive")) {
     manual = true;
     follow = 0;
@@ -727,6 +763,7 @@ yard(seed, theme).then((s) => {
   let storefront = 0,
     haulView = 0;
   onkeydown = (e) => {
+    if (!theme && e.code === "KeyH" && !e.repeat) shantyView();
     if (!theme && e.code === "KeyP" && !e.repeat) {
       const ramps = s.city.sites.filter((b) => b.ramp);
       if (ramps.length) {
@@ -1013,6 +1050,11 @@ yard(seed, theme).then((s) => {
     if (mine) {
       cam.position.applyAxisAngle(V(1, 0, 0), -grade);
       if (follow >= 0) cam.rotateX(-grade);
+    }
+    for (const { m, cell } of lots) {
+      const dx = cam.position.x - cell.x,
+        dz = cam.position.z - cell.z;
+      m.visible = dx * dx + dz * dz < 135 * 135 === cell.detail;
     }
     renderer.render(scene, cam);
     if (mine) {
