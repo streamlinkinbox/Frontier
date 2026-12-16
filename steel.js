@@ -494,11 +494,107 @@ function build(type, ...a) {
         block(x, y + 0.08 + k * 0.115, z + 3, 1.45, 0.12, 1.45, black, 0, hoop);
       break;
     }
+    case "plant": {
+      const zinc = 0xabb4b4,
+        roof = h ? 0x506b78 : 0x828884;
+      // Portal frames with base plates, haunches and triangulated rafters.
+      for (let i = -2; i <= 2; i++) {
+        const Z = z + i * 6;
+        for (const a of [-1, 1]) {
+          const X = x + a * 6;
+          block(X, y + 3, Z, 0.31, 6, 0.37, iron);
+          block(X, y + 0.1, Z, 0.77, 0.2, 0.76, gray);
+          block(X - a * 0.87, y + 5.05, Z, 0.2, 2.55, 0.23, iron, a * 0.785);
+          block(X, y + 6.35, z + i * 5, 0.38, 0.38, 5, iron);
+        }
+        for (const H of [5.58, 6.32])
+          block(x, y + H, Z, 12.45, 0.18, 0.27, iron);
+        for (let k = 0; k < 12; k++)
+          block(
+            x - 5.5 + k,
+            y + 5.95,
+            Z,
+            0.108,
+            1.25,
+            0.13,
+            gray,
+            k % 2 ? 0.93 : -0.93,
+          );
+      }
+      for (let i = -4; i <= 4; i++)
+        block(x + i * 1.48, y + 6.46, z, 0.15, 0.16, 25, gray);
+      for (let i = -16; i <= 16; i++) {
+        block(x + i * 0.4, y + 6.63, z, 0.4, 0.13, 25, roof);
+        block(x + i * 0.4, y + 6.73, z, 0.062, 0.11, 25, zinc);
+      }
+      for (const a of [-1, 1])
+        block(x + a * 6.56, y + 6.58, z, 0.19, 0.44, 25.2, iron);
+      // Paired supply and return headers from the service shaft into the plant.
+      for (let k = 0; k < 3; k++) {
+        const X = x - 5 + k * 0.64,
+          C = [0xb74936, 0x317a96, zinc][k],
+          D = k === 2 ? 0.27 : 0.41;
+        block(X, y + 2 - 3 * w, z - 10, D, 6 * w + 4, D, C, 0, tube);
+        for (let j = 0; j < w; j++)
+          block(
+            X,
+            y - 6 * j - 1,
+            z - 10,
+            D + 0.1,
+            0.18,
+            D + 0.1,
+            iron,
+            0,
+            tube,
+          );
+        block(X, y + 4, z - 10, D + 0.04, D + 0.04, D + 0.04, C, 0, trim);
+        const port = z + 9 - k;
+        block(X, y + 4, z - 0.5 - k * 0.5, D, D, 19 - k, C, 0, barZ);
+        for (let j = -9; j <= 7; j += 4)
+          block(X, y + 4, z + j, D + 0.1, D + 0.1, 0.15, iron, 0, barZ);
+        block(X, y + 4, port, 0.65, 0.65, 0.65, C, 0, trim);
+        block((X + x) / 2, y + 4, port, D, x - X, D, C, PI / 2, tube);
+        block(x, y + 3.5, port, D, 1.2, D, C, 0, tube);
+        block(X, y + 4.41, z - 4, 0.092, 0.67, 0.092, iron, 0, tube);
+        block(X, y + 4.75, z - 4, 0.58, 0.045, 0.58, rust, 0, hoop);
+      }
+      for (const j of [-6, 0, 6]) {
+        block(x - 4.4, y + 3.7, z + j, 2.57, 0.1, 0.15, zinc);
+        for (const a of [-1, 1])
+          block(x - 4.4 + a * 1.22, y + 4.68, z + j, 0.064, 2, 0.064, zinc);
+      }
+      block(x, y + 1.55, z + 8, 7, 3.1, 4, gray, 0, trim);
+      for (const a of [-1, 1]) {
+        block(x + a * 1.82, y + 3.16, z + 8, 2.95, 0.14, 2.95, black, 0, tube);
+        for (let i = -6; i <= 6; i++)
+          block(
+            x + a * 1.82 + i * 0.21,
+            y + 3.25,
+            z + 8,
+            0.047,
+            0.045,
+            2.86,
+            zinc,
+          );
+        for (let j = 0; j < 13; j++)
+          block(
+            x + a * 1.75,
+            y + 0.37 + j * 0.19,
+            z + 5.98,
+            3.25,
+            0.08,
+            0.12,
+            zinc,
+          );
+      }
+      break;
+    }
     case "link": {
+      const style = a[7];
       const length = h,
         angle = d;
       assembly(
-        "link" + w + ":" + length + ":" + angle + ":" + (c % 2),
+        "link" + style + ":" + w + ":" + length + ":" + angle + ":" + (c % 2),
         x,
         y,
         z,
@@ -532,17 +628,35 @@ function build(type, ...a) {
           }
           for (const a of [-1, 1]) {
             const X = a * (w / 2 - 0.12);
-            add(X, -rise / 2, 0, 0.21, rise, 0.22, iron);
-            add(
-              X,
-              -rise / 2,
-              0,
-              0.19,
-              Math.hypot(rise, length),
-              0.21,
-              rust,
-              (c % 2 ? 1 : -1) * Math.atan2(length, rise),
-            );
+            if (style === 1) {
+              // concrete box with deep spandrels and rectangular openings
+              for (const level of [-0.65, -rise + 0.53])
+                add(X, level, 0, 0.52, 1.13, length + 0.06, 0xb1ae9e);
+              add(X, -rise / 2, 0, 0.52, rise, 0.72, 0xb1ae9e);
+              add(X, -rise - 0.63, 0, 0.77, 1.14, length + 0.05, 0x716e64);
+            } else if (style === 2) {
+              // twin steel portal girders and overhead crossheads
+              for (const t of [-0.25, 0.25])
+                add(X, -rise / 2, t, 0.32, rise, 0.1, 0x396272);
+              add(X, -rise / 2, 0, 0.15, rise, 0.5, 0x396272);
+              for (const level of [-0.48, -rise + 0.4])
+                add(X, level, 0, 0.38, 0.72, length + 0.04, 0x396272);
+              for (const t of [-1, 1])
+                add(X, -1.03, t * 0.48, 0.22, 1.5, 0.22, gold, t * 0.76);
+              add(0, -0.55, 0, w, 0.32, 0.42, iron);
+            } else {
+              add(X, -rise / 2, 0, 0.21, rise, 0.22, iron);
+              add(
+                X,
+                -rise / 2,
+                0,
+                0.19,
+                Math.hypot(rise, length),
+                0.21,
+                rust,
+                (c % 2 ? 1 : -1) * Math.atan2(length, rise),
+              );
+            }
             add(X, 0.55, 0, 0.11, 1.12, 0.12, iron);
             for (const t of [0.55, 1.1])
               add(X, t, 0, 0.1, 0.085, length + 0.14, gold);
@@ -807,6 +921,13 @@ steel(seed, draw).then((sim) => {
   onkeydown = (e) => {
     keys.add(e.code);
     if (e.repeat) return;
+    if (e.key === "p") {
+      follow = -1;
+      manual = false;
+      const { x, y, z } = sim.rows[edgeIndex++ % 21].plant;
+      cam.position.set(x + 4, y + 2, z - 6);
+      cam.lookAt(x - 4, y + 4, z + 1);
+    }
     if (e.key === "b") {
       manual = false;
       follow = -1;
@@ -825,15 +946,20 @@ steel(seed, draw).then((sim) => {
       const entries = sim.rows.filter((row) =>
         e.key === "8" ? row.hole : row.links.length,
       );
-      const row = entries[edgeIndex++ % entries.length],
-        link = row.links[0];
+      const list = entries.flatMap((row) =>
+        (e.key === "8" ? row.links.slice(0, 1) : row.links).map((link) => ({
+          row,
+          link,
+        })),
+      );
+      const { row, link } = list[edgeIndex++ % list.length];
       follow = -1;
       if (e.key === "8") {
         cam.position.set(link.x + 2, row.y + 4.4, row.z + 9);
         cam.lookAt(link.x, row.y - 4, row.z - 10);
       } else {
-        cam.position.set(link.x + 21, row.y + 2, row.z - 56);
-        cam.lookAt(link.x, row.y - 9, row.z - 68);
+        cam.position.set(link.x + 18, link.from + 3, row.z - 60);
+        cam.lookAt(link.x, (link.from + link.to) / 2 - 2, row.z - 68);
       }
     }
     if (e.key === "7") {

@@ -157,6 +157,18 @@ export async function steel(seed, draw = () => {}) {
         : i > 1 && i < 19
           ? 1 + (i % 4)
           : 0;
+      if (j) {
+        const Y = y + 6 * extra,
+          X = x - j * 7;
+        row.plant = { x: X, y: Y, z };
+        draw("plant", X, Y, z, extra, i % 2);
+        for (const a of [-1, 1])
+          for (const b of [-12, -6, 0, 6, 12])
+            box(X + a * 6, Y + 3, z + b, 0.38, 6, 0.38);
+        box(X, Y + 6.65, z, 13, 0.34, 25);
+        box(X, Y + 1.55, z + 8, 7, 3.1, 4);
+        box(X - 4.4, Y - 3 * extra, z - 10, 2.2, 6 * extra + 8, 1.1);
+      }
       const hole = !j ? row.hole : null;
       draw("tower", x, base, z, width, depth, levels, zone, i, j, extra, hole);
       const pour = j && (i + seed + (j > 0 ? 1 : 0)) % 3 !== 0;
@@ -280,7 +292,23 @@ export async function steel(seed, draw = () => {}) {
     if (i % 2 === 0 || zone === 3) machine((i % 4 ? 1 : -1) * 23, y, z - 30, i);
     if (zone === 3) machine(-53, y, z - 36, i + 1);
   }
-  for (const row of rows)
+  for (const row of rows) {
+    row.links.forEach((link, k) => {
+      link.style = (row.i + k + seed) % 3;
+      link.from = row.y;
+      link.to = row.y - 18;
+    });
+    if (row.i < 19 && row.i % 2 === 0) {
+      const below = 6 * (1 + (row.i % 3));
+      row.links.push({
+        x: 37.5,
+        w: 10,
+        style: (row.i + 1) % 3,
+        from: row.y - below,
+        to: row.y - 24,
+        interior: true,
+      });
+    }
     for (const link of row.links) {
       const start = row.z - 50,
         end = rows[row.i + 1].z + 56,
@@ -288,7 +316,7 @@ export async function steel(seed, draw = () => {}) {
       const { x, w: width } = link;
       // One constant grade from landing to landing.
       for (let j = 0; j < 12; j++) {
-        const height = (t) => row.y - 18 * t,
+        const height = (t) => link.from + (link.to - link.from) * t,
           a = height(j / 12),
           b = height((j + 1) / 12),
           y = (a + b) / 2,
@@ -317,9 +345,10 @@ export async function steel(seed, draw = () => {}) {
             staticBody,
             angle,
           );
-        draw("link", x, y, z, width, length, angle, j);
+        draw("link", x, y, z, width, length, angle, j, link.style);
       }
     }
+  }
   // Excavation: the basement carries straight through under the yard, then rises at the far end.
   solid(0, -6.5, -2960, 260, 1, 220, 0x696c69);
   for (const side of [-1, 1]) {
