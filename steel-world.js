@@ -19,6 +19,7 @@ export async function steel(seed, draw = () => {}) {
     r = createRng(seed).float,
     staticBody = w.createRigidBody(R.RigidBodyDesc.fixed()),
     cars = [],
+    lifts = [],
     machines = [],
     decks = [],
     rows = [],
@@ -146,8 +147,7 @@ export async function steel(seed, draw = () => {}) {
     if (i < 20 && i % 3 !== 2) {
       const lane = i === 0 ? 0 : i === 1 ? -1 : Math.floor(scatter() * 4) - 2;
       row.links.push({ lane, x: lane * 15 + 7.5, w: i % 4 === 0 ? 14 : 11 });
-      if (i % 4 === 0 && lane !== -2)
-        row.links.push({ lane: -2, x: -22.5, w: 11 });
+      if (i === 0) row.links.push({ lane: -2, x: -22.5, w: 11 });
       if (i % 2 === 0) row.hole = { x: row.links[0].x, z: z - 7, w: 12, d: 36 };
     }
     for (let j = -1; j <= 1; j++) {
@@ -348,22 +348,54 @@ export async function steel(seed, draw = () => {}) {
       link.from = row.lower ? row.y - 18 : row.y;
       link.to = link.from;
     });
-    if (!row.lower && row.i < 19 && row.i % 2 === 0) {
-      const below = row.i % 4 === 0 ? 18 : 24;
-      row.links.push({
-        x: 37.5,
-        w: 10,
-        style: (row.i + 1) % 3,
-        from: row.y - below,
-        to: row.y - below,
-        interior: true,
-      });
+    // One common deck per crossing; the lane map remains independent of its frame.
+    if (row.links.length > 1) {
+      const first = row.links[0];
+      row.links = [
+        { ...first, x: row.lower ? 0 : -7.5, w: row.lower ? 32 : 40 },
+      ];
+    }
+    if (row.lower) {
+      for (const [lane, entry] of row.launch) entry.exit = (lane + 0.5) * 8;
+    }
+    if (row.i < 20) {
+      const next = rows[row.i + 1];
+      for (const crane of [false, true]) {
+        const X = crane ? -38 : 38,
+          Z = row.z - 55,
+          end = crane ? next.z + 61 : Z;
+        const B = body(X, row.y - 0.22, Z, true);
+        box(0, 0, 0, 8, 0.44, 9.96, B).setFriction(1.2);
+        for (const a of [-1, 1]) box(a * 3.89, 0.72, 0, 0.2, 1.42, 9.95, B);
+        lifts.push({
+          X,
+          Z,
+          end,
+          y: row.y,
+          B,
+          crane,
+          display: draw("carrier", X, row.y, Z, end, crane),
+        });
+      }
+      for (const a of [-1, 1]) {
+        const X = a * (53 + ((seed + row.i * 11) % 9)),
+          Z = row.z - 11;
+        draw("yard", X, row.y, Z, a, row.i);
+        box(X, row.y + 1, Z, 4, 2, 6);
+        box(X + a * 4.4, row.y + 0.39, Z + 0.7, 3.1, 0.78, 3.6);
+        draw("works", X + 5 * a, row.y, Z + 6, 1 + (row.i % 2), true);
+        box(X + 5 * a, row.y + 1.45, Z + 6, 4, 2.9, 1.7);
+      }
     }
     for (const link of row.links) {
       const start = row.z - 50,
         end = rows[row.i + 1].z + 56,
         span = start - end;
       const { x, w: width } = link;
+      for (const H of [link.from, link.from - 6]) {
+        draw("portal", x, H, start + 0.4, width);
+        if (link.interior) draw("portal", x, H, end - 6.4, width);
+      }
       // Both decks are level. Only the removable launch wedges on the landing tilt.
       if (!link.interior) {
         const base = rows[row.i + 1].y;
@@ -471,6 +503,11 @@ export async function steel(seed, draw = () => {}) {
       u = B.linvel(),
       q = B.rotation();
     let row = rows[c.row];
+    const ride = lifts.find((l) => {
+      if (abs(p.x - l.X) > 3.95) return false;
+      const t = l.B.translation();
+      return abs(p.z - t.z) < 5 && abs(p.y - t.y - 1.1) < 0.55;
+    });
     if (c.row < 20 && p.z < row.z - 75) {
       row = rows[++c.row];
       c.jumps++;
@@ -510,15 +547,17 @@ export async function steel(seed, draw = () => {}) {
       }
     }
     const target =
-      row.i === 20
-        ? p.z < -3111
-          ? clamp(c.lane * 15 + 7.5, 5)
-          : p.z < -2850
-            ? abs(c.lane * 15 + 7.5) < 23
-              ? clamp(c.lane * 15 + 7.5, 8)
-              : Math.sign(c.lane) * 39
-            : c.lane * 15 + 7.5
-        : (row.launch.get(c.lane)?.x ?? c.lane * 15 + 7.5);
+      row.lower && p.z < row.z - 16
+        ? (row.launch.get(c.lane)?.exit ?? 0)
+        : row.i === 20
+          ? p.z < -3111
+            ? clamp(c.lane * 15 + 7.5, 5)
+            : p.z < -2850
+              ? abs(c.lane * 15 + 7.5) < 23
+                ? clamp(c.lane * 15 + 7.5, 8)
+                : Math.sign(c.lane) * 39
+              : c.lane * 15 + 7.5
+          : (row.launch.get(c.lane)?.x ?? c.lane * 15 + 7.5);
     let count = 0;
     for (const a of [-0.79, 0.79])
       for (const b of [-1.5, 1.5]) {
@@ -543,6 +582,13 @@ export async function steel(seed, draw = () => {}) {
         B.applyImpulseAtPoint(dir.multiplyScalar(-force * dt), at, true);
       }
     c.contact = !!count;
+    if (ride && input && !input.gas && !input.turn) {
+      const velocity = ride.B.linvel();
+      B.applyImpulse(v(-u.x, 0, velocity.z - u.z).multiplyScalar(390), true);
+      c.last = time;
+      return;
+    }
+
     if (count) {
       const f = v(0, 0, -1).applyQuaternion(q),
         dx = input ? input.turn * 8 : target - p.x,
@@ -602,6 +648,15 @@ export async function steel(seed, draw = () => {}) {
   }
   function step(input) {
     time += dt;
+    for (const lift of lifts) {
+      const { X, Z, y, end, B, crane } = lift,
+        period = crane ? 22 : 16,
+        phase = time % period;
+      const t = Math.min(phase, period - phase),
+        u = Math.min(1, Math.max(0, (t - 3) / (period / 2 - 5))),
+        f = u * u * (3 - 2 * u);
+      B.setNextKinematicTranslation(v(X, y - 0.22 - 18 * f, Z + (end - Z) * f));
+    }
     for (const c of cars) drive(c, input?.i === c.i ? input : null);
     for (const d of decks)
       if (d.broken === 1) {
@@ -642,6 +697,7 @@ export async function steel(seed, draw = () => {}) {
     step,
     cars,
     parts,
+    lifts,
     machines,
     rows,
     decks,

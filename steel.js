@@ -48,6 +48,30 @@ const gray = 0x526273,
   black = 0x151c23,
   white = 0xe3e6df,
   teams = [0xdf3830, 0x28b4ba, 0xffb013, 0xf3eee0, 0x6171d5];
+const brace = [new T.BoxGeometry(), new T.BoxGeometry()],
+  drum = new T.CylinderGeometry(0.28, 0.5, 1, 24),
+  mound = new T.ConeGeometry(0.5, 1, 22, 7).translate(0, 0.5, 0);
+for (const [i, g] of brace.entries()) {
+  const p = g.attributes.position;
+  for (let j = 0; j < p.count; j++)
+    p.setY(j, p.getY(j) + p.getZ(j) * (i ? 1 : -1) * 13);
+  g.computeVertexNormals();
+}
+{
+  const p = mound.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let X = p.getX(i),
+      Y = p.getY(i),
+      Z = p.getZ(i);
+    p.setXYZ(
+      i,
+      X + 0.1 * Y,
+      Y * (1 + 0.09 * sin(X * 47 + Z * 39)),
+      Z + 0.05 * sin(Y * 8),
+    );
+  }
+  mound.computeVertexNormals();
+}
 const cube = new T.BoxGeometry(),
   trim = new RoundedBoxGeometry(1, 1, 1, 1, 0.04),
   tube = new T.CylinderGeometry(0.5, 0.5, 1, 12),
@@ -150,6 +174,15 @@ function tower(x, y, z, w, d, n, zone, i, j, high, hole) {
       );
     for (let s of [-1, 1]) {
       block(x, h - 0.66, z + s * (d / 2 - 0.55), w, 0.36, 0.38, c);
+      if (!j && k <= 5) {
+        const face = z + s * (d / 2 - 0.6);
+        for (const a of [-1, 1]) {
+          block(a * 44, h + 2.7, face, 2, 5.4, 0.43, gray);
+          block(a * 42.9, h + 2.6, face, 0.25, 5.2, 0.48, gold);
+        }
+        block(0, h + 5.12, face, 86, 0.42, 0.57, iron);
+        continue;
+      }
       if ((zone === 2 || (zone === 0 && k > 5)) && k > 0 && r() > 0.18) {
         block(x, h + 2.65, z + s * (d / 2 - 0.6), w * 0.97, 5.26, 0.12, glass);
         block(x, h + 1, z + s * (d / 2 - 0.49), w * 0.97, 0.12, 0.1, iron);
@@ -351,7 +384,7 @@ function draw(type, ...a) {
   }
   return item;
 }
-const signs = new Map();
+
 function build(type, ...a) {
   const [x, y, z, w, h, d, c] = a;
   switch (type) {
@@ -533,46 +566,6 @@ function build(type, ...a) {
         k = h,
         shaft = d,
         paint = garage ? [0x247781, 0xbf6a2a, 0x4464a1, 0x809342][k] : gold;
-      if (garage || shaft) {
-        const key = (garage ? "P" : "L") + k;
-        if (!signs.has(key)) {
-          const canvas = document.createElement("canvas");
-          canvas.width = 512;
-          canvas.height = 112;
-          const ctx = canvas.getContext("2d");
-          ctx.fillStyle = garage ? "#14536b" : "#382f28";
-          ctx.fillRect(0, 0, 512, 112);
-          ctx.strokeStyle = "#fff";
-          ctx.lineWidth = 4;
-          ctx.strokeRect(5, 5, 502, 102);
-          ctx.fillStyle = "#fff";
-          ctx.font = "bold 50px Arial";
-          ctx.textAlign = "center";
-          ctx.fillText(
-            key +
-              "   |   " +
-              (k === 3 ? "BRIDGE ↑" : garage ? "DOWN ↘" : "DROP ↓"),
-            256,
-            74,
-          );
-          const map = new T.CanvasTexture(canvas);
-          map.colorSpace = T.SRGBColorSpace;
-          signs.set(key, new T.MeshBasicMaterial({ map }));
-        }
-        for (const sign of [-1, 1]) {
-          const X = sign * 27,
-            Z = z + 44 - k * 28;
-          const panel = new T.Mesh(
-            new T.PlaneGeometry(5.6, 1.23),
-            signs.get(key),
-          );
-          panel.position.set(X, y + 3.74, Z + 0.11);
-          scene.add(panel);
-          block(X, y + 3.74, Z, 5.78, 1.38, 0.18, iron);
-          for (const b of [-1, 1])
-            block(X + b * 2.62, y + 1.85, Z, 0.107, 3.7, 0.11, iron);
-        }
-      }
       for (const a of [-1, 1]) {
         // Ground mains and overhead branches meet the same risers on each storey.
         for (let i = 0; i < 3; i++) {
@@ -756,6 +749,152 @@ function build(type, ...a) {
         for (let i = -2; i <= 2; i++)
           for (const t of [-41, 0, 41])
             block(i * 17.1, y + 1.6, z + t, 1.17, 0.79, 1.18, paint);
+      break;
+    }
+    case "portal": {
+      for (const a of [-1, 1]) {
+        const X = x + (a * w) / 2;
+        block(X, y + 2.46, z, 0.41, 4.92, 0.65, iron);
+        for (let i = 0; i < 7; i++)
+          block(
+            X,
+            y + 0.22 + i * 0.44,
+            z,
+            0.45,
+            0.4,
+            0.68,
+            i % 2 ? black : gold,
+          );
+        block(X, y + 4.43, z, 0.62, 0.38, 0.84, white);
+      }
+      block(x, y + 4.8, z, w, 0.53, 0.85, gray);
+      for (let i = 0; i < 4; i++)
+        block(x, y + 4.39 + i * 0.12, z, w - 0.4, 0.09, 0.21, iron);
+      break;
+    }
+    case "carrier": {
+      const deck = group(),
+        carriage = group(),
+        ropes = [],
+        top = y + (h ? 16 : 6);
+      part(deck, 0, 0, 0, 8, 0.44, 9.96, gray);
+      part(carriage, 0, 0, 0, 8.6, 0.8, 4.4, h ? gold : rust);
+      for (const a of [-1, 1]) {
+        part(deck, a * 3.89, 0.8, 0, 0.18, 1.32, 9.95, gold);
+        for (const b of [-1, 1]) {
+          part(deck, a * 3.89, 1, b * 4.5, 0.24, 2, 0.27, iron);
+          ropes.push({ a, b, m: part(scene, 0, 0, 0, 1, 1, 1, black, tube) });
+        }
+        if (!h) {
+          for (const b of [-1, 1])
+            block(x + a * 4.4, y - 6, z + b * 4, 0.27, 25, 0.27, rust);
+          for (let i = 0; i < 6; i++) {
+            block(x + a * 4.4, y - 18 + i * 4, z, 0.21, 0.22, 8, gray);
+            block(
+              x + a * 4.4,
+              y - 16 + i * 4,
+              z,
+              0.14,
+              0.14,
+              8.94,
+              gold,
+              0,
+              brace[i % 2],
+            );
+          }
+          block(x + a * 4.4, y + 6, z, 0.48, 0.53, 9, iron);
+        }
+      }
+      if (h) {
+        const mid = (z + w) / 2,
+          span = z - w + 16;
+        for (const a of [-1, 1]) {
+          const X = x + a * 5;
+          for (const Z of [z + 8, w - 8]) {
+            const low = Z < mid ? y - 18 : y;
+            block(X, (low + top) / 2, Z, 0.58, top - low, 0.58, gold);
+            block(X, low + 0.25, Z, 1.65, 0.5, 1.65, iron);
+            for (let H = low + 1; H < top; H += 3)
+              block(X, H, Z, 0.68, 0.22, 0.68, iron);
+          }
+          for (const H of [top, top + 3])
+            block(X, H, mid, 0.55, 0.42, span, gold);
+          for (let j = 0; j < 12; j++)
+            block(
+              X,
+              top + 1.5,
+              z + 8 - (span * (j + 0.5)) / 12,
+              0.23,
+              0.23,
+              Math.hypot(3, span / 12),
+              gold,
+              0,
+              brace[j % 2],
+            );
+        }
+        for (const Z of [z + 8, w - 8]) block(x, top, Z, 11, 0.56, 0.6, iron);
+        block(x - 5.8, top - 1, z + 8, 2.4, 2.65, 3.6, gold);
+        block(x - 5.8, top - 0.8, z + 6.15, 2.15, 1.52, 0.17, glass);
+      }
+      return { deck, carriage, ropes, top };
+    }
+    case "yard": {
+      if (w > 0) {
+        // A-frame glazing rack with separated, gasketed panes.
+        for (const a of [-1, 1]) {
+          block(x + a * 1.2, y + 0.15, z, 0.24, 0.3, 5.4, iron);
+          for (const b of [-1, 1])
+            block(
+              x + a * 0.52,
+              y + 1.6,
+              z + b * 2.2,
+              0.13,
+              3.2,
+              0.15,
+              gold,
+              a * 0.31,
+            );
+          for (let i = 0; i < 4; i++) {
+            const X = x + a * (0.67 + i * 0.11);
+            const sheet = part(
+              scene,
+              X,
+              y + 1.55,
+              z,
+              0.066,
+              2.7,
+              4.1,
+              glass,
+              cube,
+            );
+            sheet.material = clear;
+            sheet.rotation.z = a * 0.31;
+            block(X - a * 0.41, y + 2.84, z, 0.06, 0.043, 4.1, 0x7eb7bc);
+          }
+        }
+      } else {
+        for (const a of [-1, 1]) {
+          block(x + a * 0.9, y + 0.4, z, 0.82, 0.28, 0.82, black, PI / 2, tube);
+          block(x + a * 0.78, y + 1, z, 0.15, 1.7, 0.14, iron);
+        }
+        block(x, y + 1, z, 2, 0.16, 2.9, rust);
+        block(x, y + 1.68, z, 1.62, 1.85, 1.62, gold, 0.77, drum);
+        block(x - 0.68, y + 2.35, z, 0.99, 0.095, 0.99, black, 0.77, tube);
+        block(x + 1.25, y + 1.38, z, 0.8, 0.75, 1.09, rust, 0, trim);
+        block(x, y + 1, z + 1.5, 1.18, 0.14, 1.18, iron, 0, hoop);
+      }
+      for (let k = 0; k < 3; k++)
+        block(
+          x + w * (3.6 + k * 0.85),
+          y - 0.06,
+          z + k * 0.75,
+          3 + k * 0.5,
+          1.35 - k * 0.14,
+          4.2,
+          k === 1 ? 0xb59b76 : 0xc7ae82,
+          0,
+          mound,
+        );
       break;
     }
     case "plant": {
@@ -1243,6 +1382,18 @@ steel(seed, draw).then((sim) => {
         cam.lookAt(31, row.y - 8, row.z + 3);
       }
     }
+    if (["c", "l", "k"].includes(e.key)) {
+      manual = false;
+      follow = -1;
+      const lift = sim.lifts[e.key === "c" ? 1 : 0];
+      cam.position.set(lift.X + 15, lift.y + 7, lift.Z - 24);
+      cam.lookAt(lift.X, lift.y + (lift.crane ? 4 : -2), lift.Z - 6);
+      if (e.key === "k") {
+        const X = ((seed % 9) + 53) * (edgeIndex++ % 2 ? 1 : -1);
+        cam.position.set(X + 5, 363, -4);
+        cam.lookAt(X, 361, -11);
+      }
+    }
     if (e.key === "p") {
       follow = -1;
       manual = false;
@@ -1337,6 +1488,17 @@ steel(seed, draw).then((sim) => {
       debt -= 1 / 60;
     }
     for (const c of [...sim.cars, ...sim.parts]) sync(c.display, c.B);
+    for (const lift of sim.lifts) {
+      const { deck, carriage, ropes, top } = lift.display;
+      deck.position.copy(lift.B.translation());
+      carriage.position.set(lift.X, top, deck.position.z);
+      for (const { a, b, m } of ropes)
+        line(
+          m,
+          carriage.position.clone().add(V(a * 3.86, 0, b * 1.96)),
+          deck.position.clone().add(V(a * 3.89, 2, b * 4.5)),
+        );
+    }
     for (const {
       display: { cargo, trolley, ropes },
       B,
