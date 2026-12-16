@@ -114,6 +114,19 @@ export function colliery({
   });
   for (let i = 0; i < 3; i++)
     parts["cart" + i] = kit((f) => {
+      for (const a of [-1, 1]) {
+        f(a * 1.53, 0.21, 0, 0.12, 0.32, 0.34, black, rounded);
+        f(
+          a * 1.61,
+          0.21,
+          0,
+          0.09,
+          0.22,
+          0.24,
+          a > 0 ? 0xffedaa : 0xe12316,
+          rounded,
+        );
+      }
       const oxide = [0xad5027, 0x885132, 0xb37430][i];
       f(0, -0.36, 0, 3.05, 0.18, 1.62, black, rounded);
       for (const a of [-1, 1]) {
@@ -185,7 +198,7 @@ export function colliery({
         );
       }
     });
-  function track({ paths, bays }) {
+  function track({ paths, bays, main }) {
     function line(x, Z, angle, step, ties) {
       const dx = sin(angle),
         dz = cos(angle);
@@ -209,6 +222,16 @@ export function colliery({
             );
       }
     }
+    main.forEach((p, i) => {
+      const q = main[(i + 1) % main.length];
+      line(
+        (p.x + q.x) / 2,
+        (p.z + q.z) / 2,
+        -Math.atan2(q.z - p.z, q.x - p.x),
+        Math.hypot(q.z - p.z, q.x - p.x) + 0.045,
+        true,
+      );
+    });
     paths.forEach((path, index) =>
       path.forEach((p, i) => {
         const q = path[(i + 1) % path.length],

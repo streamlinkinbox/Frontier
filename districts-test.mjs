@@ -18,10 +18,23 @@ for (const theme of ["", "mine", "candy"]) {
       if (!s.pit) continue;
       const bay = s.pit.bays[0];
       if (j === 89) {
-        assert(bay.train[2].p.z - bay.train[0].p.z > 5);
+        for (const [index, sign] of [
+          [0, -1],
+          [9, 1],
+        ]) {
+          const o = s.pit.haul[index];
+          assert(o.B.linvel().z * sign > 8);
+          assert(V(1, 0, 0).applyQuaternion(o.B.rotation()).z * sign > 0.95);
+        }
+        for (const b of s.pit.bays)
+          assert(
+            V(1, 0, 0).applyQuaternion(b.train[0].B.rotation()).x * b.dir >
+              0.95,
+          );
         assert(bay.pieces.some((p) => p.B.isDynamic()));
         assert(bay.pieces.some((p) => p.B.isFixed()));
       }
+      if (j === 150) assert(bay.train[2].p.z - bay.train[0].p.z > 5);
       if (j === 400) assert(bay.impact > bay.blast);
     }
     console.log(
@@ -33,7 +46,7 @@ for (const theme of ["", "mine", "candy"]) {
   if (s.pit) {
     assert(s.pit.bays[0].train.every((o) => o.crossed));
     const walls = s.fixed.filter((w) => ["seam", "pier"].includes(w.kind));
-    for (const path of s.pit.paths)
+    for (const path of [...s.pit.paths, s.pit.main])
       path.forEach((p, i) => {
         const q = path[(i + 1) % path.length];
         assert(Math.hypot(q.x - p.x, q.z - p.z) < 1.1, "disconnected rail");

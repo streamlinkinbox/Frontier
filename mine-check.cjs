@@ -32,6 +32,7 @@ const c = require("@sparticuz/chromium");
       await p.keyboard.press("8");
       await p.evaluate(() => advance(0));
       await p.screenshot({ path: "drift.jpg" });
+      await p.keyboard.press("9");await p.evaluate(()=>advance(32));await p.screenshot({path:"haul.jpg"});
       await p.keyboard.press("7");
       await p.evaluate(() => advance(201));
       await p.screenshot({ path: "cavein.jpg" });

@@ -687,8 +687,20 @@ yard(seed, theme).then((s) => {
     manual = true;
     follow = 0;
   }
-  let storefront = 0;
+  let storefront = 0,
+    haulView = 0;
   onkeydown = (e) => {
+    if (mine && e.key === "9" && !e.repeat) {
+      manual = false;
+      follow = -1;
+      const side = haulView++ % 2 ? -1 : 1;
+      const o =
+          s.pit.haul.find((o) => o.B.linvel().z * side < -5) ||
+          s.pit.haul[side === 1 ? 0 : 9],
+        p = o.B.translation();
+      cam.position.set(p.x - side * 4, 3, p.z + side * 9);
+      cam.lookAt(p.x, 1.2 - side * 2, p.z);
+    }
     if (mine && e.key === "8") {
       follow = -1;
       manual = false;
@@ -700,7 +712,7 @@ yard(seed, theme).then((s) => {
       manual = false;
       const bay = s.pit.bays.find((b) => !b.start) || s.pit.bays[0];
       cam.position.set(-bay.dir * 20, 2.1, bay.railZ + 6);
-      cam.lookAt(-bay.dir * 28, 1.45, bay.railZ);
+      cam.lookAt(-bay.dir * 35, 1.45, bay.railZ);
     }
     if (mine && e.key === "7" && !e.repeat) {
       follow = -1;
@@ -869,7 +881,7 @@ yard(seed, theme).then((s) => {
         }
       }
       lamp.position.copy(cam.position);
-      lamp.intensity=Math.abs(cam.position.x)>37?85:410;
+      lamp.intensity = Math.abs(cam.position.x) > 37 ? 85 : 410;
       lamp.position.addScaledVector(cam.getWorldDirection(V()), 5);
     }
     sky.position.copy(cam.position);

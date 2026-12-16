@@ -102,12 +102,13 @@ export function workings({
       }
     }
     const dir = i % 2 ? -1 : 1,
-      origin = -dir * 33,
+      origin = -dir * 41,
       railZ = z + 15;
     for (let j = 0; j < 3; j++) {
       const c = lock(
         dynamic(origin + dir * j * 4.2, 1.14, railZ, 3, 2, 1.9, 820, "cart"),
       );
+      if (dir < 0) c.B.setRotation({ x: 0, y: 1, z: 0, w: 0 }, true);
       train.push(c);
     }
     bays.push({
@@ -137,7 +138,102 @@ export function workings({
           (p) => p.bay === bay && Math.abs(p.x - o.base.x) < 0.55,
         )),
     );
+  // Two parallel roads connected by return curves beyond the last crosscuts.
+  const main = [],
+    haul = [];
+  for (const side of [1, -1]) {
+    for (let k = 0; k < 918; k++)
+      main.push({ x: 25 * side, z: side > 0 ? 10 - k : -908 + k });
+    for (let k = 0; k < 79; k++) {
+      const a = (k * Math.PI) / 79;
+      main.push({
+        x: side * 25 * Math.cos(a),
+        z: (side > 0 ? -908 : 10) - side * 25 * Math.sin(a),
+      });
+    }
+  }
+  for (const side of [1, -1])
+    for (let k = 0; k < 9; k++) {
+      const cursor =
+        (side > 0 ? 0 : 997) + (side > 0 ? 1 : 846) + k * 100 * side;
+      const p = main[cursor],
+        o = dynamic(p.x, 1.14, p.z, 3, 2, 1.9, 820, "cart");
+      o.mainline = true;
+      o.cursor = cursor;
+      o.B.enableCcd(true);
+      o.B.setRotation(
+        { x: 0, y: side * Math.SQRT1_2, z: 0, w: Math.SQRT1_2 },
+        true,
+      );
+      haul.push(o);
+    }
+  function guide(o, path, bay, time) {
+    if (o.derailed) return;
+    const p = o.B.translation(),
+      v = o.B.linvel(),
+      n = path.length;
+    let best = Infinity,
+      next = o.cursor;
+    for (let d = -2; d <= 3; d++) {
+      const i = (o.cursor + d + n) % n,
+        q = path[i],
+        dist = Math.hypot(q.x - p.x, q.z - p.z);
+      if (dist < best) {
+        best = dist;
+        next = i;
+      }
+    }
+    if (best > 1.7 || p.y > 1.7) {
+      o.derailed = true;
+      return;
+    }
+    o.cursor = next;
+    const q = path[next],
+      a = path[(next + n - 1) % n],
+      b = path[(next + 1) % n],
+      theta = Math.atan2(b.z - a.z, b.x - a.x),
+      tx = Math.cos(theta),
+      tz = Math.sin(theta),
+      err = (p.x - q.x) * tz - (p.z - q.z) * tx;
+    if (q.bay && q.x * q.bay.dir >= -q.bay.split && !bay.splitAt)
+      bay.splitAt = time;
+    if (q.bay && q.bay !== bay) o.crossed = true;
+    const rot = o.B.rotation(),
+      yaw = Math.atan2(
+        2 * (rot.w * rot.y + rot.x * rot.z),
+        1 - 2 * (rot.y * rot.y + rot.z * rot.z),
+      ),
+      angle = -theta - yaw;
+    o.B.applyTorqueImpulse(
+      V(
+        0,
+        Math.max(
+          -85,
+          Math.min(85, 320 * Math.sin(angle) - 38 * o.B.angvel().y),
+        ),
+        0,
+      ),
+      true,
+    );
+    const speed = q.bay
+      ? 14
+      : o.mainline && Math.abs(tz) > 0.999
+        ? tz < 0
+          ? 18
+          : 12
+        : 10;
+    o.B.applyImpulse(
+      V(
+        tx * speed - tz * err * 8 - v.x,
+        0,
+        tz * speed + tx * err * 8 - v.z,
+      ).multiplyScalar(180),
+      true,
+    );
+  }
   function tick(time) {
+    for (const o of haul) guide(o, main, null, time);
+
     for (const bay of bays) {
       const { z, x, dir, train, pieces } = bay;
       if (!bay.start) {
@@ -150,65 +246,7 @@ export function workings({
           o.B.setLinvel(V(dir * 14, 0, 0), true);
         }
       }
-      train.forEach((o, j) => {
-        if (o.derailed) return;
-        const path = paths[j],
-          p = o.B.translation(),
-          v = o.B.linvel(),
-          n = path.length;
-        let best = Infinity,
-          next = o.cursor;
-        for (let d = -2; d <= 3; d++) {
-          const i = (o.cursor + d + n) % n,
-            q = path[i],
-            dist = Math.hypot(q.x - p.x, q.z - p.z);
-          if (dist < best) {
-            best = dist;
-            next = i;
-          }
-        }
-        if (best > 1.7 || p.y > 1.7) {
-          o.derailed = true;
-          return;
-        }
-        o.cursor = next;
-        const q = path[next],
-          a = path[(next + n - 1) % n],
-          b = path[(next + 1) % n],
-          theta = Math.atan2(b.z - a.z, b.x - a.x),
-          tx = Math.cos(theta),
-          tz = Math.sin(theta),
-          err = (p.x - q.x) * tz - (p.z - q.z) * tx;
-        if (q.bay && q.x * q.bay.dir >= -q.bay.split && !bay.splitAt)
-          bay.splitAt = time;
-        if (q.bay && q.bay !== bay) o.crossed = true;
-        const rot = o.B.rotation(),
-          yaw = Math.atan2(
-            2 * (rot.w * rot.y + rot.x * rot.z),
-            1 - 2 * (rot.y * rot.y + rot.z * rot.z),
-          ),
-          angle = -theta + (dir < 0 ? Math.PI : 0) - yaw;
-        o.B.applyTorqueImpulse(
-          V(
-            0,
-            Math.max(
-              -85,
-              Math.min(85, 320 * Math.sin(angle) - 38 * o.B.angvel().y),
-            ),
-            0,
-          ),
-          true,
-        );
-        const speed = q.bay ? 14 : 10;
-        o.B.applyImpulse(
-          V(
-            tx * speed - tz * err * 8 - v.x,
-            0,
-            tz * speed + tx * err * 8 - v.z,
-          ).multiplyScalar(180),
-          true,
-        );
-      });
+      train.forEach((o, j) => guide(o, paths[j], bay, time));
       if (!pieces.length || time - bay.start < bay.delay) continue;
       if (bay.blast) {
         for (const o of pieces) {
@@ -253,5 +291,5 @@ export function workings({
       }
     }
   }
-  return { bays, tick, paths };
+  return { bays, tick, paths, main, haul };
 }
