@@ -241,6 +241,33 @@ export async function freight(seed) {
       leaf.angle = Math.atan2(2 * rel.w * rel.y, 1 - 2 * rel.y * rel.y);
     }
   }
+  const lashings = [];
+  function secure(base, top) {
+    for (const side of [-1, 1])
+      for (const sign of [-1, 1]) {
+        const a = v(sign * 2.94, -1.2, side * 1.24),
+          b = v(-sign * 2.94, 1.2, side * 1.24),
+          length = Math.hypot(5.88, 5.01);
+        const joint = world.createImpulseJoint(
+          R.JointData.rope(length + 0.025, a, b),
+          base.B,
+          top.B,
+          true,
+        );
+        joint.setContactsEnabled(true);
+        lashings.push({
+          base,
+          top,
+          a,
+          b,
+          length,
+          joint,
+          wear: 0,
+          limit: 0.045 + 0.09 * abs(sin(seed + lashings.length)),
+        });
+      }
+    return top;
+  }
   // Two nearly beam-wide rows. Empty boxes can skid under sustained tyre force.
   for (const z of [38, -58])
     for (let i = -3; i <= 3; i++) {
@@ -249,8 +276,8 @@ export async function freight(seed) {
       o.push = true;
       barriers.push(o);
       if (i === 0 || i === (z > 0 ? 1 : -1)) {
-        container(x, 3.92, z, 2020, 0.39);
-        if (!i) container(x, 6.53, z, 2020, 0.39);
+        const mid = secure(o, container(x, 3.92, z, 2020, 0.39));
+        if (!i) secure(mid, container(x, 6.53, z, 2020, 0.39));
       }
     }
   for (const [i, z] of [81, 0, -81].entries()) {
@@ -272,6 +299,29 @@ export async function freight(seed) {
         joint.setContactsEnabled(true);
         o.lines.push({ anchor, corner, joint });
       }
+    // Cylindrical freight stowed athwart the long axis rolls towards the doors.
+    for (let k = 0; k < 4; k++) {
+      const B = dynamic(x + 2.25 - k * 1.27, 7.08, z),
+        radius = [0.49, 0.55, 0.46][i];
+      B.setRotation(
+        new Quaternion().setFromAxisAngle(v(1, 0, 0), Math.PI / 2),
+        true,
+      );
+      world.createCollider(
+        R.ColliderDesc.cylinder(0.94, radius)
+          .setMass([146, 325, 112][i])
+          .setFriction(0.26),
+        B,
+      );
+      cargo.push({
+        B,
+        parent: o,
+        kind: ["pipe", "coil", "reel"][i],
+        radius,
+        w: radius * 2,
+        d: 1.88,
+      });
+    }
     cranes.push(o);
   }
   function release(o) {
@@ -323,10 +373,21 @@ export async function freight(seed) {
     );
     ship.setNextKinematicTranslation(v(-roll * 6, heave, 0));
     if (stepId % 2 === 0)
-      water.step(dt * 2, roll, pitch, (x, z) => {
-        const wave = height(x, z);
-        return wave + Math.max(0, wave) * 0.75 - 11 - probe.y;
-      });
+      water.step(
+        dt * 2,
+        roll,
+        pitch,
+        (x, z) => {
+          const wave = height(x, z);
+          return (
+            wave +
+            Math.max(0, wave) * (1.48 + 0.42 * Math.min(time / 35, 1)) -
+            10 -
+            probe.y
+          );
+        },
+        cargo,
+      );
   }
   let stepId = 0;
   function step(input = null) {
@@ -337,10 +398,50 @@ export async function freight(seed) {
     q.copy(ship.rotation());
     inv.copy(q).invert();
     for (const o of cranes) if (time >= o.dropAt) release(o);
+    for (const l of lashings) {
+      if (l.broken) continue;
+      const anchor = (o, p) =>
+        p.clone().applyQuaternion(o.B.rotation()).add(o.B.translation());
+      const strain =
+        anchor(l.base, l.a).distanceTo(anchor(l.top, l.b)) - l.length;
+      l.wear += dt * max(0, strain - 0.013) * (1 + abs(roll) * 15);
+      if (l.wear > l.limit || strain > 0.19) {
+        world.removeImpulseJoint(l.joint, true);
+        l.broken = true;
+      }
+    }
     const threats = [];
     for (const o of cargo) {
       if (o.leaves) doors(o);
       o.p = local(o.B);
+      if (o.parent && !o.released) {
+        const relative = v()
+          .copy(o.B.translation())
+          .sub(o.parent.B.translation())
+          .applyQuaternion(
+            new Quaternion().copy(o.parent.B.rotation()).invert(),
+          );
+        if (relative.x > 3.35) o.released = true;
+        else continue;
+      }
+      if (o.p.y > 0 && o.p.y < 1.55) {
+        const { x, z } = o.p,
+          H = water.sample(x, z);
+        if (H > 0.035) {
+          const a = water.index(x, z),
+            k = dt * min(o.B.mass(), 550) * H;
+          o.B.applyImpulse(
+            v(
+              clamp(water.dx[a] * 62, 4),
+              o.kind === "crate" ? 6 : 1,
+              clamp(water.dz[a] * 62, 4),
+            )
+              .multiplyScalar(k)
+              .applyQuaternion(q),
+            true,
+          );
+        }
+      }
       if (!o.push && o.p.y > -1 && o.p.y < 5) threats.push(o);
     }
     for (const b of boxes)
@@ -479,6 +580,7 @@ export async function freight(seed) {
     world,
     cranes,
     barriers,
+    lashings,
     unlock,
     release,
     water,

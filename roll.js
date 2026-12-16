@@ -280,26 +280,153 @@ function fittings() {
     }
   }
 }
-function deckWater({ nx, nz, depth }) {
+function deckWater(s) {
+  const { nx, nz, depth, foam, jets } = s.water;
   const g = new T.PlaneGeometry(52, 280, nx - 1, nz - 1).rotateX(-PI / 2);
   g.setAttribute("depthM", new T.BufferAttribute(depth, 1));
+  g.setAttribute("froth", new T.BufferAttribute(foam, 1));
   const m = new T.Mesh(
     g,
     new T.ShaderMaterial({
-      uniforms: { t: clock },
+      uniforms: { t: clock, storm: water.material.uniforms.light },
       transparent: true,
       depthWrite: false,
-      vertexShader: `attribute float depthM; varying vec3 deck;varying float level;void main(){level=depthM;deck=position;deck.y=level+.028;gl_Position=projectionMatrix*modelViewMatrix*vec4(deck,1.);}`,
+      side: T.DoubleSide,
+      vertexShader: `attribute float depthM,froth;uniform float t;varying vec3 deck,world;varying float level,air;
+ void main(){level=depthM;air=froth;deck=position;deck.y=.012+level+min(level*.27,.08)*sin(position.x*2.+t*4.)*cos(position.z*1.6-t*3.);world=(modelMatrix*vec4(deck,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);}`,
       fragmentShader:
         noise +
-        `uniform float t;varying vec3 deck;varying float level;
- void main(){if(level<.003)discard;float n1=fb(deck.xz*vec2(.8,1.9)+vec2(t*.61,t*.27));float crest=smoothstep(.51,.88,n1+.13*smoothstep(.1,.4,level));vec3 col=mix(vec3(.043,.144,.195),vec3(.43,.61,.68),n1);col=mix(col,vec3(.89,.96,1.),crest);gl_FragColor=vec4(col,smoothstep(.003,.045,level)*(.36+crest*.46));
+        `uniform float t,storm;varying vec3 deck,world;varying float level,air;
+ void main(){if(level<.007)discard;
+ vec2 p=deck.xz;float chop=fb(p*vec2(1.2,2.8)+vec2(t*.9,-t*.52));float ripple=n(p*7.+t*1.9);
+ vec3 N=normalize(cross(dFdx(world),dFdy(world)));N=normalize(N+vec3(chop-.5,0.,ripple-.5)*.46);
+ vec3 eye=normalize(cameraPosition-world);float fresnel=pow(1.-abs(dot(N,eye)),3.);
+ vec3 R=reflect(-eye,N);float glint=pow(max(dot(R,normalize(vec3(-.65,1.,-.56))),0.),64.);
+ float lip=(1.-smoothstep(.025,.135,level))*smoothstep(.008,.04,level);
+ float bubbles=smoothstep(.72,1.13,chop+.23*air+.22*lip+.16*ripple);
+ vec3 c=mix(vec3(.012,.096,.112),vec3(.28,.48,.57),fresnel+.25*chop)+glint*.85;
+ c=mix(c,vec3(.78,.92,.97),bubbles)+storm*.11;
+ gl_FragColor=vec4(c,smoothstep(.007,.035,level)*min(.97,.37+level*1.4+fresnel*.35+bubbles*.53));
  #include <colorspace_fragment>
  }`,
     }),
   );
   hull.add(m);
-  return g.attributes.depthM;
+  // A crest ribbon joins adjacent intake columns, from outboard to impact.
+  const curtain = new T.BufferGeometry(),
+    vertices = new T.BufferAttribute(new Float32Array(2 * nz * 13 * 3), 3),
+    strength = new T.BufferAttribute(new Float32Array(2 * nz * 13), 1),
+    indices = [];
+  for (let side = 0; side < 2; side++)
+    for (let j = 1; j < nz; j++)
+      for (let k = 1; k <= 12; k++) {
+        const a = (side * nz + j) * 13 + k;
+        indices.push(a - 14, a - 1, a, a - 14, a, a - 13);
+      }
+  curtain.setAttribute("position", vertices);
+  curtain.setAttribute("power", strength);
+  curtain.setIndex(indices);
+  const breaker = new T.Mesh(
+    curtain,
+    new T.ShaderMaterial({
+      uniforms: { t: clock },
+      side: T.DoubleSide,
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `attribute float power;varying float load;varying vec3 p;void main(){load=power;p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:
+        noise +
+        `uniform float t; varying float load;varying vec3 p;void main(){if(load<.18)discard;float f=fb(vec2(abs(p.x)*.67+t*3.,p.z*.92)+p.y*.6);float mask=smoothstep(.2,1.2,load)*smoothstep(.32,.73,f);vec3 col=mix(vec3(.042,.19,.24),vec3(.81,.91,.96),smoothstep(.35,.8,f));gl_FragColor=vec4(col,.66*mask);
+#include <colorspace_fragment>
+}`,
+    }),
+  );
+  breaker.frustumCulled = false;
+  hull.add(breaker);
+  function crestRibbon() {
+    strength.array.fill(0);
+    for (const { side, z, height, power } of jets) {
+      const start = (z + 140 + (side > 0 ? nz : 0)) * 13;
+      for (let k = 0; k <= 12; k++) {
+        const f = k / 12;
+        vertices.setXYZ(
+          start + k,
+          side * (27 - (7 + Math.floor(power)) * f),
+          0.18 +
+            4 *
+              f *
+              (1 - f) *
+              (height + 1.05 + power * 0.42 + 0.38 * sin(s.time * 5 + z)) +
+            0.28 * sin(z * 3 + f * 6 + s.time * 7),
+          z,
+        );
+        strength.setX(start + k, power);
+      }
+    }
+    // Do not stretch the last live strip back to the mesh origin.
+    for (let j = 0; j < 2 * nz; j++) {
+      const a = j * 13;
+      if (strength.getX(a)) continue;
+      const b = strength.getX(a + 13) ? a + 13 : a - 13;
+      if (!strength.getX(b)) continue;
+      for (let k = 0; k <= 12; k++)
+        vertices.setXYZ(
+          a + k,
+          vertices.getX(b + k),
+          vertices.getY(b + k) * 0.8,
+          (j % nz) - 140,
+        );
+    }
+    vertices.needsUpdate = strength.needsUpdate = true;
+  }
+  // Ballistic droplet sheets cross the rail and land at the solver's intake cells.
+  const spray = new T.BufferGeometry(),
+    pos = new T.BufferAttribute(new Float32Array(3 * 26000), 3);
+  spray.setAttribute("position", pos);
+  const cloud = new T.Points(
+    spray,
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `void main(){vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=clamp(49./max(1.,-p.z),1.,12.);}`,
+      fragmentShader: `void main(){float a=length(gl_PointCoord-.5);gl_FragColor=vec4(.83,.94,1.,.36*(1.-smoothstep(.06,.5,a)));}`,
+    }),
+  );
+  cloud.frustumCulled = false;
+  hull.add(cloud);
+  return () => {
+    crestRibbon();
+    g.attributes.depthM.needsUpdate = g.attributes.froth.needsUpdate = true;
+    let i = 0;
+    for (const { side, z, height, power } of jets)
+      for (let k = 0; k < 44; k++) {
+        const f = (s.time * 0.93 + k * 0.618 + z * 0.371 + 100) % 1,
+          j = sin(k * 73 + z * 11),
+          h = height + 1.1 + power * 0.48;
+        pos.setXYZ(
+          i++,
+          side * (27 - (7 + Math.floor(power) + j) * f),
+          0.25 + 4 * f * (1 - f) * (h + j * 0.74),
+          z + 0.83 * cos(k * 17) + j * f,
+        );
+      }
+    for (const car of s.cars) {
+      const { x, z } = car.p,
+        H = s.water.sample(x, z);
+      if (H < 0.03 || car.out || car.finish) continue;
+      for (let k = 0; k < 110; k++) {
+        const f = (s.time * 2 + k * 0.618) % 1;
+        pos.setXYZ(
+          i++,
+          x + (k % 2 ? 1 : -1) * (1 + f * 1.1),
+          H + f * (1 - f) * Math.min(5, H * 13) * (1 + sin(k) * 0.48),
+          z - 1.4 + f * 4 + cos(k * 18),
+        );
+      }
+    }
+    spray.setDrawRange(0, i);
+    pos.needsUpdate = true;
+  };
 }
 function setup(s) {
   fittings();
@@ -353,7 +480,61 @@ function setup(s) {
       };
     }
   }
+  // Fairleads, mooring drums, scuppers and emergency boats.
+  for (const side of [-1, 1]) {
+    for (const z of [-130, 117]) {
+      const x = side * 20;
+      part(hull, x, 0.24, z, 4.5, 0.48, 3.4, steel, rounded);
+      part(hull, x, 1.37, z, 2.12, 3, 2.12, dark, tube, 0, PI / 2);
+      for (let i = -7; i <= 7; i++)
+        part(
+          hull,
+          x + i * 0.18,
+          1.37,
+          z,
+          2.22,
+          0.155,
+          2.22,
+          0x947557,
+          tube,
+          0,
+          PI / 2,
+        );
+      for (const a of [-1, 1]) {
+        part(
+          hull,
+          x + a * 1.51,
+          1.37,
+          z,
+          2.49,
+          0.16,
+          2.49,
+          yellow,
+          tube,
+          0,
+          PI / 2,
+        );
+        part(hull, x + a * 1.9, 0.85, z, 0.5, 1.7, 1.5, steel);
+      }
+    }
+    for (let z = -127; z < 120; z += 5) {
+      part(hull, side * 20.9, 0.018, z, 0.51, 0.03, 1.62, dark);
+      for (let k = -4; k <= 4; k++)
+        part(hull, side * 20.9, 0.04, z + k * 0.17, 0.51, 0.035, 0.05, steel);
+    }
+    const x = side * 23;
+    part(hull, x, 6, 131, 3.2, 2.68, 9.6, 0xe95a1b, rounded);
+    part(hull, x, 7.35, 131, 2.48, 0.97, 5.2, white, rounded);
+    for (const a of [-1, 1]) {
+      part(hull, x + a * 1.26, 7.34, 131, 0.07, 0.48, 4, dark);
+      part(hull, x - side * 1.8, 7.6, 131 + a * 3, 0.38, 5, 0.42, white);
+      part(hull, x - side * 0.7, 10, 131 + a * 3, 2.7, 0.3, 0.4, white);
+      part(hull, x, 8.6, 131 + a * 3, 0.09, 2.8, 0.09, black);
+    }
+  }
   batch(hull);
+  for (const l of s.lashings)
+    l.mesh = part(scene, 0, 0, 0, 0.047, 1, 0.047, 0xd49a50, tube);
   for (const [i, o] of s.cargo.entries()) {
     const m = (o.obj = group()),
       c = colors[i % 5];
@@ -362,7 +543,31 @@ function setup(s) {
       m.add(o.shell);
       continue;
     }
-    if (o.kind === "cage") {
+    if (o.radius) {
+      const D = 2 * o.radius,
+        paint =
+          o.kind === "reel"
+            ? 0xac8052
+            : o.kind === "coil"
+              ? 0x647782
+              : 0x93432b;
+      part(m, 0, 0, 0, D, 1.88, D, paint, tube);
+      for (const sign of [-1, 1]) {
+        part(m, 0, sign * 0.941, 0, D * 0.69, 0.013, D * 0.69, black, tube);
+        for (let j = 0; j < 3; j++)
+          part(
+            m,
+            0,
+            sign * (0.91 - j * 0.22),
+            0,
+            D + 0.03,
+            0.048,
+            D + 0.03,
+            j ? steel : yellow,
+            tube,
+          );
+      }
+    } else if (o.kind === "cage") {
       const L = (o.door = group());
       for (const a of [-1, 1]) {
         part(m, 0, a * 1.53, 0, 3.5, 0.18, 7.3, c);
@@ -462,7 +667,7 @@ rain.frustumCulled = false;
 scene.add(rain);
 freight(seed).then((s) => {
   setup(s);
-  const washAttribute = deckWater(s.water);
+  const updateWash = deckWater(s);
   let craneIndex = 0;
   let follow = -1,
     manual = false,
@@ -497,6 +702,10 @@ freight(seed).then((s) => {
       s.release(
         follow === -3 ? s.cranes[craneIndex] : s.cranes.find((o) => !o.dropped),
       );
+    if (e.code === "KeyH") {
+      manual = false;
+      follow = -5;
+    }
     if (e.code === "KeyO") {
       manual = false;
       if (follow === -4) craneIndex = (craneIndex + 1) % 3;
@@ -557,7 +766,7 @@ freight(seed).then((s) => {
     sync(hull, s.ship);
     hull.updateMatrix();
     water.material.uniforms.deckInverse.value.copy(hull.matrix).invert();
-    washAttribute.needsUpdate = true;
+    updateWash();
     for (const o of [...s.cars, ...s.cargo]) {
       sync(o.obj, o.B);
       if (o.shell)
@@ -565,6 +774,15 @@ freight(seed).then((s) => {
           (leaf, i) => (o.shell.children[i].rotation.y = leaf.angle),
         );
       if (o.door) sync(o.door, o.lid);
+    }
+    for (const l of s.lashings) {
+      l.mesh.visible = !l.broken;
+      if (l.broken) continue;
+      const a = l.base.obj.localToWorld(l.a.clone()),
+        b = l.top.obj.localToWorld(l.b.clone());
+      l.mesh.position.lerpVectors(a, b, 0.5);
+      l.mesh.scale.y = a.distanceTo(b);
+      l.mesh.quaternion.setFromUnitVectors(v(0, 1, 0), b.sub(a).normalize());
     }
     for (const o of s.cranes)
       for (const l of o.lines) {
@@ -583,7 +801,33 @@ freight(seed).then((s) => {
           start.sub(bottom).normalize(),
         );
       }
-    if (follow === -4) {
+    if (follow === -5) {
+      const { depth, nx } = s.water;
+      let best = 0,
+        index = 0;
+      for (let i = 0; i < depth.length; i++) {
+        const x = (i % nx) - 26,
+          z = Math.floor(i / nx) - 140;
+        if (abs(x) < 18 && abs(z) < 107 && depth[i] > best) {
+          index = i;
+          best = depth[i];
+        }
+      }
+      const x = (index % nx) - 26,
+        z = Math.floor(index / nx) - 140;
+      if (!best) index = 140 * nx + 40;
+      if (!cam.userData.target || s.time - cam.userData.at > 4) {
+        cam.userData.target = v(x, 0.35, z);
+        cam.userData.at = s.time;
+      }
+      const p = cam.userData.target;
+      cam.position
+        .copy(p)
+        .add(v(-Math.sign(p.x) * 9, 3.1, 5))
+        .applyQuaternion(s.q)
+        .add(s.pos);
+      cam.lookAt(p.clone().applyQuaternion(s.q).add(s.pos));
+    } else if (follow === -4) {
       const m = s.cranes[craneIndex].obj;
       cam.position.copy(
         v(8, 0.7, 1.6).applyQuaternion(m.quaternion).add(m.position),
@@ -627,13 +871,17 @@ freight(seed).then((s) => {
     document.querySelector("span").textContent =
       (manual
         ? "DRIVING 01"
-        : follow === -3
-          ? "CRANE CAM"
-          : follow === -2
-            ? "PALLET CAM"
-            : follow < 0
-              ? "FREE CAMERA"
-              : "FOLLOW 0" + (follow + 1)) +
+        : follow === -5
+          ? "DECK WASH"
+          : follow === -4
+            ? "DOOR CAM"
+            : follow === -3
+              ? "CRANE CAM"
+              : follow === -2
+                ? "PALLET CAM"
+                : follow < 0
+                  ? "FREE CAMERA"
+                  : "FOLLOW 0" + (follow + 1)) +
       "　 /　 " +
       seed +
       "　 ·　 ROLL " +

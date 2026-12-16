@@ -15,4 +15,12 @@ for (let i = 0; i < 3600; i++) {
 assert(s.cranes.slice(1).some((c) => c.opening));
 console.log(s.cars.map((c) => c.finish));
 assert(s.cars.some((c) => c.finish));
+console.log(
+  "broken",
+  s.lashings.filter((l) => l.broken).length,
+  "released",
+  s.cargo.filter((o) => o.parent && o.released).length,
+);
+assert(s.lashings.some((l) => l.broken));
+assert(s.cargo.some((o) => o.parent && o.released));
 s.world.free();
