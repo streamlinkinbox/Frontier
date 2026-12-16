@@ -572,14 +572,30 @@ for (const side of [-1, 1]) {
 bell(0, 511, 93, 1);
 window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
+  if (e.code === "KeyM") {
+    controls.reset();
+    controls.target.set(-1980, -273, 1230);
+    camera.position.set(-2490, -165, 1070);
+    controls.update();
+    draw();
+    return;
+  }
   if (e.code === "KeyD" || e.code === "KeyP") {
     controls.reset();
+    if (e.code === "KeyM") {
+      controls.reset();
+      controls.target.set(-1980, -273, 1230);
+      camera.position.set(-2490, -165, 1070);
+      controls.update();
+      draw();
+      return;
+    }
     if (e.code === "KeyD") {
       controls.target.set(-1980, -207, 1030);
       camera.position.set(-1340, 431, 2890);
     } else {
-      controls.target.set(477, -390, 1370);
-      camera.position.set(855, -11, 1585);
+      controls.target.set(535, -112, 2120);
+      camera.position.set(947, 296, 2970);
     }
     controls.update();
     draw();

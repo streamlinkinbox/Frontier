@@ -100,42 +100,110 @@ export function approach({
   const map = new T.CanvasTexture(c);
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 8;
-  const pv = new T.InstancedMesh(
-    new T.BoxGeometry(65, 1.6, 34),
-    new T.MeshStandardMaterial({ map, roughness: 0.39, metalness: 0.19 }),
-    2 * 11 * 6 * 2,
-  );
-  const frame = new T.Object3D();
-  const pivots = [];
-  for (const s of [-1, 1])
-    for (let k = 0; k < 11; k++) {
-      const Z = 1370 + k * 415,
-        X = s * 477;
-      drum(X, -401, Z, 183, 2, 0x746d56);
-      for (let i = 0; i < 12; i++) {
-        const a = (i * Math.PI) / 6 + k * 0.12,
-          x = X + 143 * Math.cos(a),
-          z = Z + 143 * Math.sin(a);
-        drum(x, -399, z, 10, 3, steel);
-        drum(x, -386, z, 2.5, 24, zinc);
-        drum(x, -376, z, 4, 4, steel);
-        pivots.push(new T.Vector3(x, -374, z));
-      }
-      cabinet(X, -400, Z, 17, 23);
+  // One rigid solar collector on a common azimuth bearing and elevation axle.
+  const frame = new T.Object3D(),
+    collector = new T.Group(),
+    cradle = new T.Group();
+  cradle.position.set(535, -112, 2120);
+  pad.add(cradle);
+  cradle.add(collector);
+  const steelwork = new T.MeshStandardMaterial({
+    color: zinc,
+    metalness: 0.35,
+    roughness: 0.63,
+  });
+  const r = 253,
+    tiles = [];
+  for (let j = -12; j <= 12; j++)
+    for (let i = -6; i <= 6; i++) {
+      if (Math.hypot(Math.abs(i * 38) + 18.5, Math.abs(j * 19) + 9) > r)
+        continue;
+      tiles.push([i * 38, j * 19]);
     }
+  const pv = new T.InstancedMesh(
+    new T.BoxGeometry(37.7, 1.5, 18.7),
+    new T.MeshStandardMaterial({ map, roughness: 0.47, metalness: 0.16 }),
+    tiles.length,
+  );
+  tiles.forEach(([x, z], i) =>
+    pv.setMatrixAt(i, new T.Matrix4().makeTranslation(x, 3, z)),
+  );
+  collector.add(pv);
+  const beams = [];
+  function brace(a, b, w) {
+    const A = new T.Vector3(...a),
+      B = new T.Vector3(...b),
+      axis = B.clone().sub(A);
+    beams.push(
+      new T.Matrix4().compose(
+        A.lerp(B, 0.5),
+        new T.Quaternion().setFromUnitVectors(
+          new T.Vector3(0, 1, 0),
+          axis.normalize(),
+        ),
+        new T.Vector3(w, new T.Vector3(...a).distanceTo(B), w),
+      ),
+    );
+  }
+  for (let j = -12; j <= 12; j++) {
+    const z = j * 19,
+      x = Math.sqrt(r * r - z * z);
+    brace([-x, 1, z], [x, 1, z], 2.8);
+  }
+  for (let i = 0; i < 48; i++) {
+    const at = (d, h, k = i) => [
+      d * Math.cos((k * Math.PI) / 24),
+      h,
+      d * Math.sin((k * Math.PI) / 24),
+    ];
+    brace(at(r, 1), at(r, 1, i + 1), 4);
+    brace(at(160, -14), at(160, -14, i + 1), 2);
+    brace(at(13, -19), at(160, -14), 2.5);
+    brace(at(160, -14), at(r, 1), 2.5);
+    brace(at(160, -14), at(140, 1), 2);
+  }
+  const truss = new T.InstancedMesh(
+    new T.BoxGeometry(),
+    steelwork,
+    beams.length,
+  );
+  beams.forEach((m, i) => truss.setMatrixAt(i, m));
+  collector.add(truss);
+  // Tilt about a horizontal shaft behind the face, so the support stays clear at noon.
+  collector.children.forEach((o) => (o.position.y += 92));
+  const hub = new T.Mesh(new T.CylinderGeometry(16, 16, 92, 32), steelwork);
+  hub.position.y = 46;
+  collector.add(hub);
+  const axle = new T.Mesh(new T.CylinderGeometry(10, 10, 158, 32), steelwork);
+  axle.rotation.z = Math.PI / 2;
+  cradle.add(axle);
+  for (const s of [-1, 1]) {
+    const fork = new T.Mesh(new T.BoxGeometry(17, 110, 26), steelwork);
+    fork.position.set(s * 62, -55, 0);
+    cradle.add(fork);
+  }
+  drum(535, -394, 2120, 128, 14, steel);
+  drum(535, -306, 2120, 47, 164, trim);
+  drum(535, -222, 2120, 82, 14, steel);
+  for (let i = 0; i < 12; i++) {
+    const t = (i * Math.PI) / 6;
+    beam(
+      535 + 115 * Math.cos(t),
+      -387,
+      2120 + 115 * Math.sin(t),
+      535 + 46 * Math.cos(t),
+      -258,
+      2120 + 46 * Math.sin(t),
+      7,
+      zinc,
+    );
+  }
+  cabinet(535, -400, 2260, 32, 23);
   pad.userData.track = (direction) => {
     const n = direction.clone().normalize();
-    frame.rotation.set(Math.acos(n.y), Math.atan2(n.x, n.z), 0, "YXZ");
-    pivots.forEach((p, i) => {
-      frame.position.copy(p).addScaledVector(n, 2);
-      frame.updateMatrix();
-      pv.setMatrixAt(i, frame.matrix);
-    });
-    pv.instanceMatrix.needsUpdate = true;
-    pv.computeBoundingSphere();
+    cradle.rotation.y = Math.atan2(n.x, n.z);
+    collector.rotation.x = Math.acos(n.y);
   };
-  pv.receiveShadow = true;
-  pad.add(pv);
   // Tapered towers and a twisted, swept airfoil loft for each rotor.
   const tower = new T.CylinderGeometry(8, 17, 485, 32);
   batches.set(tower, []);
@@ -182,7 +250,7 @@ export function approach({
   const hubs = [];
   for (const s of [-1, 1])
     for (let j = 0; j < 7; j++) {
-      const x = s * (963 + 95 * (j % 2)),
+      const x = s * ((j === 2 && s === 1 ? 1390 : 963) + 95 * (j % 2)),
         z = 993 + j * 774;
       drum(x, -397, z, 45, 9, zinc);
       put(tower, x, -151, z, 1, 1, 1, ivory);

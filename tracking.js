@@ -51,31 +51,77 @@ export function tracking({
         ),
       );
     const center = new T.Vector3(x, y, z);
+    // A continuous slew rail with bogies and a pair of triangulated elevation cheeks.
+    const local = (u, h, v) =>
+      new T.Vector3(u, h, v).multiplyScalar(r).applyQuaternion(yaw).add(center);
+    const strut = (a, b, w, c) =>
+      beam(...a.toArray(), ...b.toArray(), w * r, c);
+    disc(x, -391 + 0.54 * r, z, 0.49 * r, 0.044 * r, dark);
+    disc(x, -391 + 0.59 * r, z, 0.51 * r, 0.045 * r, steel);
+    for (let i = 0; i < 32; i++) {
+      const a = (i * Math.PI) / 16,
+        b = a + Math.PI / 16;
+      const circum = (t, d, h) =>
+        new T.Vector3(
+          x + r * d * Math.cos(t),
+          -391 + h * r,
+          z + r * d * Math.sin(t),
+        );
+      for (const h of [0.44, 0.47, 0.5])
+        strut(circum(a, 0.48, h), circum(b, 0.48, h), 0.006, silver);
+      strut(circum(a, 0.48, 0.43), circum(a, 0.48, 0.5), 0.006, steel);
+      if (i % 2 === 0) {
+        strut(circum(a, 0.34, 0.29), circum(a, 0.47, 0.44), 0.024, steel);
+        strut(circum(a, 0.49, 0.02), circum(a, 0.34, 0.32), 0.037, white);
+      }
+    }
+    disc(x, -391 + r * 0.43, z, r * 0.49, 3, silver);
+    ladder(x, -388, z + r * 0.49, 0.43 * r);
+    cabinet(x, -398, z + r * 0.38, 24, 24);
+    const axis = new T.Vector3(1, 0, 0).applyQuaternion(yaw);
+    rod(local(-0.45, 0, 0), local(0.45, 0, 0), 0.096, dark);
     for (const s of [-1, 1]) {
-      const mount = new T.Vector3(s * 0.28 * r, 0, 0)
-        .applyQuaternion(yaw)
-        .add(center);
-      beam(
-        mount.x,
-        -391 + 0.56 * r,
-        mount.z,
-        mount.x,
-        y,
-        mount.z,
-        0.115 * r,
-        white,
-      );
-      put(
-        pipe,
-        mount.x,
-        y,
-        mount.z,
-        r * 0.21,
-        r * 0.2,
-        r * 0.21,
+      const mount = local(0.335 * s, 0, 0);
+      for (const a of [-1, 1]) {
+        const base = local(0.335 * s, -0.51, 0.29 * a);
+        strut(base, mount, 0.073, white);
+        strut(base, local(0.335 * s, -0.24, 0), 0.033, silver);
+        strut(base, local(-0.335 * s, -0.51, 0.29 * a), 0.046, steel);
+      }
+      strut(local(0.335 * s, -0.51, 0), mount, 0.052, steel);
+      for (const [d, radius, c] of [
+        [0.335, 0.235, steel],
+        [0.39, 0.19, white],
+        [0.425, 0.128, dark],
+        [0.46, 0.08, silver],
+      ])
+        put(
+          pipe,
+          ...local(s * d, 0, 0).toArray(),
+          r * radius,
+          r * 0.056,
+          r * radius,
+          c,
+          axis,
+        );
+      // Load path from the axle into the dish backing ring.
+      for (const a of [-1, 1])
+        rod(
+          local(0.19 * s, 0, 0),
+          point((s === 1 ? 0 : Math.PI) + (a * Math.PI) / 3, 0.32, -0.246),
+          0.038,
+          white,
+        );
+    }
+    for (let i = 0; i < 24; i++) {
+      const a = (i * Math.PI) / 12;
+      rod(
+        point(a, 0.32, -0.246),
+        point(a + Math.PI / 12, 0.32, -0.246),
+        0.032,
         steel,
-        new T.Vector3(1, 0, 0).applyQuaternion(yaw),
       );
+      rod(point(a, 0.32, -0.246), point(a, 0.32), 0.018, silver);
     }
     const mesh = new T.Mesh(bowl, face);
     mesh.scale.setScalar(r);
