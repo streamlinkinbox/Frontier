@@ -1,3 +1,5 @@
+import { dishBase } from "./tracking.js";
+import { flight } from "./flight.js";
 import { masts } from "./communications.js";
 let towerIndex = -1;
 import { launchpad } from "./launchpad.js";
@@ -13,14 +15,15 @@ const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(37, 1, 1, 50000);
 camera.position.set(175, -194, 1030);
 const controls = new OrbitControls(camera, canvas);
-controls.minDistance = 330;
+controls.minDistance = 4;
 controls.maxDistance = 6500;
-controls.maxPolarAngle = 1.86;
+controls.maxPolarAngle = Math.PI - 0.02;
 controls.enablePan = false;
 controls.minZoom = 0.5;
 controls.maxZoom = 6;
 controls.addEventListener("change", draw);
-canvas.ondblclick = () => controls.reset();
+canvas.ondblclick = () =>
+  window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyX" }));
 function draw() {
   renderer.shadowMap.needsUpdate = true;
   pad.visible = controls.target.y !== -218;
@@ -572,7 +575,24 @@ for (const side of [-1, 1]) {
   bell(side * 17, 511, 67, 1);
 }
 bell(0, 511, 93, 1);
+function dishView(close = false) {
+  camera.zoom = 1;
+  camera.updateProjectionMatrix();
+  controls.target.copy(dishBase);
+  controls.target.y += close ? 56 : 64;
+  camera.position.copy(dishBase);
+  camera.position.x += close ? 68 : -45;
+  camera.position.y += close ? 55 : 51;
+  camera.position.z += close ? 74 : 248;
+  controls.update();
+  draw();
+}
+flight(camera, controls, canvas, draw);
 window.addEventListener("keydown", (e) => {
+  if (e.code === "KeyX") {
+    controls.reset();
+    return;
+  }
   if (e.repeat) return;
   if (e.code === "KeyF") {
     controls.reset();
@@ -589,8 +609,7 @@ window.addEventListener("keydown", (e) => {
   }
   if (e.code === "KeyM") {
     controls.reset();
-    controls.target.set(-2150, -200, 1180);
-    camera.position.set(-2540, -125, 1660);
+    dishView(true);
     controls.update();
     draw();
     return;
@@ -598,8 +617,7 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "KeyD" || e.code === "KeyP") {
     controls.reset();
     if (e.code === "KeyD") {
-      controls.target.set(-2210, -193, 1240);
-      camera.position.set(-2210, 515, 2800);
+      dishView();
     } else {
       controls.target.set(535, -112, 2120);
       camera.position.set(947, 296, 2970);
@@ -707,6 +725,7 @@ window.addEventListener("keydown", (e) => {
   draw();
 });
 resize();
+dishView();
 canvas.dataset.ready = "yes";
 
 let last = 0;
