@@ -1,6 +1,5 @@
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import photo from "./shuttle-reference.png";
 const renderer = new T.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setClearColor(0x17191c);
@@ -32,34 +31,9 @@ window.addEventListener("resize", resize);
 const key = new T.DirectionalLight(0xfff6ee, 2);
 key.position.set(4, 6, 3);
 scene.add(key, new T.HemisphereLight(0xffffff, 0xbcbcc6, 1.5));
-const texture = new T.TextureLoader().load(photo, () => {
-  draw();
-  canvas.dataset.ready = "yes";
-});
-texture.colorSpace = T.SRGBColorSpace;
-// Project the visible finish only onto forward-facing surfaces. Hidden faces use plain paint.
-const paint = new T.MeshStandardMaterial({ color: 0xe1dad3, roughness: 0.68 });
-paint.onBeforeCompile = (s) => {
-  s.uniforms.reference = { value: texture };
-  s.vertexShader =
-    "varying vec3 projection;\n" +
-    s.vertexShader.replace(
-      "#include <begin_vertex>",
-      `#include <begin_vertex>
-projection=vec3(position.x/285.+.5,position.y/526.+.5,normal.z);`,
-    );
-  s.fragmentShader =
-    "uniform sampler2D reference; varying vec3 projection;\n" +
-    s.fragmentShader.replace(
-      "#include <opaque_fragment>",
-      `vec4 pigment=texture2D(reference,projection.xy);
-outgoingLight=mix(outgoingLight,pigment.rgb,.93*pigment.a*smoothstep(.0,.45,projection.z));
-#include <opaque_fragment>`,
-    );
-};
 // Cross sections in the cropped photograph: row, left, right, depth center, depth radius.
 // Depth is inferred. Ring winding runs around the longitudinal axis; cap both ends.
-function loft(name, rows, power = 1) {
+function loft(name, rows, power = 1, material = paint) {
   const vertices = [],
     faces = [],
     N = 80;
@@ -68,7 +42,7 @@ function loft(name, rows, power = 1) {
     for (let j = 0; j < N; j++) {
       const a = (j * Math.PI * 2) / N;
       vertices.push(
-        (l + r + (r - l) * curve(Math.cos(a))) / 2 - 142.5,
+        (l + r + (r - l) * curve(Math.cos(a))) / 2,
         263 - y,
         z + d * curve(Math.sin(a)),
       );
@@ -84,108 +58,297 @@ function loft(name, rows, power = 1) {
   g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
   g.setIndex(faces);
   g.computeVertexNormals();
-  const mesh = new T.Mesh(g, paint);
+  const mesh = new T.Mesh(g, material);
   mesh.name = name;
   scene.add(mesh);
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
 }
-loft("Tank", [
-  [0, 159, 161, 0, 1],
-  [4, 155, 165, 0, 5],
-  [14, 148, 172, 0, 12],
-  [34, 138, 182, 0, 22],
-  [57, 130, 190, 0, 30],
-  [88, 121, 199, 0, 39],
-  [107, 116, 202, 0, 43],
-  [157, 106, 207, 0, 50],
-  [350, 98, 208, 0, 55],
-  [420, 100, 205, 0, 52],
-  [465, 110, 194, 0, 42],
-]);
-loft("Left stack", [
-  [105, 114, 116, 0, 1],
-  [120, 108, 125, 0, 9],
-  [151, 100, 138, 0, 19],
-  [206, 76, 137, 0, 31],
-  [324, 73, 135, 0, 31],
-  [355, 67, 133, 0, 32],
-  [405, 60, 127, 0, 33],
-  [462, 57, 124, 0, 33],
-]);
-loft("Right stack", [
-  [100, 197, 200, 0, 2],
-  [115, 187, 211, 0, 12],
-  [142, 180, 218, 0, 19],
-  [204, 178, 239, 0, 31],
-  [342, 179, 243, 0, 32],
-  [408, 180, 246, 0, 33],
-  [460, 180, 246, 0, 33],
-]);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFSoftShadowMap;
+key.position.set(340, 420, 500);
+key.castShadow = true;
+Object.assign(key.shadow.camera, {
+  left: -310,
+  right: 310,
+  top: 310,
+  bottom: -310,
+  far: 1200,
+});
+key.shadow.camera.updateProjectionMatrix();
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.normalBias = 0.42;
+const rim = new T.DirectionalLight(0xddeaff, 1.15);
+rim.position.set(-4, 1, -2);
+scene.add(rim);
+const finish = (color, roughness = 0.62) =>
+  new T.MeshStandardMaterial({ color, roughness, side: T.DoubleSide });
+const paint = finish(0xeae4dd),
+  joint = finish(0x514c49),
+  glass = finish(0x151c20, 0.18),
+  edge = finish(0xbcb6b1);
+// Station dimensions measured from the tip, centered on the stack axis.
+const centered = (rows) => rows.map(([y, r, z = 0, d = r]) => [y, -r, r, z, d]);
 loft(
-  "Aft skirt",
-  [
-    [280, 85, 233, 0, 13],
-    [347, 69, 244, 0, 21],
-    [406, 36, 278, 0, 16],
-    [424, 25, 284, 0, 12],
-    [437, 22, 284, 0, 9],
-  ],
-  0.5,
+  "Tank",
+  centered([
+    [0, 0.6],
+    [2, 3.5],
+    [8, 9],
+    [18, 15.5],
+    [32, 23],
+    [49, 30],
+    [66, 35],
+    [88, 39],
+    [107, 42],
+    [155, 49],
+    [190, 51],
+    [421, 51],
+    [456, 47],
+    [468, 40],
+  ]),
 );
 loft(
+  "Tank joint",
+  centered([
+    [88, 39.25],
+    [89.4, 39.5],
+  ]),
+  1,
+  joint,
+);
+const body = loft(
   "Orbiter",
-  [
-    [130, 140, 142, 58, 1],
-    [136, 135, 148, 61, 7],
-    [152, 126, 154, 65, 15],
-    [165, 118, 161, 71, 23],
-    [185, 110, 166, 75, 29],
-    [204, 106, 169, 76, 32],
-    [265, 102, 171, 76, 35],
-    [380, 97, 172, 76, 38],
-    [407, 92, 181, 76, 42],
-    [454, 89, 187, 76, 46],
-    [488, 87, 189, 76, 45],
-    [511, 100, 170, 76, 34],
-  ],
-  0.88,
+  centered([
+    [130, 1, 49],
+    [132, 5, 51],
+    [137, 9, 58],
+    [144, 12, 60],
+    [152, 16, 63],
+    [160, 20, 68],
+    [170, 25, 73],
+    [183, 29, 76],
+    [200, 31, 77],
+    [224, 32, 78],
+    [285, 33, 78],
+    [378, 34, 78],
+    [395, 36, 78],
+    [423, 40, 78],
+    [455, 44, 78, 41],
+    [482, 45, 78, 40],
+    [502, 43, 78, 39],
+    [509, 39, 78, 37],
+    [511, 36, 78, 35],
+  ]),
 );
+// Fit glazing and joints to the actual triangles rather than floating flat panels.
+const ray = new T.Raycaster();
+ray.ray.direction.set(0, 0, -1);
+function surface(mesh, x, y) {
+  ray.ray.origin.set(x, 263 - y, 310);
+  const hit = ray.intersectObject(mesh, false)[0];
+  if (!hit) throw Error(`${mesh.name}: ${x},${y}`);
+  return hit.point.addScaledVector(hit.face.normal, 0.24);
+}
+function seam(points, r = 0.38, material = joint) {
+  const line = new T.CatmullRomCurve3(points);
+  scene.add(
+    new T.Mesh(new T.TubeGeometry(line, points.length * 4, r, 8), material),
+  );
+}
+function panel(mesh, side, rows, material) {
+  const v = [],
+    indices = [];
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12;
+    const [x, y, u, w] = rows[0].map((a, j) => a + (rows[1][j] - a) * t);
+    for (let j = 0; j <= 6; j++) {
+      const k = i * 7 + j;
+      v.push(
+        ...surface(
+          mesh,
+          side * (x + ((u - x) * j) / 6),
+          y + ((w - y) * j) / 6,
+        ).toArray(),
+      );
+      if (i && j) indices.push(k - 8, k - 7, k, k - 8, k, k - 1);
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(v, 3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  scene.add(new T.Mesh(g, material));
+}
+for (const s of [-1, 1]) {
+  function pair(name, rows, p = 1, m = paint) {
+    return loft(
+      name,
+      rows.map(([y, l, r, z, d]) => [
+        y,
+        s === 1 ? l : -r,
+        s === 1 ? r : -l,
+        z,
+        d,
+      ]),
+      p,
+      m,
+    );
+  }
+  const booster = pair("Side stack", [
+    [103, 52, 54, 0, 1],
+    [109, 48, 58, 0, 5],
+    [126, 43, 65, 0, 11],
+    [150, 39, 73, 0, 17],
+    [183, 35, 83, 0, 24],
+    [206, 32, 86, 0, 27],
+    [350, 32, 86, 0, 27],
+    [455, 32, 86, 0, 27],
+    [472, 34, 84, 0, 25],
+  ]);
+  pair(
+    "Rear flare",
+    [
+      [316, 53, 74, 0, 14],
+      [345, 51, 85, 0, 16],
+      [363, 51, 93, 0, 16],
+      [405, 51, 122, 0, 13],
+      [425, 51, 129, 0, 10],
+      [439, 51, 131, 0, 8],
+    ],
+    0.48,
+  );
+  const wing = pair(
+    "Delta wing",
+    [
+      [219, 18, 28, 62, 4],
+      [254, 16, 34, 62, 8],
+      [312, 16, 42, 62, 10],
+      [334, 16, 48, 62, 10],
+      [350, 16, 56, 62, 10],
+      [364, 16, 68, 62, 10],
+      [397, 16, 103, 62, 9],
+      [414, 16, 117, 62, 8],
+      [430, 16, 127, 62, 8],
+      [449, 16, 134, 62, 7],
+      [467, 16, 138, 62, 6],
+      [470, 16, 138, 62, 5],
+    ],
+    0.51,
+  );
+  pair(
+    "Elevon",
+    [
+      [469.8, 33, 129, 62, 5],
+      [489, 34, 118, 61, 4],
+      [492, 35, 116, 61, 3],
+    ],
+    0.32,
+    edge,
+  );
+  pair(
+    "Wingtip",
+    [
+      [431, 123, 126, 62, 2],
+      [450, 128, 135, 62, 4],
+      [469, 129, 139, 62, 5],
+      [488, 135, 140, 62, 3],
+      [509, 139, 140, 62, 1],
+    ],
+    0.65,
+  );
+  seam(
+    [
+      [32, 261],
+      [38, 312],
+      [44, 334],
+      [52, 350],
+      [64, 364],
+      [99, 397],
+      [113, 414],
+      [123, 430],
+      [130, 449],
+    ].map(([x, y]) => surface(wing, s * x, y)),
+    0.65,
+    edge,
+  );
+  seam(
+    [
+      [47, 160],
+      [51, 190],
+      [52, 206],
+      [52, 299],
+      [52, 350],
+      [52, 386],
+    ].map(([x, y]) => surface(booster, s * x, y)),
+    0.42,
+  );
+  panel(
+    body,
+    s,
+    [
+      [1, 163, 10, 165],
+      [1, 172, 14, 175],
+    ],
+    glass,
+  );
+  panel(
+    body,
+    s,
+    [
+      [12, 166, 18, 171],
+      [16, 176, 21, 180],
+    ],
+    glass,
+  );
+  panel(
+    body,
+    s,
+    [
+      [19, 173, 23, 180],
+      [22, 182, 26, 190],
+    ],
+    glass,
+  );
+  panel(
+    body,
+    s,
+    [
+      [0.2, 141, 5, 142],
+      [0.2, 144, 5, 145],
+    ],
+    edge,
+  );
+  for (const y of [221, 382])
+    seam(
+      Array.from({ length: 17 }, (_, i) => surface(body, s * i * 1.88, y)),
+      0.29,
+      edge,
+    );
+  seam(
+    [
+      [25, 382],
+      [29, 396],
+      [33, 423],
+      [36, 455],
+      [36, 482],
+      [35, 502],
+    ].map(([x, y]) => surface(body, s * x, y)),
+    0.45,
+    edge,
+  );
+}
 loft(
-  "Port wing",
-  [
-    [235, 107, 113, 56, 3],
-    [315, 94, 120, 56, 9],
-    [351, 78, 120, 56, 10],
-    [390, 45, 120, 56, 10],
-    [416, 23, 120, 56, 9],
-    [445, 10, 120, 56, 8],
-    [475, 2, 120, 56, 7],
-    [489, 0, 102, 56, 5],
-    [490, 0, 13, 56, 3],
-    [506, 0, 6, 56, 2],
-  ],
-  0.48,
+  "Vertical stabilizer",
+  centered([
+    [380, 1, 111, 2],
+    [393, 4, 116, 8],
+    [423, 7, 128, 22],
+    [476, 8, 148, 45],
+    [496, 6, 156, 53],
+    [508, 4, 178, 36],
+    [525, 1, 213, 4],
+  ]),
 );
-loft(
-  "Starboard wing",
-  [
-    [235, 160, 169, 56, 3],
-    [315, 160, 182, 56, 9],
-    [351, 160, 199, 56, 10],
-    [390, 160, 237, 56, 10],
-    [412, 160, 256, 56, 9],
-    [444, 160, 269, 56, 8],
-    [480, 160, 275, 56, 7],
-    [484, 169, 276, 56, 5],
-    [485, 258, 276, 56, 3],
-    [510, 273, 276, 56, 2],
-  ],
-  0.48,
-);
-loft("Fin", [
-  [377, 136, 139, 111, 4],
-  [407, 126, 143, 125, 18],
-  [477, 109, 133, 152, 47],
-  [511, 103, 115, 166, 41],
-  [525, 103, 105, 205, 3],
-]);
 resize();
+canvas.dataset.ready = "yes";
