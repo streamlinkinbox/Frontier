@@ -1,3 +1,4 @@
+import { storm } from "./gate-storm.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
@@ -62,13 +63,13 @@ const sky = new T.Mesh(
     vertexShader: `varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(d,1.);}`,
     fragmentShader:
       noise +
-      `varying vec3 d;uniform float t,light;void main(){vec3 a=normalize(d);vec2 p=a.xz/(.24+max(.0,a.y))+vec2(t*.017,0.);float f=fb(p*1.4+fb(p*2.));vec3 c=mix(vec3(.018,.032,.054),vec3(.29,.38,.47),smoothstep(.31,.87,f));gl_FragColor=vec4(mix(vec3(.23,.29,.36),c,smoothstep(.0,.32,a.y))+light*.28,1.);
+      `varying vec3 d;uniform float t,light;void main(){vec3 a=normalize(d);vec2 p=a.xz/(.24+max(.0,a.y))+vec2(t*.017,0.);float f=fb(p*1.4+fb(p*2.));vec3 c=mix(vec3(.018,.032,.054),vec3(.29,.38,.47),smoothstep(.31,.87,f));gl_FragColor=vec4(mix(vec3(.23,.29,.36),c,smoothstep(.0,.32,a.y))+light*.14,1.);
 #include <colorspace_fragment>
 }`,
   }),
 );
 scene.add(sky);
-const grid = new T.PlaneGeometry(2, 2, 370, 370).rotateX(-PI / 2),
+const grid = new T.PlaneGeometry(2, 2, 420, 980).rotateX(-PI / 2),
   verts = grid.attributes.position;
 for (let i = 0; i < verts.count; i++) {
   const x = verts.getX(i),
@@ -85,7 +86,24 @@ const water = new T.Mesh(
     vertexShader: `uniform float t;varying vec3 pt;void main(){pt=position;${sea.map(([a, b, c, d]) => `pt.y+=sin(pt.x*${a}+pt.z*${b}+t*${d})*${c};`).join("")}gl_Position=projectionMatrix*viewMatrix*vec4(pt,1.);}`,
     fragmentShader:
       noise +
-      `varying vec3 pt;uniform float t,light;void main(){vec2 p=pt.xz;float foam=fb(p*.37+vec2(t*.48,0.));vec3 N=normalize(cross(dFdx(pt),dFdy(pt)));N.xz+=vec2(foam-.5,n(p*.85+t)-.5)*.28;vec3 eye=normalize(cameraPosition-pt);float f=pow(1.-clamp(dot(normalize(N),eye),0.,1.),3.);vec3 c=mix(vec3(.005,.035,.052),vec3(.19,.32,.4),f);float edge=abs(abs(pt.x)-26.);float wake=(1.-smoothstep(0.,8.,edge))*step(abs(pt.z),675.);c+=vec3(.57,.72,.78)*smoothstep(.7,1.03,foam+(pt.y+72.)*.055+wake*.39);gl_FragColor=vec4(mix(c+light*.21,vec3(.23,.29,.36),smoothstep(180.,1100.,distance(pt,cameraPosition))),1.);
+      `varying vec3 pt;uniform float t,light;void main(){ // Continuous wave gradients keep reflections smooth across triangle edges.
+ vec2 p=pt.xz,slope=vec2(0.);float compression=0.;
+ ${sea.map(([x, z, h, w]) => `{vec2 k=vec2(${x},${z});float phase=dot(p,k)+t*${w};slope+=k*${h}*cos(phase);compression+=length(k)*${h}*sin(phase);}`).join("")}
+ vec2 drift=p+vec2(.76,.41)*t;
+ vec2 swirl=vec2(fb(drift*.31),fb(drift*.27+13.7))-.5;
+ vec2 q=drift+swirl*2.4;
+ vec2 ripple=vec2(n(q*2.1+t*.72),n(q*3.2-t*.49))-.5;
+ slope+=swirl*.31+ripple*.11;
+ vec3 N=normalize(vec3(-slope.x,1.,-slope.y));vec3 eye=normalize(cameraPosition-pt);
+ float f=.035+.965*pow(1.-clamp(dot(N,eye),0.,1.),4.);
+ vec3 ref=reflect(-eye,N);
+ vec3 skyCol=mix(vec3(.27,.34,.42),vec3(.085,.13,.18),smoothstep(0.,.8,ref.y));
+ vec3 c=mix(vec3(.009,.045,.051)+vec3(.006,.028,.031)*smoothstep(-78.,-65.,pt.y),skyCol,f);
+ float crest=smoothstep(.36,.69,compression-.17*slope.x+swirl.y*.23);
+ float fine=n(q*8.+swirl*7.);
+ float froth=crest*smoothstep(.49,.81,fb(q*1.35+swirl.yx*2.3)+.14*fine)*(.28+.53*fine);
+ c=mix(c,vec3(.65,.77,.8),froth);
+gl_FragColor=vec4(mix(c+light*(.027+.083*f),vec3(.23,.29,.36),smoothstep(180.,1100.,distance(pt,cameraPosition))),1.);
 #include <colorspace_fragment>
 }`,
   }),
@@ -332,7 +350,7 @@ function bend() {
     g.index.needsUpdate = true;
   }
 }
-const ropes = new T.InstancedMesh(tube, material(red), 2400),
+const ropes = new T.InstancedMesh(tube, material(red), 6500),
   frames = new T.InstancedMesh(unit, material(red), 3000);
 for (const m of [ropes, frames]) {
   scene.add(m);
@@ -367,22 +385,37 @@ function cables() {
         base.x += side * min(6, c.fall * 0.25) * sin(s.time * 1.7 + i);
         base.z += 3 * cos(s.time * 2.1 + i);
       }
-      const mid = base.clone().lerp(top, 0.5);
-      mid.x += (sin(s.time * 1.3 + i * 0.13) * n.h * 0.006) / (0.6 + c.tension);
-      spanBar(ropes, top, mid, 0.14);
-      spanBar(ropes, mid, base, 0.14);
-      spanBar(
-        ropes,
-        top.clone().add(v(0, 0.58, 0)),
-        top.clone().add(v(0, -0.58, 0)),
-        1.15,
-      );
+      // Twin suspenders share a cable band and terminate at a deck socket.
+      for (const sign of [-1, 1]) {
+        const offset = v(0, 0, sign * 0.24);
+        let prev = top.clone().add(offset);
+        for (let j = 1; j <= 8; j++) {
+          const u = j / 8,
+            p = top.clone().lerp(base, u).add(offset);
+          p.x +=
+            (sin(PI * u) *
+              sin(s.time * 1.3 + i * 0.13) *
+              n.h *
+              (c.cut ? 0.022 : 0.002)) /
+            (0.65 + c.tension);
+          spanBar(ropes, prev, p, 0.103);
+          prev = p;
+        }
+        spanBar(ropes, prev, prev.clone().lerp(top, 1.1 / max(2, n.h)), 0.29);
+      }
+      const tangent = top
+        .clone()
+        .sub(main[i - 1])
+        .normalize()
+        .multiplyScalar(0.52);
+      spanBar(ropes, top.clone().sub(tangent), top.clone().add(tangent), 1.22);
     }
     const path = new T.CatmullRomCurve3(main);
     let prev = main[0];
     for (let j = 1; j <= count * 4; j++) {
       let p = path.getPoint(j / (count * 4));
-      spanBar(ropes, prev, p, 0.95);
+      const overlap = p.clone().sub(prev).normalize().multiplyScalar(0.04);
+      spanBar(ropes, prev.clone().sub(overlap), p.clone().add(overlap), 0.95);
       prev = p;
     }
   }
@@ -508,11 +541,14 @@ function view(i) {
   cam.position.set(...from);
   cam.lookAt(...to);
 }
+const weather = storm(scene, cam, createRng(seed ^ 819).float);
 view(0);
 onkeydown = (e) => {
   keys.add(e.code);
   if (e.repeat) return;
   if (e.code === "Space") run = !run;
+  if (e.code === "KeyL") weather.strike(s.time);
+  if (e.code === "KeyM") weather.mute();
   if (e.code === "KeyG") s.gust();
   if (e.code === "KeyT") slow = !slow;
   if (/^[1-5]$/.test(e.key)) follow = +e.key - 1;
@@ -554,8 +590,7 @@ function render(now) {
   clock.value = s.time;
   sky.position.copy(pos);
   rain.position.copy(pos);
-  flash.intensity =
-    3 * max(0, sin(clock.value * 1.63) * cos(clock.value * 0.41)) ** 55;
+  flash.intensity = weather.tick(s.time);
   sky.material.uniforms.light.value = flash.intensity;
   for (let i = 0; i < lines.length; i += 6) {
     lines[i] = ((lines[i] + 50 + elapsed * 12) % 100) - 50;
