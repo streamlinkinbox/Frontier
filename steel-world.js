@@ -48,22 +48,47 @@ export async function steel(seed, draw = () => {}) {
   function link(a, b, p, q, len) {
     return w.createImpulseJoint(R.JointData.rope(len, p, q), a, b, true);
   }
+  const scatter = createRng(seed ^ 78317).float;
   const layout = createRng(seed ^ 0x4f982).float;
   function scaffold(x, y, z, weak) {
     const d = { x, y, z, weak, legs: [], broken: 0 };
     decks.push(d);
-    d.col = box(x, y + 0.68, z, 11, 0.32, 8, staticBody, 0.21);
-    d.display = draw("deck", x, y, z, weak);
-    const side = layout() < 0.5 ? -1 : 1;
-    const Xpile = x + side * 6.48,
-      Zpile = z + layout() * 3 - 1.5;
-    box(Xpile, y + 0.52, Zpile, 1.48, 1.04, 5);
-    draw("stock", Xpile, y, Zpile, Math.floor(layout() * 3));
+    const yaw = (scatter() - 0.5) * (abs(x) > 25 ? 0.92 : 0.34),
+      pitch = 0.16 + scatter() * 0.125,
+      cy = 4 * sin(pitch) - 0.15;
+    const rot = new Q().setFromAxisAngle(v(0, 1, 0), yaw),
+      pose = rot.clone().multiply(new Q().setFromAxisAngle(v(1, 0, 0), pitch));
+    Object.assign(d, { yaw, pitch, cy, pose });
+    d.col = box(x, y + cy, z, 11, 0.32, 8);
+    d.col.setRotationWrtParent(pose);
+    d.display = draw("deck", x, y + cy, z, weak, pitch, yaw);
+    const side = layout() < 0.5 ? -1 : 1,
+      off = layout() * 3 - 1.5,
+      kind = Math.floor(layout() * 3);
+    if (scatter() < 0.37) {
+      const X = x + side * 6.8,
+        Z = z + off + 7 + scatter() * 8,
+        turn = yaw + scatter() - 0.5;
+      box(X, y + 0.52, Z, 1.48, 1.04, 5).setRotationWrtParent(
+        new Q().setFromAxisAngle(v(0, 1, 0), turn),
+      );
+      draw("stock", X, y, Z, kind, turn);
+    }
     for (const sign of [-1, 1]) {
-      const X = x + sign * 3.7,
-        Z = z - 2.9;
-      const col = box(X, y + 0.56, Z, 1.46, 1.12, 0.91);
-      d.legs.push({ X, Z, col, display: draw("leg", X, y + 0.56, Z, sign) });
+      const local = v(sign * 3.7, 0, -2.9).applyQuaternion(rot),
+        X = x + local.x,
+        Z = z + local.z,
+        H = cy + 2.9 * Math.tan(pitch) - 0.16 / cos(pitch);
+      const col = box(X, y + H / 2, Z, 1.46, H, 0.91);
+      col.setRotationWrtParent(rot);
+      d.legs.push({
+        X,
+        Z,
+        H,
+        rot,
+        col,
+        display: draw("leg", X, y + H / 2, Z, sign, yaw, H),
+      });
     }
     return d;
   }
@@ -72,15 +97,16 @@ export async function steel(seed, draw = () => {}) {
     l.down = true;
     d.broken++;
     w.removeCollider(l.col, true);
-    let B = body(l.X, d.y + 0.56, l.Z);
-    box(0, 0, 0, 1.46, 1.12, 0.91, B, 0, 90);
+    let B = body(l.X, d.y + l.H / 2, l.Z);
+    box(0, 0, 0, 1.46, l.H, 0.91, B, 0, 90);
+    B.setRotation(l.rot, true);
     B.setAngvel(v(1, 0, 0.7), true);
-    B.setLinvel(v(0, 0, -7), true);
+    B.setLinvel(v(0, 0, -10).applyQuaternion(l.rot), true);
     parts.push({ B, display: l.display });
     if (!d.B) {
       w.removeCollider(d.col, true);
-      let B = (d.B = body(d.x, d.y + 0.68, d.z));
-      B.setRotation(new Q().setFromAxisAngle(v(1, 0, 0), 0.21), true);
+      let B = (d.B = body(d.x, d.y + d.cy, d.z));
+      B.setRotation(d.pose, true);
       box(0, 0, 0, 11, 0.32, 8, B, 0, 1800);
       parts.push({ B, display: d.display });
       // Salvaged panels rest on the slab; no mechanical hinge at the toe.
@@ -112,6 +138,14 @@ export async function steel(seed, draw = () => {}) {
       zone = Math.min(5, Math.floor(i / 3.6)),
       row = { i, y, z, zone, launch: new Map() };
     rows.push(row);
+    row.links = [];
+    if (i < 20 && i % 3 !== 2) {
+      const lane = i === 0 ? 0 : i === 1 ? -1 : Math.floor(scatter() * 4) - 2;
+      row.links.push({ lane, x: lane * 15 + 7.5, w: i % 4 === 0 ? 14 : 11 });
+      if (i % 4 === 0 && lane !== -2)
+        row.links.push({ lane: -2, x: -22.5, w: 11 });
+      if (i % 2 === 0) row.hole = { x: row.links[0].x, z: z - 7, w: 12, d: 36 };
+    }
     for (let j = -1; j <= 1; j++) {
       const width = j ? 64 + r() * 45 : 90,
         x = j * (45 + width / 2),
@@ -123,14 +157,30 @@ export async function steel(seed, draw = () => {}) {
         : i > 1 && i < 19
           ? 1 + (i % 4)
           : 0;
-      draw("tower", x, base, z, width, depth, levels, zone, i, j, extra);
+      const hole = !j ? row.hole : null;
+      draw("tower", x, base, z, width, depth, levels, zone, i, j, extra, hole);
       for (let k = 1; k <= extra; k++)
         box(x, y + 6 * k - 0.25, z, width, 0.5, 43);
       if (j) box(x + j * width * 0.23, y + 7, z, 12, 14, 19);
       for (let k = 0; k < levels; k++) {
         const h = base - 6 * k;
         if (h < -12) break;
-        box(x, h - 0.26, z, width, 0.52, depth);
+        if (!k && hole) {
+          for (const side of [-1, 1]) {
+            const W = 45 - side * hole.x - hole.w / 2,
+              D = 50 - side * (hole.z - z) - hole.d / 2;
+            solid(side * (45 - W / 2), h - 0.26, z, W, 0.52, 100, 0xaea99d);
+            solid(
+              hole.x,
+              h - 0.26,
+              z + side * (50 - D / 2),
+              hole.w,
+              0.52,
+              D,
+              0xaea99d,
+            );
+          }
+        } else box(x, h - 0.26, z, width, 0.52, depth);
         if (k < 5 && i) {
           box(x, h - 0.16, z + depth / 2 + 3, width, 0.32, 6);
           draw("receive", x, h, z + depth / 2 + 3, width);
@@ -147,7 +197,7 @@ export async function steel(seed, draw = () => {}) {
     }
     for (const side of [-1, 1]) {
       const X = side * (50 + layout() * 12),
-        Z = z - 22.8;
+        Z = z + 22.8;
       for (let j = 0; j < 5; j++) {
         const height = 2 + Math.floor(layout() * 5);
         const x = X + side * j * 4;
@@ -155,6 +205,17 @@ export async function steel(seed, draw = () => {}) {
         box(x, y + height * 1.5, Z, 4, height * 3, 1.7);
       }
     }
+    for (const side of [-1, 1])
+      for (const face of [-1, 1]) {
+        const count = 6 + Math.floor(scatter() * 6);
+        for (let j = 0; j < count; j++) {
+          const X = side * (48 + j * 4),
+            Z = z + face * 52.8,
+            H = 4 + Math.floor(scatter() * 5);
+          draw("works", X, y - 12, Z, H, scatter() < 0.65);
+          box(X, y - 12 + H * 1.5, Z, 4, H * 3, 1.7);
+        }
+      }
     for (let lane = -8; lane <= 8; lane++) {
       const X = lane * 15 + 7.5;
       if (abs(X) > 102) continue;
@@ -163,11 +224,25 @@ export async function steel(seed, draw = () => {}) {
         if (i && r() < 0.14 && abs(X) > 38) continue;
         if (abs(X) > 38 && (lane + 9 + offset) % 3 !== 0) continue;
         for (const k of [0, 1 + ((lane + 8 + i + seed) % 2)]) {
+          const dx = (layout() - 0.5) * 1.4,
+            along = layout(),
+            weak = k === 0 && zone === 4 && abs(X) > 10 && r() < 0.6;
+          const link = row.links.find((b) => b.lane === lane);
+          if (link) {
+            if (!k) row.launch.set(lane, link);
+            continue;
+          }
+          if (k && scatter() < 0.64) continue;
           const d = scaffold(
-            X + (layout() - 0.5) * 1.4,
+            X + dx + (scatter() - 0.5) * (abs(X) > 25 ? 5 : 2),
             y - k * 6,
-            z - 29 - layout() * 7,
-            k === 0 && zone === 4 && abs(X) > 10 && r() < 0.6,
+            z -
+              (abs(X) > 45
+                ? 29 + along * 8
+                : abs(X) > 25
+                  ? 16 + along * 22
+                  : 27 + along * 10),
+            weak,
           );
           if (!k) row.launch.set(lane, d);
         }
@@ -186,6 +261,46 @@ export async function steel(seed, draw = () => {}) {
     if (i % 2 === 0 || zone === 3) machine((i % 4 ? 1 : -1) * 23, y, z - 30, i);
     if (zone === 3) machine(-53, y, z - 36, i + 1);
   }
+  for (const row of rows)
+    for (const link of row.links) {
+      const start = row.z - 50,
+        end = rows[row.i + 1].z + 56,
+        span = start - end;
+      const { x, w: width } = link;
+      // Continuous eased grade meets both floor plates with a level tangent.
+      for (let j = 0; j < 12; j++) {
+        const height = (t) => row.y - 18 * t * t * (3 - 2 * t),
+          a = height(j / 12),
+          b = height((j + 1) / 12),
+          y = (a + b) / 2,
+          z = start - (span * (j + 0.5)) / 12;
+        const length = Math.hypot(span / 12, b - a),
+          angle = Math.atan2(b - a, span / 12);
+        for (const dy of [0, -6])
+          box(
+            x,
+            y + dy - 0.18,
+            z,
+            width,
+            0.36,
+            length + 0.035,
+            staticBody,
+            angle,
+          );
+        for (const side of [-1, 1])
+          box(
+            x + side * (width / 2 - 0.11),
+            y - 2.5,
+            z,
+            0.22,
+            7.1,
+            length + 0.14,
+            staticBody,
+            angle,
+          );
+        draw("link", x, y, z, width, length, angle, j);
+      }
+    }
   // Excavation: the basement carries straight through under the yard, then rises at the far end.
   solid(0, -6.5, -2960, 260, 1, 220, 0x696c69);
   for (const side of [-1, 1]) {
@@ -236,7 +351,7 @@ export async function steel(seed, draw = () => {}) {
     });
   }
   let time = 0;
-  function drive(c) {
+  function drive(c, input) {
     if (c.out || c.finish) return;
     const B = c.B,
       p = B.translation(),
@@ -317,10 +432,13 @@ export async function steel(seed, draw = () => {}) {
     c.contact = !!count;
     if (count) {
       const f = v(0, 0, -1).applyQuaternion(q),
-        dx = target - p.x,
+        dx = input ? input.turn * 8 : target - p.x,
         desired = clamp(dx * 0.07, 0.45);
       let speed = c.speed;
+      if (row.links.some((b) => b.lane === c.lane) && p.z < row.z + 29)
+        speed = 10;
       if (row.i === 20) speed = 7.2;
+      if (input) speed = input.gas * 24;
       B.applyImpulse(
         v(
           clamp(dx * 4 - u.x * 3, 9),
@@ -368,9 +486,9 @@ export async function steel(seed, draw = () => {}) {
         }
       }
   }
-  function step() {
+  function step(input) {
     time += dt;
-    for (const c of cars) drive(c);
+    for (const c of cars) drive(c, input?.i === c.i ? input : null);
     for (const d of decks)
       if (d.broken === 1) {
         // Single surviving brace now carries both half-decks plus live wheel loads.

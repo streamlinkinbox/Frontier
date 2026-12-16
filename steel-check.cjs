@@ -28,6 +28,8 @@ const c = require("@sparticuz/chromium");
     for (const [key, path] of [
       ["6", "edge.jpg"],
       ["7", "scaffold.jpg"],
+      ["9", "skybridge.jpg"],
+      ["8", "opening.jpg"],
     ]) {
       await p.keyboard.press(key);
       await p.evaluate(() => advance(0));

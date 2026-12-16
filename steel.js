@@ -97,16 +97,17 @@ function line(m, a, b) {
   m.scale.y = a.distanceTo(b);
   m.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize());
 }
-function tower(x, y, z, w, d, n, zone, i, j, high) {
+function tower(x, y, z, w, d, n, zone, i, j, high, hole) {
   let steelwork = zone === 0 || zone === 3,
     c = steelwork ? iron : 0x888981,
     top = y + 6,
     deep = y - n * 6;
   // Slab pour joints, tied reinforcement stock and perimeter edge protection.
-  for (let k = -5; k <= 5; k++) {
-    block(x + (k * w) / 11, y + 0.005, z, 0.035, 0.01, d, gray);
-    block(x, y + 0.005, z + (k * d) / 11, w, 0.01, 0.042, gray);
-  }
+  if (!hole)
+    for (let k = -5; k <= 5; k++) {
+      block(x + (k * w) / 11, y + 0.005, z, 0.035, 0.01, d, gray);
+      block(x, y + 0.005, z + (k * d) / 11, w, 0.01, 0.042, gray);
+    }
   for (let k = -2; k <= 2; k++) {
     let X = x + k * w * 0.19;
     for (const s of [-1, 1]) {
@@ -131,15 +132,16 @@ function tower(x, y, z, w, d, n, zone, i, j, high) {
   for (let k = 0; k < n; k++) {
     let h = y - k * 6;
     if (h < -12) break;
-    block(
-      x,
-      h - 0.26,
-      z,
-      w,
-      0.52,
-      d,
-      new T.Color(floor).multiplyScalar(0.76 + r() * 0.25),
-    );
+    if (k || !hole)
+      block(
+        x,
+        h - 0.26,
+        z,
+        w,
+        0.52,
+        d,
+        new T.Color(floor).multiplyScalar(0.76 + r() * 0.25),
+      );
     for (let s of [-1, 1]) {
       block(x, h - 0.66, z + s * (d / 2 - 0.55), w, 0.36, 0.38, c);
       if ((zone === 2 || (zone === 0 && k > 5)) && k > 0 && r() > 0.18) {
@@ -324,7 +326,7 @@ function assembly(key, x, y, z, tilt, make) {
   const list = batches.get(name).list,
     o = new T.Object3D();
   o.position.set(x, y, z);
-  o.rotation.x = tilt;
+  o.rotation.set(tilt, 0, 0, "YXZ");
   o.updateMatrix();
   const entry = [o.matrix.clone(), new T.Color(white), o];
   list.push(entry);
@@ -332,8 +334,75 @@ function assembly(key, x, y, z, tilt, make) {
 }
 const fitting = new T.MeshStandardMaterial({ vertexColors: true });
 function draw(type, ...a) {
+  const item = build(type, ...a);
+  if (item && ["deck", "stock", "leg"].includes(type)) {
+    item.rotation.y = type === "deck" ? a[5] : a[4];
+    if (type === "leg") item.scale.y = a[5] / 1.12;
+    item.updateMatrix();
+  }
+  return item;
+}
+function build(type, ...a) {
   const [x, y, z, w, h, d, c] = a;
   switch (type) {
+    case "link": {
+      const length = h,
+        angle = d;
+      assembly(
+        "link" + w + ":" + length + ":" + angle,
+        x,
+        y,
+        z,
+        angle,
+        (add) => {
+          const rise = 6 * cos(angle);
+          for (const level of [0, -rise]) {
+            const shift = level === 0 ? 0 : 6 * sin(angle);
+            add(0, level - 0.18, shift, w, 0.36, length + 0.02, floor);
+            for (const a of [-1, 1]) {
+              add(
+                a * (w / 2 - 0.55),
+                level + 0.012,
+                shift,
+                0.15,
+                0.022,
+                length,
+                gold,
+              );
+              add(
+                a * (w / 2 - 0.15),
+                level - 0.35,
+                shift,
+                0.42,
+                0.64,
+                length,
+                iron,
+              );
+            }
+            add(0, level - 0.39, shift, w, 0.14, 0.24, gray);
+          }
+          for (const a of [-1, 1]) {
+            const X = a * (w / 2 - 0.12);
+            add(X, -rise / 2, 0, 0.21, rise, 0.22, iron);
+            add(
+              X,
+              -rise / 2,
+              0,
+              0.19,
+              Math.hypot(rise, length),
+              0.21,
+              rust,
+              (c % 2 ? 1 : -1) * Math.atan2(length, rise),
+            );
+            add(X, 0.55, 0, 0.11, 1.12, 0.12, iron);
+            for (const t of [0.55, 1.1])
+              add(X, t, 0, 0.1, 0.085, length + 0.14, gold);
+            add(X, -rise + 1, 0, 0.13, 0.13, length, gray);
+          }
+        },
+      );
+      break;
+    }
     case "tower":
       return tower(...a);
     case "block":
@@ -355,7 +424,7 @@ function draw(type, ...a) {
           Math.imul(Math.round(x * 2 + z * 7 + y * 13) ^ seed, 2654435761) >>>
             8,
         ) % 5;
-      return assembly("salvage" + style, x, y + 0.68, z, 0.21, (add) => {
+      return assembly("salvage" + style, x, y, z, h, (add) => {
         if (style === 0 || style === 3) {
           const cut = style === 0 ? 1.4 : -2.25;
           for (const [lo, hi] of [
@@ -449,7 +518,7 @@ function draw(type, ...a) {
       break;
     }
     case "stock": {
-      assembly("stock" + w, x, y, z, 0, (add) => {
+      return assembly("stock" + w, x, y, z, 0, (add) => {
         for (const Z of [-2, 0, 2]) add(0, 0.09, Z, 1.54, 0.18, 0.25, 0x946846);
         for (let j = 0; j < 5; j++)
           for (let k = 0; k < 3; k++)
@@ -548,7 +617,7 @@ steel(seed, draw).then((sim) => {
       list.length,
     );
     list.forEach(([matrix, color], i) => {
-      m.setMatrixAt(i, matrix);
+      m.setMatrixAt(i, list[i][2]?.matrix || matrix);
       m.setColorAt(i, color);
       const unit = list[i][2];
       if (unit)
@@ -583,20 +652,45 @@ steel(seed, draw).then((sim) => {
     cam.position.set(-47, row.y + 29, row.z + 78);
     cam.lookAt(5, row.y + 1, row.z - 12);
   }
-  let edgeIndex = 0;
+  let edgeIndex = 0,
+    manual = false;
   visit(0);
   onkeydown = (e) => {
     keys.add(e.code);
     if (e.repeat) return;
+    if (e.code === "KeyV") {
+      if (follow < 0) follow = 2;
+      manual = !manual;
+      return;
+    }
+    if ("0123456789[]".includes(e.key)) manual = false;
+    if (e.key === "8" || e.key === "9") {
+      const entries = sim.rows.filter((row) =>
+        e.key === "8" ? row.hole : row.links.length,
+      );
+      const row = entries[edgeIndex++ % entries.length],
+        link = row.links[0];
+      follow = -1;
+      if (e.key === "8") {
+        cam.position.set(link.x + 2, row.y + 4.4, row.z + 9);
+        cam.lookAt(link.x, row.y - 4, row.z - 10);
+      } else {
+        cam.position.set(link.x + 21, row.y + 2, row.z - 56);
+        cam.lookAt(link.x, row.y - 9, row.z - 68);
+      }
+    }
     if (e.key === "7") {
       follow = -1;
       const row = sim.rows[edgeIndex++ % 20];
-      cam.position.set(41, row.y + 8, row.z - 37);
-      cam.lookAt(64, row.y + 6, row.z - 22);
+      cam.position.set(41, row.y + 8, row.z + 37);
+      cam.lookAt(64, row.y + 6, row.z + 22);
     }
     if (e.key === "6") {
       follow = -1;
-      const d = sim.rows[edgeIndex++ % 20].launch.get(0);
+      const choices = [...sim.rows[edgeIndex++ % 20].launch.values()].filter(
+        (o) => o.legs && abs(o.x) < 40,
+      );
+      const d = choices[edgeIndex % choices.length];
       cam.position.set(d.x + 6, d.y + 3, d.z - 8);
       cam.lookAt(d.x, d.y + 0.6, d.z);
     }
@@ -609,7 +703,7 @@ steel(seed, draw).then((sim) => {
     if ("012345".includes(e.key)) follow = Number(e.key) - 1;
     if (e.key === "[") visit(zone - 1);
     if (e.key === "]") visit(zone + 1);
-    if ("wasdqe".includes(e.key)) follow = -1;
+    if (!manual && "wasdqe".includes(e.key)) follow = -1;
   };
   onkeyup = (e) => keys.delete(e.code);
   onblur = () => keys.clear();
@@ -625,7 +719,15 @@ steel(seed, draw).then((sim) => {
     last = now;
     if (run) debt += dt * (slow ? 0.25 : 1);
     while (debt >= 1 / 60) {
-      sim.step();
+      sim.step(
+        manual
+          ? {
+              i: follow,
+              gas: keys.has("KeyW") - keys.has("KeyS"),
+              turn: keys.has("KeyD") - keys.has("KeyA"),
+            }
+          : null,
+      );
       debt -= 1 / 60;
     }
     for (const c of [...sim.cars, ...sim.parts]) sync(c.display, c.B);
@@ -650,7 +752,7 @@ steel(seed, draw).then((sim) => {
     }
     if (follow >= 0) {
       let p = sim.cars[follow].display.position;
-      cam.position.copy(p).add(V(-3, 3.6, 10));
+      cam.position.copy(p).add(V(-1, 2.2, 6));
       cam.lookAt(p.x, p.y, p.z - 6);
     } else cam.position.add(fly(dt).multiplyScalar(2));
     const pos = cam.position;
@@ -660,7 +762,9 @@ steel(seed, draw).then((sim) => {
     sun.position.copy(pos).add(V(-80, 115, 46));
     const row = sim.rows[Math.max(0, Math.min(20, Math.round(-pos.z / 140)))];
     document.querySelector("span").textContent =
-      districts[row.zone].toUpperCase() +
+      (manual
+        ? "DRIVING 0" + (follow + 1)
+        : districts[row.zone].toUpperCase()) +
       "　 /　 " +
       Math.round(pos.y) +
       " M　 ·　 " +
