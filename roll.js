@@ -281,9 +281,10 @@ function fittings() {
   }
 }
 function deckWater(s) {
-  const { nx, nz, depth, foam, jets } = s.water;
+  const { nx, nz, depth, foam, current } = s.water;
   const g = new T.PlaneGeometry(52, 280, nx - 1, nz - 1).rotateX(-PI / 2);
   g.setAttribute("depthM", new T.BufferAttribute(depth, 1));
+  g.setAttribute("current", new T.BufferAttribute(current, 2));
   g.setAttribute("froth", new T.BufferAttribute(foam, 1));
   const m = new T.Mesh(
     g,
@@ -292,140 +293,118 @@ function deckWater(s) {
       transparent: true,
       depthWrite: false,
       side: T.DoubleSide,
-      vertexShader: `attribute float depthM,froth;uniform float t;varying vec3 deck,world;varying float level,air;
- void main(){level=depthM;air=froth;deck=position;deck.y=.012+level+min(level*.27,.08)*sin(position.x*2.+t*4.)*cos(position.z*1.6-t*3.);world=(modelMatrix*vec4(deck,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);}`,
+      vertexShader: `attribute vec2 current;varying vec2 flow;attribute float depthM,froth;uniform float t;varying vec3 deck,world;varying float level,air;
+ void main(){flow=current;level=depthM;air=froth;deck=position;deck.y=.012+level+min(level*.27,.08)*sin(position.x*2.+t*4.)*cos(position.z*1.6-t*3.);world=(modelMatrix*vec4(deck,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);}`,
       fragmentShader:
         noise +
-        `uniform float t,storm;varying vec3 deck,world;varying float level,air;
+        `varying vec2 flow;uniform float t,storm;varying vec3 deck,world;varying float level,air;
  void main(){if(level<.007)discard;
  vec2 p=deck.xz;float chop=fb(p*vec2(1.2,2.8)+vec2(t*.9,-t*.52));float ripple=n(p*7.+t*1.9);
  vec3 N=normalize(cross(dFdx(world),dFdy(world)));N=normalize(N+vec3(chop-.5,0.,ripple-.5)*.46);
  vec3 eye=normalize(cameraPosition-world);float fresnel=pow(1.-abs(dot(N,eye)),3.);
  vec3 R=reflect(-eye,N);float glint=pow(max(dot(R,normalize(vec3(-.65,1.,-.56))),0.),64.);
  float lip=(1.-smoothstep(.025,.135,level))*smoothstep(.008,.04,level);
- float bubbles=smoothstep(.72,1.13,chop+.23*air+.22*lip+.16*ripple);
+ float phase=fract(t*.83);vec2 drift=clamp(flow,vec2(-3.),vec2(3.))*.56;
+ vec2 q=p*vec2(1.7,2.4)+.43*vec2(chop,ripple*.35);
+ float lace=mix(fb(q-drift*phase),fb(q-drift*fract(phase+.5)),abs(phase*2.-1.));
+ float film=smoothstep(.1,.76,air+lip*.28);
+ float bubbles=film*smoothstep(.47,.79,lace+.1*air)*(.53+.42*ripple);
  vec3 c=mix(vec3(.012,.096,.112),vec3(.28,.48,.57),fresnel+.25*chop)+glint*.85;
- c=mix(c,vec3(.78,.92,.97),bubbles)+storm*.11;
+ c=mix(c,vec3(.62,.72,.75),bubbles)+storm*.11;
  gl_FragColor=vec4(c,smoothstep(.007,.035,level)*min(.97,.37+level*1.4+fresnel*.35+bubbles*.53));
  #include <colorspace_fragment>
  }`,
     }),
   );
   hull.add(m);
-  // A crest ribbon joins adjacent intake columns, from outboard to impact.
-  const curtain = new T.BufferGeometry(),
-    vertices = new T.BufferAttribute(new Float32Array(2 * nz * 13 * 3), 3),
-    strength = new T.BufferAttribute(new Float32Array(2 * nz * 13), 1),
-    indices = [];
-  for (let side = 0; side < 2; side++)
-    for (let j = 1; j < nz; j++)
-      for (let k = 1; k <= 12; k++) {
-        const a = (side * nz + j) * 13 + k;
-        indices.push(a - 14, a - 1, a, a - 14, a, a - 13);
-      }
-  curtain.setAttribute("position", vertices);
-  curtain.setAttribute("power", strength);
-  curtain.setIndex(indices);
-  const breaker = new T.Mesh(
-    curtain,
-    new T.ShaderMaterial({
-      uniforms: { t: clock },
-      side: T.DoubleSide,
-      transparent: true,
-      depthWrite: false,
-      vertexShader: `attribute float power;varying float load;varying vec3 p;void main(){load=power;p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader:
-        noise +
-        `uniform float t; varying float load;varying vec3 p;void main(){if(load<.18)discard;float f=fb(vec2(abs(p.x)*.67+t*3.,p.z*.92)+p.y*.6);float mask=smoothstep(.2,1.2,load)*smoothstep(.32,.73,f);vec3 col=mix(vec3(.042,.19,.24),vec3(.81,.91,.96),smoothstep(.35,.8,f));gl_FragColor=vec4(col,.66*mask);
-#include <colorspace_fragment>
-}`,
-    }),
-  );
-  breaker.frustumCulled = false;
-  hull.add(breaker);
-  function crestRibbon() {
-    strength.array.fill(0);
-    for (const { side, z, height, power } of jets) {
-      const start = (z + 140 + (side > 0 ? nz : 0)) * 13;
-      for (let k = 0; k <= 12; k++) {
-        const f = k / 12;
-        vertices.setXYZ(
-          start + k,
-          side * (27 - (7 + Math.floor(power)) * f),
-          0.18 +
-            4 *
-              f *
-              (1 - f) *
-              (height + 1.05 + power * 0.42 + 0.38 * sin(s.time * 5 + z)) +
-            0.28 * sin(z * 3 + f * 6 + s.time * 7),
-          z,
-        );
-        strength.setX(start + k, power);
-      }
-    }
-    // Do not stretch the last live strip back to the mesh origin.
-    for (let j = 0; j < 2 * nz; j++) {
-      const a = j * 13;
-      if (strength.getX(a)) continue;
-      const b = strength.getX(a + 13) ? a + 13 : a - 13;
-      if (!strength.getX(b)) continue;
-      for (let k = 0; k <= 12; k++)
-        vertices.setXYZ(
-          a + k,
-          vertices.getX(b + k),
-          vertices.getY(b + k) * 0.8,
-          (j % nz) - 140,
-        );
-    }
-    vertices.needsUpdate = strength.needsUpdate = true;
-  }
-  // Ballistic droplet sheets cross the rail and land at the solver's intake cells.
+  // Independent plumes persist after the crest passes. Integrate from the lip
+  // of the obstruction rather than stretching a mesh over the entire stack.
   const spray = new T.BufferGeometry(),
-    pos = new T.BufferAttribute(new Float32Array(3 * 26000), 3);
+    capacity = 50000,
+    pos = new T.BufferAttribute(new Float32Array(capacity * 3), 3),
+    size = new T.BufferAttribute(new Float32Array(capacity), 1),
+    opacity = new T.BufferAttribute(new Float32Array(capacity), 1);
   spray.setAttribute("position", pos);
+  spray.setAttribute("radius", size);
+  spray.setAttribute("density", opacity);
   const cloud = new T.Points(
     spray,
     new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      vertexShader: `void main(){vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=clamp(49./max(1.,-p.z),1.,12.);}`,
-      fragmentShader: `void main(){float a=length(gl_PointCoord-.5);gl_FragColor=vec4(.83,.94,1.,.36*(1.-smoothstep(.06,.5,a)));}`,
+      vertexShader: `attribute float radius,density;varying float fade;void main(){vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=clamp(620.*radius/max(1.,-p.z),1.,150.);fade=density*smoothstep(.4,2.,-p.z);}`,
+      fragmentShader: `varying float fade;void main(){vec2 p=gl_PointCoord*2.-1.;float f=max(0.,1.-dot(p,p));gl_FragColor=vec4(.78,.86,.89,fade*f*f*f);}`,
     }),
   );
   cloud.frustumCulled = false;
+  cloud.renderOrder = 2;
   hull.add(cloud);
   return () => {
-    crestRibbon();
-    g.attributes.depthM.needsUpdate = g.attributes.froth.needsUpdate = true;
+    g.attributes.depthM.needsUpdate =
+      g.attributes.froth.needsUpdate =
+      g.attributes.current.needsUpdate =
+        true;
     let i = 0;
-    for (const { side, z, height, power } of jets)
-      for (let k = 0; k < 44; k++) {
-        const f = (s.time * 0.93 + k * 0.618 + z * 0.371 + 100) % 1,
-          j = sin(k * 73 + z * 11),
-          h = height + 1.1 + power * 0.48;
-        pos.setXYZ(
-          i++,
-          side * (27 - (7 + Math.floor(power) + j) * f),
-          0.25 + 4 * f * (1 - f) * (h + j * 0.74),
-          z + 0.83 * cos(k * 17) + j * f,
-        );
+    function drop(x, y, z, r, d) {
+      if (i >= capacity) return;
+      pos.setXYZ(i, x, y, z);
+      size.setX(i, r);
+      opacity.setX(i++, d);
+    }
+    for (const burst of s.water.history) {
+      const age = s.water.time - burst.time;
+      for (const { side, z, height, power } of burst.jets) {
+        const hash = (n) => {
+          const t = sin(n + burst.time * 185 + z * 33.17) * 1964;
+          return t - Math.floor(t);
+        };
+        const h = Math.max(1.24, height),
+          speed = 1.4 + power * 0.61;
+        for (let k = 0; k < 6; k++) {
+          const u = hash(k * 19),
+            v = hash(k * 7 + 4),
+            t = age + u * 0.034;
+          const y = h + t * (speed * v - 4.905 * t);
+          const x =
+              side *
+              ((height ? 21.34 : 25.7) - t * (1.7 + power * 0.56 + u * 1.8)),
+            Z = z + u - 0.5 + t * (v * 2 - 0.5);
+          if (y > 0)
+            drop(
+              x,
+              y,
+              Z,
+              k < 2 ? 0.69 + t * 0.85 : 0.032 + 0.12 * v,
+              k < 2 ? 0.048 * power * (1 - t * 0.47) : 0.43,
+            );
+          else if (y > -1.4)
+            drop(
+              x,
+              0.16 + depth[s.water.index(x, Z)] - y * 0.18,
+              Z,
+              1.35,
+              0.18,
+            );
+        }
       }
+    }
     for (const car of s.cars) {
       const { x, z } = car.p,
         H = s.water.sample(x, z);
       if (H < 0.03 || car.out || car.finish) continue;
       for (let k = 0; k < 110; k++) {
         const f = (s.time * 2 + k * 0.618) % 1;
-        pos.setXYZ(
-          i++,
+        drop(
           x + (k % 2 ? 1 : -1) * (1 + f * 1.1),
           H + f * (1 - f) * Math.min(5, H * 13) * (1 + sin(k) * 0.48),
           z - 1.4 + f * 4 + cos(k * 18),
+          0.06 + f * 0.25,
+          0.32 * (1 - f),
         );
       }
     }
     spray.setDrawRange(0, i);
-    pos.needsUpdate = true;
+    pos.needsUpdate = size.needsUpdate = opacity.needsUpdate = true;
   };
 }
 function setup(s) {
