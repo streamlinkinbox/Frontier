@@ -77,6 +77,24 @@ export function expedition(seed, moon) {
     if (!sites.some((b) => hypot(b.x - x, b.d - d) < radius + 65))
       craters.push({ x, d, radius });
   }
+  // Bucket small crater profiles so tyres and the rendered mesh sample the same terrain.
+  const pits = new Map(),
+    cell = (x, d) => Math.floor(x / 48) + 128 * Math.floor(d / 48);
+  if (moon) {
+    const rng = createRng(seed ^ 55421).float;
+    for (let i = 0; i < 1950; i++) {
+      const x = rng() * 900 - 450,
+        d = rng() * 2080 - 190,
+        radius = 3 + rng() ** 2 * 15;
+      if (abs(x - path(d)) < 19 && radius > 9) continue;
+      for (let a = -1; a <= 1; a++)
+        for (let b = -1; b <= 1; b++) {
+          const id = cell(x, d) + a + 128 * b;
+          if (!pits.has(id)) pits.set(id, []);
+          pits.get(id).push({ x, d, radius });
+        }
+    }
+  }
   const terrain = (x, d) => {
     if (!moon) return 0;
     let y =
@@ -92,6 +110,16 @@ export function expedition(seed, moon) {
       y +=
         c.radius *
         (0.093 * exp(-((u - 1) ** 2) * 27) - 0.21 * max(0, 1 - u * u) ** 2);
+    }
+    for (const c of pits.get(cell(x, d)) || []) {
+      const a = x - c.x,
+        b = d - c.d,
+        L = a * a + b * b;
+      if (L > 2 * c.radius * c.radius) continue;
+      const u = Math.sqrt(L) / c.radius;
+      y +=
+        c.radius *
+        (0.055 * exp(-((u - 1) ** 2) * 33) - 0.144 * max(0, 1 - u * u) ** 2);
     }
     for (const b of sites) {
       const t = ((x - b.x) ** 2 + (d - b.d) ** 2) / 4900;
@@ -117,6 +145,7 @@ export function expedition(seed, moon) {
       v: 0,
       vy: 0,
       heading: 0,
+      course: 0,
       fuel: 1,
       ground: true,
       checkpoint: 0,
@@ -143,9 +172,13 @@ export function expedition(seed, moon) {
         : c.pace +
           1.9 * sin(time * 0.35 + c.i * 6.17 + phase * c.i) -
           abs(steer) * 4;
-      c.v += max(-15 * dt, min(9 * dt, target - c.v)) * (c.ground ? 1 : 0.14);
-      c.x += sin(c.heading) * c.v * dt;
-      c.d += cos(c.heading) * c.v * dt;
+      // In vacuum turning the chassis does not redirect existing momentum.
+      if (c.ground || !moon) {
+        c.v += max(-15 * dt, min(9 * dt, target - c.v));
+        c.course = c.heading;
+      } else if (c.boost) c.course += dt * steer * 0.31;
+      c.x += sin(c.course) * c.v * dt;
+      c.d += cos(c.course) * c.v * dt;
       for (const b of obstacles) {
         const dx = c.x - b.x,
           dd = c.d - b.d;
@@ -190,6 +223,7 @@ export function expedition(seed, moon) {
       c.vy = max(-18, min(c.vy - dt * (moon ? 1.62 : 9.81), 7));
       c.y += c.vy * dt;
       c.ground = c.y <= floor + 0.025 && c.vy <= 0;
+      if (c.y < floor) c.y = floor;
       if (c.ground) {
         c.y = floor;
         c.vy = 0;

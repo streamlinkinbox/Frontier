@@ -33,7 +33,9 @@ const c = require("@sparticuz/chromium");
       });
       await p.goto(`http://localhost:${port}/?seed=74`);
       await p.waitForFunction(() => window.advance);
-      for (const key of ["0", "6", "7", "8", "9"]) {
+      for (const key of name === "selene"
+        ? ["0", "6", "y", "z", "u"]
+        : ["0", "6", "7", "8", "9"]) {
         await p.keyboard.press(key);
         await p.evaluate(() => advance(2));
         await p.screenshot({ path: `${name}${key}.jpg` });

@@ -1,0 +1,3 @@
+`stars.json`: right ascension and declination (degrees), apparent magnitude and B−V, extracted from [d3-celestial stars.6.json](https://github.com/ofrohn/d3-celestial/blob/master/data/stars.6.json), blob e427a4dfd5e59dabfa6428944064d988eaae30f4. See LICENSE. XHIP: An Extended Hipparcos Compilation, Anderson & Francis (2012), VizieR V/137D. Missing colour indices use 0.62.
+
+`earth.jpg`: downsampled NASA Blue Marble via [three-globe](https://github.com/vasturiano/three-globe/blob/master/example/img/earth-blue-marble.jpg), blob e673a7c5e3da3f299d70c9daf608db4f6f9f2682. The simulated cloud layer, phase and orientation are illustrative, not live satellite imagery.

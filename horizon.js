@@ -1,3 +1,4 @@
+import { vacuum } from "./lunar/vacuum.js";
 import * as T from "three";
 import { Sky } from "three/addons/objects/Sky.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -31,7 +32,7 @@ const sun = new T.DirectionalLight(
     moon ? 0xfff7e9 : 0xffedd7,
     moon ? 3.15 : 2.42,
   ),
-  direction = V(-0.66, moon ? 0.36 : 0.68, -0.49).normalize(),
+  direction = (moon ? V(-0.61, 0.264, -1) : V(-0.66, 0.68, -0.49)).normalize(),
   sky = new T.Group();
 scene.add(
   sky,
@@ -40,7 +41,7 @@ scene.add(
   new T.HemisphereLight(
     0xe3efff,
     moon ? 0x797687 : 0xa79981,
-    moon ? 0.47 : 1.58,
+    moon ? 0.24 : 1.58,
   ),
 );
 sun.castShadow = true;
@@ -66,7 +67,7 @@ const cube = new T.BoxGeometry(),
   ball = new T.SphereGeometry(0.5, 24, 14),
   cylinder = new T.CylinderGeometry(0.5, 0.5, 1, 24),
   cone = new T.ConeGeometry(0.5, 1, 24),
-  rock = new T.DodecahedronGeometry(0.6, 0),
+  rock = new T.DodecahedronGeometry(0.6, moon ? 1 : 0),
   ring = new T.TorusGeometry(0.48, 0.021, 7, 48).rotateX(PI / 2),
   dummy = new T.Object3D(),
   batches = new Map(),
@@ -126,45 +127,11 @@ function part(o, g, x, y, z, w, h, d, c, emissive = false) {
   return m;
 }
 const noise = `float hash(vec2 p){vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}float fb(vec2 p){float k=0.,a=.53;for(int i=0;i<6;i++){k+=a*n(p);p=mat2(1.7,1.12,-1.12,1.7)*p+8.;a*=.51;}return k;}`;
+let cosmos;
 if (moon) {
-  const stars = [];
-  for (let i = 0; i < 6800; i++) {
-    const a = r() * PI * 2,
-      u = r(),
-      v = Math.sqrt(1 - u * u);
-    stars.push(4100 * v * cos(a), 4100 * u, 4100 * v * sin(a));
-  }
-  const starGeo = new T.BufferGeometry();
-  starGeo.setAttribute("position", new T.Float32BufferAttribute(stars, 3));
-  sky.add(
-    new T.Points(
-      starGeo,
-      new T.PointsMaterial({
-        color: 0xc2cfea,
-        size: 1.17,
-        sizeAttenuation: false,
-        transparent: true,
-        opacity: 0.77,
-      }),
-    ),
-  );
-  const earth = new T.Mesh(
-    new T.SphereGeometry(178, 64, 40),
-    new T.ShaderMaterial({
-      vertexShader: `varying vec3 P;void main(){P=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader:
-        noise +
-        `varying vec3 P;void main(){vec3 u=normalize(P);vec2 q=vec2(atan(u.z,u.x),asin(u.y))*4.;float land=fb(q+fb(q*1.8));vec3 c=mix(vec3(.008,.088,.34),vec3(.18,.26,.14),smoothstep(.52,.56,land));c=mix(c,vec3(.94),smoothstep(.49,.68,fb(q*3.+fb(q*2.)*1.56)));c*=smoothstep(-.14,.47,dot(u,normalize(vec3(-.84,.54,.17))));c+=vec3(.12,.49,1.)*pow(1.-max(0.,dot(u,normalize(vec3(-.28,-.22,1.)))),3.);gl_FragColor=vec4(c,1.);
-#include <colorspace_fragment>
-}`,
-    }),
-  );
-  earth.position.set(680, 575, -2530);
-  sky.add(earth);
-  const disk = new T.Mesh(ball, new T.MeshBasicMaterial({ color: 0xffffff }));
-  disk.scale.setScalar(71);
-  disk.position.copy(direction).multiplyScalar(3100);
-  sky.add(disk);
+  cosmos = vacuum(sky, direction, noise);
+  scene.background = new T.Color(0x000000);
+  renderer.shadowMap.type = T.PCFShadowMap;
 } else {
   const dome = new Sky();
   dome.scale.setScalar(3700);
@@ -173,7 +140,7 @@ if (moon) {
   sky.add(dome);
   scene.fog = new T.FogExp2(0xc4d9e2, 0.0023);
 }
-const terrain = new T.PlaneGeometry(910, 2100, moon ? 388 : 2, moon ? 920 : 2)
+const terrain = new T.PlaneGeometry(910, 2100, moon ? 554 : 2, moon ? 1240 : 2)
     .rotateX(-PI / 2)
     .translate(0, 0, -850),
   p = terrain.attributes.position;
@@ -194,11 +161,12 @@ soil.onBeforeCompile = (u) => {
       "#include <color_fragment>",
       `#include <color_fragment>
  vec2 q=P.xz;float stone=fb(q*.042)*.58+fb(q*.84)*.28+n(q*22.)*.14;
- diffuseColor.rgb=${moon ? "mix(vec3(.069,.068,.073),vec3(.48,.46,.44),stone)*(.72+.48*n(q*41.))" : "mix(vec3(.044,.105,.069),vec3(.39,.38,.18),stone)"};`,
+ diffuseColor.rgb=${moon ? "mix(vec3(.095,.091,.089),vec3(.53,.516,.49),smoothstep(.16,.86,stone))*(.74+.47*n(q*41.))" : "mix(vec3(.044,.105,.069),vec3(.39,.38,.18),stone)"};`,
     );
 };
 const land = new T.Mesh(terrain, soil);
 land.receiveShadow = true;
+land.castShadow = moon;
 scene.add(land);
 // A continuous apron overlaps the playable terrain, with a broken ridge line
 // beyond the survey area. There is no atmospheric fade on the Moon.
@@ -282,7 +250,7 @@ for (let i = 0; i < (moon ? 8600 : 780); i++) {
       scale * 1.6,
       scale,
       scale * 1.3,
-      0x77767a,
+      [0x868584, 0x615f60, 0x484746, 0x94918a][i % 4],
       r(),
       r() * 6,
       r(),
@@ -1016,12 +984,33 @@ function start() {
   manual = false;
   follow = -1;
   cam.position.set(s.path(0) + 9, moon ? 9 : 12, 27);
-  cam.lookAt(s.path(39), moon ? 10 : 4, -42);
+  cam.lookAt(moon ? cam.position.x - 1 : s.path(39), moon ? 14 : 4, -42);
 }
 start();
 onkeydown = (e) => {
   keys.add(e.code);
   if (e.repeat) return;
+  if (moon && e.code === "KeyN") {
+    cosmos.stars.visible = !cosmos.stars.visible;
+    renderer.toneMappingExposure = cosmos.stars.visible ? 1.03 : 0.77;
+  }
+  if (moon && e.code === "KeyZ") {
+    cam.fov = cam.fov === 62 ? 9 : 62;
+    cam.updateProjectionMatrix();
+  }
+  if (moon && ["KeyU", "KeyY"].includes(e.code)) {
+    manual = false;
+    follow = -1;
+    cam.lookAt(
+      cam.position
+        .clone()
+        .add(
+          e.code === "KeyU"
+            ? direction
+            : cosmos.earth.position.clone().normalize(),
+        ),
+    );
+  }
   if (e.code === "KeyP") {
     manual = false;
     follow = -1;

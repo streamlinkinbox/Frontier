@@ -20,3 +20,11 @@ for (let i = 0; i < 950; i++) {
   if (i === 35) assert(!c.ground && c.fuel < 0.8);
 }
 assert(peak > 6 && c.ground && c.fuel > 0.99);
+// Wheel input in free flight cannot change momentum in vacuum.
+const flight = expedition(102, true),
+  rover = flight.cars[0];
+Object.assign(rover, { ground: false, y: 36, v: 10, course: 0 });
+for (let k = 0; k < 60; k++) flight.step({ gas: -1, turn: 1, boost: false });
+assert(Math.abs(rover.vy + 1.62) < 1e-6);
+assert.equal(rover.v, 10);
+assert.equal(rover.course, 0);
