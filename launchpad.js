@@ -1,3 +1,4 @@
+import { approach } from "./approach.js";
 import { yard } from "./pad-yard.js";
 import { services } from "./pad-services.js";
 import * as T from "three";
@@ -329,14 +330,6 @@ export function launchpad(scene, sun) {
         for (const b of [-1, 1])
           drum(X + a * 38, -365, Z + b * 38, 3, 60, steel);
     }
-    for (let j = 0; j < 4; j++) {
-      const X = s * (360 + j * 74);
-      box(X, -353, 332, 70, 50, 114, 0xaaa99d);
-      box(X, -326, 332, 73, 5, 117, light);
-      box(X, -361, 390, 42, 33, 2, dark);
-      for (let k = 0; k < 8; k++) box(X, -375 + 4 * k, 392, 41, 2, 2, steel);
-      box(X, -319, 330, 25, 10, 24, steel);
-    }
   }
   // Runway and rising transfer apron share a continuous top plane at each join.
   box(0, -409, 3465, 386, 18, 5430, asphalt);
@@ -376,7 +369,9 @@ export function launchpad(scene, sun) {
     beam(s * 187, -270, 190, s * 187, -388, 750, 2, rail);
   }
   const kit = { box, beam, pipe, fence, drum, put, round };
-  yard({ ...kit, ...services(kit), pad, batches });
+  const props = { ...kit, ...services(kit), pad, batches };
+  yard(props);
+  approach(props);
   pad.userData.setDusk = (on) => {
     pad.userData.switchLamps(on);
     u.sunPosition.value.copy(sun.position).normalize();

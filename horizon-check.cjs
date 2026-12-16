@@ -31,6 +31,17 @@ const c = require("@sparticuz/chromium");
           ),
         });
       });
+      if (port === 5199)
+        await p.route("**/shuttle.js*", async (route) => {
+          const response = await route.fetch();
+          await route.fulfill({
+            response,
+            body: (await response.text()).replaceAll(
+              "requestAnimationFrame(turbineFrame)",
+              "void 0",
+            ),
+          });
+        });
       await p.goto(`http://localhost:${port}/?seed=74`);
       if (port === 5199) {
         await p.waitForSelector("canvas[data-ready]");
@@ -48,6 +59,10 @@ const c = require("@sparticuz/chromium");
         await p.screenshot({ path: "shuttle-runway.jpg" });
         await p.keyboard.press("g");
         await p.screenshot({ path: "shuttle-gantry.jpg" });
+        for (const key of ["a", "b"]) {
+          await p.keyboard.press(key);
+          await p.screenshot({ path: `shuttle-${key}.jpg` });
+        }
         await p.keyboard.press("s");
         await p.screenshot({ path: "shuttle-silos.jpg" });
         await p.keyboard.press("l");

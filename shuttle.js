@@ -20,6 +20,7 @@ controls.maxZoom = 6;
 controls.addEventListener("change", draw);
 canvas.ondblclick = () => controls.reset();
 function draw() {
+  renderer.shadowMap.needsUpdate = true;
   pad.visible = controls.target.y !== -218;
   renderer.render(scene, camera);
 }
@@ -82,6 +83,7 @@ function loft(name, rows, power = 1, material = paint) {
   return mesh;
 }
 renderer.shadowMap.enabled = true;
+renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 key.position.set(760, 235, 490);
 const pad = launchpad(scene, key);
@@ -595,6 +597,19 @@ window.addEventListener("keydown", (e) => {
     draw();
     return;
   }
+  if (e.code === "KeyA" || e.code === "KeyB") {
+    controls.reset();
+    if (e.code === "KeyA") {
+      controls.target.set(0, -224, 1400);
+      camera.position.set(115, 82, 3680);
+    } else {
+      controls.target.set(453, -346, 340);
+      camera.position.set(580, -216, 708);
+    }
+    controls.update();
+    draw();
+    return;
+  }
   if (e.code === "KeyR") {
     controls.reset();
     controls.target.set(0, 0, 780);
@@ -648,3 +663,19 @@ window.addEventListener("keydown", (e) => {
 });
 resize();
 canvas.dataset.ready = "yes";
+
+let last = 0;
+function turbineFrame(t) {
+  requestAnimationFrame(turbineFrame);
+  if (t - last < 40 || !pad.visible) return;
+  if (
+    camera.position.z > 1300 ||
+    camera.position.z < 0 ||
+    Math.abs(camera.position.x) > 1050
+  ) {
+    last = t;
+    pad.userData.spin(t / 1000);
+    renderer.render(scene, camera);
+  }
+}
+requestAnimationFrame(turbineFrame);

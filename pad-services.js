@@ -312,17 +312,6 @@ export function services({ box, beam, pipe, fence, drum, put, round }) {
       ladder(X + 16, -392, -258, 148);
       box(X + 16, -246, -281, 12, 2, 54, iron);
     }
-    for (let i = 0; i < 4; i++) {
-      const X = s * (360 + 74 * i);
-      cabinet(X + 27, -377, 387, 11, 15);
-      box(X, -342, 391, 51, 2, 11, zinc);
-      for (let j = 0; j < 5; j++)
-        box(X - 23 + j * 11, -335, 389, 9, 6, 1, 0x36434c);
-      for (let j = 0; j < 8; j++)
-        box(X - 10 + j * 3, -317, 343, 1.3, 8, 2, shadow);
-      for (let j = -3; j <= 3; j++)
-        box(X + 10 * j, -323, 332, 0.9, 2, 110, zinc);
-    }
   }
   // Catenaries from the top mast to the pad perimeter.
   for (const s of [-1, 1])
