@@ -32,6 +32,11 @@ const c = require("@sparticuz/chromium");
         });
       });
       await p.goto(`http://localhost:${port}/?seed=74`);
+      if (port === 5199) {
+        await p.locator("img").evaluate(img => img.decode());
+        await p.screenshot({path:"shuttle-preview.jpg"});
+        continue;
+      }
       await p.waitForFunction(() => window.advance);
       for (const key of name === "selene"
         ? ["0", "6", "y", "z", "u"]

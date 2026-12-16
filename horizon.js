@@ -1,4 +1,3 @@
-import { shuttle } from "./shuttle.js";
 import { facility } from "./helios.js";
 import { vacuum } from "./lunar/vacuum.js";
 import * as T from "three";
@@ -516,10 +515,6 @@ for (const b of s.sites) {
     if (moon) {
       launch(x, z);
       block(x, z, 19, 80);
-    } else {
-      shuttle(group(x, 0, z));
-      block(x, z, 14, 79);
-      block(x + 9, z + 18, 9, 58);
     }
   }
   if (type === "plant") {
