@@ -77,10 +77,46 @@ export function shacks({ place, bar, tube, tire, distant }) {
     ],
     wood = [0x94704b, 0x563d2d, 0x71513c, 0x9e805d],
     roof = [0x31797b, 0x346769, 0x538f8c, 0x9c5231, 0x574c44, 0x80725f];
+  // Running-bond exposed clay pillars with recessed mortar, chipped edges and kiln variation.
+  const masonry = new T.BoxGeometry();
+  masonry.finish = new T.MeshStandardMaterial({ roughness: 0.97 });
+  masonry.finish.onBeforeCompile = (u) => {
+    u.vertexShader =
+      "varying vec2 faceP;\n" +
+      u.vertexShader.replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+    vec3 size=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+    faceP=vec2(abs(normal.z)>.5?position.x*size.x:position.z*size.z,position.y*size.y);`,
+      );
+    u.fragmentShader =
+      "varying vec2 faceP;\n" +
+      u.fragmentShader.replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+    vec2 grid=faceP/vec2(.42,.178);grid.x+=.5*mod(floor(grid.y),2.);
+    float kiln=fract(sin(dot(floor(grid),vec2(127.1,311.7)))*4375.45);
+    vec2 edge=min(fract(grid),1.-fract(grid));float clay=smoothstep(.022,.068,min(edge.x*2.,edge.y));
+    diffuseColor.rgb=mix(vec3(.27,.22,.18),diffuseColor.rgb*(.65+.68*kiln),clay);`,
+      );
+  };
+  const colors = [
+    0xed7655, 0x1db5af, 0xe5a332, 0x467ed0, 0xd55883, 0x69ae63, 0x22a2c6,
+    0xf2ba74, 0xb485cf,
+  ];
   const iron = 0x413c37,
     black = 0x201d1c,
     brass = 0xb08349;
-  return function shack({ kind, x, z, w, d, height, style }) {
+  return function shack({
+    kind,
+    x,
+    z,
+    w,
+    d,
+    style,
+    floors = 1,
+    brick = false,
+  }) {
     const r = createRng((x * 73189 + z * 88271) | 0).float,
       pick = (a) => a[Math.floor(r() * a.length)],
       jitter = (s) => (r() - 0.5) * s;
@@ -108,15 +144,6 @@ export function shacks({ place, bar, tube, tire, distant }) {
         timber(x + k * w * 0.11, 4.9, z, 0.16, 0.2, d + 0.8);
     }
     // Staggered upper rooms sit inside the lot rather than repeating the floor below.
-    const floors = open
-      ? 1
-      : small
-        ? style % 3 === 0
-          ? 2
-          : 1
-        : height > 11
-          ? 3
-          : 2;
     const tiers = [];
     let X = x,
       W = w,
@@ -125,16 +152,83 @@ export function shacks({ place, bar, tube, tire, distant }) {
       Z = z;
     for (let k = 0; k < floors; k++) {
       if (k) {
-        const old = W;
-        W *= 0.63 + r() * 0.23;
-        X += jitter(old - W);
-        D *= 0.79;
-        Z += jitter(0.13 * D);
+        W = w * (0.69 + r() * 0.27);
+        D = d * (0.72 + r() * 0.22);
+        X = x + jitter(w - W);
+        Z = z + jitter(d - D);
       }
       const h = (k ? 3.1 : 4.05) + jitter(0.68),
         F = Z + D / 2,
         top = Y + h;
-      tiers.push([X, Y, Z, W, h, D, plates[style]]);
+      const color =
+        colors[(style + k * 3 + Math.floor(r() * 3)) % colors.length];
+      tiers.push([X, Y, Z, W, h, D, color]);
+      if (brick && !k) {
+        // Exposed masonry carries the first floor, with shops recessed between piers.
+        for (const end of [-1, 1]) {
+          for (const i of [-1, 0, 1])
+            place(
+              masonry,
+              X + i * (W / 2 - 0.3),
+              Y + h / 2,
+              Z + end * D * 0.5,
+              0.83,
+              h,
+              0.94,
+              0xbc5433,
+            );
+          place(
+            masonry,
+            X + end * (W / 2 - 0.3),
+            Y + h / 2,
+            Z,
+            0.86,
+            h,
+            1.05,
+            0xc36142,
+          );
+          place(
+            masonry,
+            X + end * (W / 2 - 0.3),
+            Y + 0.48,
+            Z,
+            0.85,
+            0.96,
+            D,
+            0x94452e,
+          );
+        }
+        bar(X, top, F + 0.03, W + 0.74, 0.34, 1.2, 0xa69376);
+      }
+      if (k && floors >= 4 && k % 2) {
+        const u = X + jitter(W * 0.35),
+          span = W * 0.56;
+        bar(u, Y + 0.16, F + 0.72, span, 0.19, 1.65, 0x655548);
+        for (const level of [0.64, 1.22])
+          bar(u, Y + level, F + 1.48, span, 0.065, 0.08, iron);
+        for (let j = 0; j <= 9; j++)
+          bar(
+            u + span * (j / 9 - 0.5),
+            Y + 0.7,
+            F + 1.48,
+            0.055,
+            1.15,
+            0.07,
+            iron,
+          );
+        for (let j = 0; j < 3; j++)
+          place(
+            cloth,
+            u + (span * (j - 1)) / 4,
+            Y + 0.86,
+            F + 1.58,
+            0.81,
+            0.85,
+            0.12,
+            pick(colors),
+            jitter(0.12),
+          );
+      }
       // Recess the dark inner room so the front openings have real depth.
       bar(X, Y + h * 0.5, Z - 0.58, W - 0.27, h - 0.12, D - 1.18, black);
       const bays = Math.max(3, Math.round(W / 2.6)),
@@ -143,7 +237,7 @@ export function shacks({ place, bar, tube, tire, distant }) {
       for (let i = 0; i < bays; i++) {
         const U = X - W / 2 + step * (i + 0.5),
           opening = i === door || (!k && i === door + 1 && bays > 4 && !open);
-        const timbered = r() < 0.28;
+        const timbered = r() < 0.18;
         if (opening) {
           if (k || open) {
             timber(U, Y + 0.5, F, step, 0.97, 0.15);
@@ -208,7 +302,7 @@ export function shacks({ place, bar, tube, tire, distant }) {
             F + jitter(0.1),
             step + 0.16,
             h + 0.13,
-            pick(plates),
+            r() < 0.84 ? color : pick(plates),
             jitter(0.044),
           );
           if (r() < 0.62)
@@ -242,7 +336,7 @@ export function shacks({ place, bar, tube, tire, distant }) {
             Z + ((a - 1) * D) / 3,
             D / 3 + 0.18,
             h + 0.18,
-            pick(plates),
+            a === 1 && r() < 0.28 ? pick(plates) : color,
             0,
             Math.PI / 2,
           );
@@ -258,16 +352,33 @@ export function shacks({ place, bar, tube, tire, distant }) {
             0,
             jitter(0.08),
           );
-        sheet(X, Y + h * 0.5, Z - D * 0.5, W, h, pick(plates));
+        if (s === 1) sheet(X, Y + h * 0.5, Z - D * 0.5, W, h, color);
       }
       timber(X, top - 0.16, F + 0.23, W + 0.65, 0.23, 0.22, jitter(0.019));
       const paint = !k && !small ? pick(roof.slice(0, 3)) : pick(roof),
-        slope = 0.065 + r() * 0.09;
+        slope = 0.065 + r() * 0.09,
+        rise = k === floors - 1 ? D * 0.5 * Math.tan(slope) : 0;
+      if (rise) {
+        bar(X, top + rise, Z - D / 2, W, 2 * rise, 0.15, iron);
+        for (const s of [-1, 1])
+          for (let q = 0; q < 8; q++) {
+            const h = (2 * rise * (8 - q)) / 8;
+            bar(
+              X + s * (W / 2 - 0.11),
+              top + h / 2,
+              Z + D * ((q + 0.5) / 8 - 0.5),
+              0.19,
+              h,
+              D / 8,
+              iron,
+            );
+          }
+      }
       for (let b = 0; b < bays; b++) {
         const u = X - W / 2 + step * (b + 0.5);
         sheet(
           u,
-          top + 0.3,
+          top + 0.3 + rise,
           Z,
           step + 0.37,
           D + 1.46 + jitter(0.65),
@@ -276,6 +387,29 @@ export function shacks({ place, bar, tube, tire, distant }) {
           jitter(0.025),
           Math.PI / 2 + (k === floors - 1 ? slope : 0.025),
         );
+      }
+      if (k === floors - 1 && floors > 1) {
+        // Worn tyres hold the last sloping sheets down. Two sidewalls and a tread.
+        for (const side of [-1, 1]) {
+          const dx = side * W * 0.3,
+            dz = D * 0.32;
+          const count = side === 1 ? 1 + (style % 3) : 1;
+          for (let n = 0; n < count; n++)
+            for (const offset of [-0.075, 0, 0.075])
+              place(
+                tire,
+                X + dx,
+                top + rise + 0.51 - dz * Math.tan(slope) + n * 0.3 + offset,
+                Z + dz,
+                1.32,
+                1.2,
+                1.32,
+                offset ? black : 0x343432,
+                0,
+                0,
+                slope,
+              );
+        }
       }
       // Uneven lean-to, with genuinely folded sheets instead of a solid wedge.
       const span = W * (0.5 + r() * 0.45),
@@ -334,7 +468,7 @@ export function shacks({ place, bar, tube, tire, distant }) {
         );
         timber(U, top - 0.22, F + 0.61, 4.8, 0.09, 0.09);
       }
-      Y = top + 0.25;
+      Y = top + 0.25 + rise;
     }
     // Exhaust stacks, water drums, improvised rooftop salvage.
     const stack = X + W * 0.26;

@@ -13,9 +13,15 @@ const build = shacks({
   distant: [],
 });
 for (const seed of [74, 102, 3358987535]) {
-  for (const site of district(seed, () => {}).sites) {
+  const { sites } = district(seed, () => {});
+  assert.ok(sites.some((b) => b.floors >= 8 && b.brick));
+  assert.ok(
+    new Set(sites.filter((b) => b.yaw).map((b) => b.yaw.toFixed(1))).size > 15,
+  );
+  for (const site of sites) {
     if (!["hut", "shop", "arcade"].includes(site.kind)) continue;
     const tiers = build(site);
+    assert.equal(tiers.length, site.floors ?? 1);
     assert.equal(tiers[0][1], site.kind === "arcade" ? 5 : 0);
   }
 }

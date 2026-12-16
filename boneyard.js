@@ -106,7 +106,19 @@ export function boneyard(
     }
     f(-13, 8.18, 0, 4, 6, 0.44, blue, cube, 0, 0, 0.36);
   });
-  for (const { kind, x, z, w, d, height: H, style, ramp } of city.sites) {
+  for (const {
+    kind,
+    x,
+    z,
+    w,
+    d,
+    height: H,
+    style,
+    ramp,
+    yaw,
+    floors,
+    brick,
+  } of city.sites) {
     const color = paint[style],
       a = style % 2 ? 1 : -1;
     if (ramp) {
@@ -202,9 +214,19 @@ export function boneyard(
           );
       }
     } else {
-      lot(x, z, true);
-      const tiers = shack({ kind, x, z, w, d, height: H, style });
-      lot(x, z, false);
+      lot(x, z, true, yaw);
+      const tiers = shack({
+        kind,
+        x,
+        z,
+        w,
+        d,
+        height: H,
+        style,
+        floors,
+        brick,
+      });
+      lot(x, z, false, yaw);
       for (const [X, Y, Z, W, h, D, c] of tiers) {
         bar(X, Y + h / 2, Z, W, h, D, c);
         bar(X, Y + h, Z, W + 1, 0.22, D + 1, steel);

@@ -30,8 +30,17 @@ export async function yard(seed, theme = "") {
     if (mass) c.setMass(mass);
     return world.createCollider(c, B);
   }
-  function obstacle(x, y, z, w, h, d, kind) {
-    collider(ground, w, h, d, 0, x, y, z);
+  function obstacle(x, y, z, w, h, d, kind, yaw = 0) {
+    const body = collider(ground, w, h, d, 0, x, y, z);
+    if (yaw) {
+      body.setRotationWrtParent(
+        new Quaternion().setFromAxisAngle(V(0, 1, 0), yaw),
+      );
+      // Planner operates on conservative world-space footprints.
+      const c = abs(cos(yaw)),
+        s = abs(sin(yaw));
+      [w, d] = [w * c + d * s, d * c + w * s];
+    }
     fixed.push({ x, y, z, w, h, d, kind });
   }
   const city = theme ? null : district(seed, obstacle);

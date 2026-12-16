@@ -23,6 +23,7 @@ export function district(seed, obstacle) {
       sites.at(-1).ramp = true;
       return;
     }
+    if (kind === "hut") return;
     if (kind === "arcade") {
       for (const a of [-1, 1])
         obstacle(x + a * (w / 2 - 0.35), 2.6, z, 0.7, 5.2, d, "salvage");
@@ -65,19 +66,70 @@ export function district(seed, obstacle) {
       }
     }
   }
-  // Backlot workshops cluster off the main crossings; leave space between blocks.
-  for (let i = 0; i < 1600; i++) {
-    const z = 48 - r() * 968,
-      x = (r() - 0.5) * 638;
+  // Grow alleys from scattered lots, not the cross-street sampling rows. Keep
+  // the aircraft and crane corridor fixed. Each outlying family adds neighbours.
+  const layout = createRng(seed ^ 0x57ec19).float;
+  const homes = sites.filter((b) => b.kind === "hut");
+  const fixed = sites.filter((b) => b.kind !== "hut");
+  sites.length = 0;
+  sites.push(...fixed);
+  const clusters = [];
+  function settle(b, x, z) {
+    const yaw = (layout() - 0.5) * 1.57 + (layout() < 0.22 ? Math.PI / 2 : 0);
+    const c = Math.abs(Math.cos(yaw)),
+      s = Math.abs(Math.sin(yaw));
+    const hx = (c * b.w + s * b.d) / 2,
+      hz = (s * b.w + c * b.d) / 2;
     if (
-      Math.abs(x - route(z)) < 66 ||
+      Math.abs(x) + hx > 332 ||
+      z + hz > 52 ||
+      z - hz < -917 ||
+      Math.abs(x - route(z)) < hx + 32
+    )
+      return false;
+    if (
       sites.some(
-        (b) =>
-          Math.abs(b.x - x) < b.w / 2 + 8 && Math.abs(b.z - z) < b.d / 2 + 6,
+        (o) =>
+          Math.abs(o.x - x) < (o.hx ?? o.w / 2) + hx + (o.ramp ? 8 : 1.6) &&
+          Math.abs(o.z - z) < (o.hz ?? o.d / 2) + hz + 2,
       )
     )
-      continue;
-    add("shop", x, z, 10, 8);
+      return false;
+    const tower = b.kind === "hut" && layout() < 0.36;
+    const floors = tower
+      ? 5 + Math.floor(layout() * 5)
+      : b.kind === "hut"
+        ? 2 + Math.floor(layout() * 3)
+        : 1 + Math.floor(layout() ** 2 * 3);
+    const brick = tower || layout() < 0.33;
+    Object.assign(b, { x, z, yaw, hx, hz, floors, brick });
+    sites.push(b);
+    clusters.push(b);
+    obstacle(x, 3, z, b.w, 6, b.d, "salvage", yaw);
+    return true;
+  }
+  for (const b of homes) {
+    for (let k = 0; k < 60; k++) {
+      const x = k < 15 ? b.x + (layout() - 0.5) * 72 : (layout() - 0.5) * 625;
+      if (settle(b, x, b.z + (layout() - 0.5) * (k < 15 ? 59 : 164))) break;
+    }
+  }
+  for (let k = 0; k < 1850; k++) {
+    const root = clusters[Math.floor(layout() * clusters.length)],
+      a = layout() * Math.PI * 2,
+      reach = 16 + layout() * 19;
+    const near = root && layout() < 0.65;
+    settle(
+      {
+        kind: "shop",
+        w: 8 + layout() * 5,
+        d: 7 + layout() * 4,
+        height: 5,
+        style: Math.floor(layout() * 7),
+      },
+      near ? root.x + Math.sin(a) * reach : (layout() - 0.5) * 640,
+      near ? root.z + Math.cos(a) * reach : 46 - layout() * 950,
+    );
   }
   return { route, sites, streets };
 }

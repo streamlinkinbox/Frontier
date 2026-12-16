@@ -110,7 +110,15 @@ function kit(fn) {
 }
 // Switch all parts of a block together, including overhanging roofs and wiring.
 let cell = null;
-function lot(x, z, detail) {
+const parcel = new T.Matrix4();
+function lot(x, z, detail, yaw = 0) {
+  parcel
+    .makeRotationY(yaw)
+    .setPosition(
+      x - x * cos(yaw) - z * sin(yaw),
+      0,
+      z + x * sin(yaw) - z * cos(yaw),
+    );
   cell =
     x === undefined
       ? null
@@ -140,6 +148,7 @@ function place(
   dummy.rotation.set(rx, ry, rz);
   dummy.scale.set(w, h, d);
   dummy.updateMatrix();
+  if (cell) dummy.matrix.premultiply(parcel);
   blocks.get(key).list.push([dummy.matrix.clone(), new T.Color(c)]);
 }
 const plain = kit((f) => f(0, 0, 0, 1, 1, 1, 0xffffff)),
@@ -733,26 +742,59 @@ yard(seed, theme).then((s) => {
     cam.position.set(candy ? -4 : -13, candy ? 4 : 7, candy ? 21 : 28);
     cam.lookAt(4, mine ? -7 : 6, -26);
   }
-  let alley = 0;
-  function shantyView() {
-    const huts = s.city.sites.filter(
-      (b) =>
-        b.kind === "hut" &&
-        b.w > 14 &&
-        b.height > 7 &&
-        !s.city.sites.some(
-          (o) =>
-            o !== b &&
-            Math.abs(o.x - b.x - 8.7) < o.w / 2 + 1.5 &&
-            Math.abs(o.z - b.z - b.d / 2 - 12.5) < o.d / 2 + 2,
-        ),
-    );
+  let alley = 0,
+    currentHut;
+  function shantyView(rooftop = false) {
+    const huts = s.city.sites
+      .filter(
+        (b) =>
+          b.kind === "hut" &&
+          b.w > 14 &&
+          abs(b.x) < 235 &&
+          b.z < -50 &&
+          b.z > -820,
+      )
+      .map((b) => {
+        const u = b.w * 0.42,
+          v = b.d / 2 + 11;
+        return {
+          b,
+          x: b.x + u * cos(b.yaw) + v * sin(b.yaw),
+          z: b.z - u * sin(b.yaw) + v * cos(b.yaw),
+        };
+      })
+      .filter(
+        ({ b, x, z }) =>
+          !s.city.sites.some(
+            (o) =>
+              o !== b &&
+              abs(o.x - x) < (o.hx ?? o.w / 2) + 2 &&
+              abs(o.z - z) < (o.hz ?? o.d / 2) + 2,
+          ),
+      )
+      .sort((a, b) => b.b.floors - a.b.floors);
     if (!huts.length) return start();
-    const b = huts[alley++ % huts.length];
-    follow = -1;
+    if (!rooftop || !currentHut) currentHut = huts[alley++ % huts.length];
+    const { b, x, z } = currentHut;
     manual = false;
-    cam.position.set(b.x + 8.7, 2.3, b.z + b.d / 2 + 12.5);
-    cam.lookAt(b.x - 1, 4.28, b.z + b.d / 2);
+    follow = -1;
+    if (rooftop) {
+      const u = -b.w * 0.18,
+        v = b.d * 0.65;
+      cam.position.set(
+        b.x + u * cos(b.yaw) + v * sin(b.yaw),
+        b.floors * 3.35 + 8,
+        b.z - u * sin(b.yaw) + v * cos(b.yaw),
+      );
+      cam.lookAt(b.x, b.floors * 3.35 + 1, b.z);
+      return;
+    }
+    cam.position.set(x, 2.8, z);
+    cam.lookAt(
+      b.x + (sin(b.yaw) * b.d) / 2,
+      Math.min(8, b.floors * 1.95),
+      b.z + (cos(b.yaw) * b.d) / 2,
+    );
   }
   if (theme) start();
   else shantyView();
@@ -763,6 +805,7 @@ yard(seed, theme).then((s) => {
   let storefront = 0,
     haulView = 0;
   onkeydown = (e) => {
+    if (!theme && e.code === "KeyJ" && !e.repeat) shantyView(true);
     if (!theme && e.code === "KeyH" && !e.repeat) shantyView();
     if (!theme && e.code === "KeyP" && !e.repeat) {
       const ramps = s.city.sites.filter((b) => b.ramp);
@@ -780,6 +823,16 @@ yard(seed, theme).then((s) => {
       const list = s.city.sites.filter(
         (b) => b.kind === { 6: "arcade", 7: "ship", 8: "air", 9: "hut" }[e.key],
       );
+      if (e.key === "9" && currentHut) {
+        const { b } = currentHut;
+        cam.position.set(
+          b.x + Math.sign(b.x) * 28,
+          b.floors * 3.35 + 17,
+          b.z + 36,
+        );
+        cam.lookAt(b.x, b.floors * 1.85, b.z);
+        return;
+      }
       if (e.key === "7")
         list.sort(
           (a, b) =>
