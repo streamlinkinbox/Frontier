@@ -358,7 +358,8 @@ function setup(s) {
     const m = (o.obj = group()),
       c = colors[i % 5];
     if (o.kind === "container") {
-      m.add(intermodal(i));
+      o.shell = intermodal(i, true);
+      m.add(o.shell);
       continue;
     }
     if (o.kind === "cage") {
@@ -496,6 +497,12 @@ freight(seed).then((s) => {
       s.release(
         follow === -3 ? s.cranes[craneIndex] : s.cranes.find((o) => !o.dropped),
       );
+    if (e.code === "KeyO") {
+      manual = false;
+      if (follow === -4) craneIndex = (craneIndex + 1) % 3;
+      follow = -4;
+      s.unlock(s.cranes[craneIndex]);
+    }
     if (e.key === "9") {
       manual = false;
       craneIndex =
@@ -553,6 +560,10 @@ freight(seed).then((s) => {
     washAttribute.needsUpdate = true;
     for (const o of [...s.cars, ...s.cargo]) {
       sync(o.obj, o.B);
+      if (o.shell)
+        o.leaves.forEach(
+          (leaf, i) => (o.shell.children[i].rotation.y = leaf.angle),
+        );
       if (o.door) sync(o.door, o.lid);
     }
     for (const o of s.cranes)
@@ -572,7 +583,13 @@ freight(seed).then((s) => {
           start.sub(bottom).normalize(),
         );
       }
-    if (follow === -3) {
+    if (follow === -4) {
+      const m = s.cranes[craneIndex].obj;
+      cam.position.copy(
+        v(8, 0.7, 1.6).applyQuaternion(m.quaternion).add(m.position),
+      );
+      cam.lookAt(v(2.6, 0, 0).applyQuaternion(m.quaternion).add(m.position));
+    } else if (follow === -3) {
       const o = s.cranes[craneIndex];
       cam.position.copy(
         v(o.x + 7, 7, o.z + 14)

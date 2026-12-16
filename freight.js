@@ -173,10 +173,73 @@ export async function freight(seed) {
     barriers = [];
   function container(x, y, z, mass, grip) {
     const B = dynamic(x, y, z);
-    collider(B, 0, 0, 0, 6.06, 2.59, 2.44, mass, grip);
+    const shell = mass - 170;
+    collider(B, 0, -1.22, 0, 6.06, 0.15, 2.44, shell * 0.4, grip);
+    collider(B, 0, 1.245, 0, 6.06, 0.1, 2.44, shell * 0.15, grip);
+    for (const side of [-1, 1])
+      collider(B, 0, 0, side * 1.17, 6.06, 2.34, 0.1, shell * 0.18, grip);
+    collider(B, -2.975, 0, 0, 0.11, 2.34, 2.24, shell * 0.09, grip);
     const o = { B, kind: "container", w: 6.06, d: 2.44, x, z };
+    o.leaves = [-1, 1].map((side) => ({
+      side,
+      angle: 0,
+      lock: collider(B, 2.94, 0, side * 0.555, 0.1, 2.28, 1.1, 85, grip),
+    }));
     cargo.push(o);
     return o;
+  }
+  // Replace each locked panel with a hinged body, inheriting motion at its centre.
+  function unlock(o) {
+    if (o && !o.opening) o.opening = time + 0.01;
+  }
+  function doors(o) {
+    const B = o.B,
+      rot = B.rotation(),
+      vel = B.linvel();
+    if (o.lines && o.dropped && o.fall < -4 && vel.y - o.fall > 3) unlock(o);
+    if (o.push && o.previous && o.previous.distanceTo(vel) > 3.5) unlock(o);
+    if (o.push) (o.previous ??= v()).copy(vel);
+    o.fall = vel.y;
+    if (!o.opening) return;
+    for (const leaf of o.leaves) {
+      const { side } = leaf;
+      if (!leaf.body) {
+        if (time < o.opening + (side > 0 ? 0.36 : 0)) continue;
+        const p = v(2.94, 0, side * 0.555)
+          .applyQuaternion(rot)
+          .add(B.translation());
+        const D = (leaf.body = dynamic(p.x, p.y, p.z));
+        D.setRotation(rot, true);
+        D.setLinvel(B.velocityAtPoint(p), true);
+        D.setAngvel(B.angvel(), true);
+        world.removeCollider(leaf.lock, true);
+        collider(D, 0, 0, 0, 0.1, 2.28, 1.1, 85, 0.34);
+        const hinge = world.createImpulseJoint(
+          R.JointData.revolute(
+            v(2.94, 0, side * 1.11),
+            v(0, 0, side * 0.555),
+            v(0, 1, 0),
+          ),
+          B,
+          D,
+          true,
+        );
+        hinge.setContactsEnabled(false);
+        hinge.setLimits(side > 0 ? -3 : 0, side > 0 ? 0 : 3);
+        D.applyImpulseAtPoint(
+          v(92, 0, 0).applyQuaternion(rot),
+          v(0, 0, -side * 0.47)
+            .applyQuaternion(rot)
+            .add(p),
+          true,
+        );
+      }
+      const rel = new Quaternion()
+        .copy(rot)
+        .invert()
+        .multiply(new Quaternion().copy(leaf.body.rotation()));
+      leaf.angle = Math.atan2(2 * rel.w * rel.y, 1 - 2 * rel.y * rel.y);
+    }
   }
   // Two nearly beam-wide rows. Empty boxes can skid under sustained tyre force.
   for (const z of [38, -58])
@@ -276,6 +339,7 @@ export async function freight(seed) {
     for (const o of cranes) if (time >= o.dropAt) release(o);
     const threats = [];
     for (const o of cargo) {
+      if (o.leaves) doors(o);
       o.p = local(o.B);
       if (!o.push && o.p.y > -1 && o.p.y < 5) threats.push(o);
     }
@@ -415,6 +479,7 @@ export async function freight(seed) {
     world,
     cranes,
     barriers,
+    unlock,
     release,
     water,
     step,

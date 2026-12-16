@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createRng } from "./rock2/SpatialNoise3D.js";
 const library = new Map();
 // ISO footprint along X; doors at the positive end.
-function build(id) {
+function build(id, moving) {
   const rng = createRng(id + 1392).float,
     paint = [0x9e3624, 0x285b74, 0xd69932, 0x36695c, 0x8f4231, 0x455664][id],
     metal = 0x98a0a0,
@@ -21,7 +21,11 @@ function build(id) {
     g.setAttribute("color", new T.Float32BufferAttribute(rgb, 3));
     parts.push(g);
   }
-  part(0, 0, 0, 5.84, 2.49, 2.29);
+  const leaves = [];
+  part(0, 1.22, 0, 5.84, 0.055, 2.3);
+  part(-2.92, 0, 0, 0.06, 2.44, 2.3);
+  for (let k = -6; k <= 6; k++)
+    part(0, -1.208, k * 0.176, 5.82, 0.13, 0.174, 0x936639);
   for (const side of [-1, 1]) {
     // Folded continuous steel with trapezoidal flutes.
     const points = [],
@@ -66,6 +70,7 @@ function build(id) {
         part(a * 2.94, k * 1.222, side * 1.221, 0.101, 0.054, 0.009, 0x0b1113);
       }
     }
+    const start = parts.length;
     part(2.938, 0, side * 0.559, 0.067, 2.32, 1.099);
     for (let j = -2; j <= 2; j++)
       part(2.973, j * 0.44, side * 0.55, 0.026, 0.12, 0.98);
@@ -77,6 +82,12 @@ function build(id) {
     }
     for (let j = -2; j <= 2; j++)
       part(3.007, j * 0.48, side * 1.057, 0.052, 0.091, 0.207, metal);
+    if (moving) {
+      part(2.938, 0, side * 0.019, 0.082, 2.32, 0.036, rim);
+      leaves.push(
+        mergeGeometries(parts.splice(start)).translate(-2.94, 0, -side * 1.11),
+      );
+    }
   }
   for (let i = -10; i <= 10; i++) {
     part(i * 0.266, 1.255, 0, 0.116, 0.034, 2.19);
@@ -113,6 +124,12 @@ function build(id) {
   const g = mergeGeometries(parts);
   const mesh = new T.Mesh(g, mat);
   mesh.castShadow = mesh.receiveShadow = true;
+  leaves.forEach((g, i) => {
+    const leaf = new T.Mesh(g, mat);
+    leaf.position.set(2.94, 0, i ? 1.11 : -1.11);
+    leaf.castShadow = leaf.receiveShadow = true;
+    mesh.add(leaf);
+  });
   const decal = document.createElement("canvas");
   decal.width = 1024;
   decal.height = 256;
@@ -147,8 +164,8 @@ function build(id) {
   }
   return mesh;
 }
-export function intermodal(id) {
-  const key = id % 6;
-  if (!library.has(key)) library.set(key, build(key));
+export function intermodal(id, moving = false) {
+  const key = (id % 6) + (moving ? 6 : 0);
+  if (!library.has(key)) library.set(key, build(id % 6, moving));
   return library.get(key).clone();
 }

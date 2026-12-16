@@ -26,6 +26,7 @@ const c = require("@sparticuz/chromium");
     for (const [key, n, path] of [
       ["0", 45, "roll.jpg"],
       ["9", 0, "crane.jpg"],
+      ["o", 55, "doors.jpg"],
       ["8", 0, "pallet.jpg"],
       ["6", 160, "freighter.jpg"],
       ["3", 590, "loose.jpg"],
