@@ -1,3 +1,4 @@
+import { district } from "./salvage.js";
 import { workings } from "./workings.js";
 import R from "@dimforge/rapier3d-compat";
 import { Vector3, Quaternion } from "three";
@@ -33,9 +34,10 @@ export async function yard(seed, theme = "") {
     collider(ground, w, h, d, 0, x, y, z);
     fixed.push({ x, y, z, w, h, d, kind });
   }
-  collider(ground, 230, 2, 1180, 0, 0, -1, -450);
+  const city = theme ? null : district(seed, obstacle);
+  collider(ground, theme ? 230 : 780, 2, 1180, 0, 0, -1, -450);
   for (const side of [-1, 1]) {
-    obstacle(side * 94, 3, -450, 2, 6, 1040, "wall");
+    obstacle(side * (theme ? 94 : 369), 3, -450, 2, 6, 1040, "wall");
     obstacle(side * 34, 4, -finish, 51, 8, 3, "gate");
   }
   function dynamic(x, y, z, w, h, d, mass, kind) {
@@ -66,21 +68,22 @@ export async function yard(seed, theme = "") {
     );
   if (!theme)
     for (let i = 0; i < 10; i++) {
-      const z = -55 - i * 90 + r() * 12,
+      const z = -42.5 - i * 85 + r() * 6,
+        centre = city.route(z),
         side = i % 2 ? 1 : -1,
         period = 11 + r() * 6,
         phase = i === 0 ? 0.135 : r(),
         span = 29 + r() * 9;
       const B = kin(0, 35, z);
       world.createCollider(R.ColliderDesc.cylinder(1, 4.5), B);
-      const crane = { z, B, period, phase, span, side, i, power: 0 };
+      const crane = { centre, z, B, period, phase, span, side, i, power: 0 };
       cranes.push(crane);
       for (const a of [-1, 1]) {
-        obstacle(46 * a, 18, z, 3, 36, 6, "pier");
+        if (a === side) obstacle(centre + 46 * a, 12, z, 8, 24, 8, "pier");
         for (let k = 0; k < 4; k++)
           for (let j = 0; j < 4 - k; j++)
             for (let b = 0; b < 2; b++) {
-              const x = a * span + (j - (3 - k) / 2) * 4.64;
+              const x = centre + a * span + (j - (3 - k) / 2) * 4.64;
               const o = dynamic(
                 x,
                 k * 1.16 + 0.59,
@@ -102,7 +105,7 @@ export async function yard(seed, theme = "") {
         for (let k = 0; k < 4; k++) {
           const beam = r() < 0.42;
           dynamic(
-            a * (6 + r() * 14),
+            centre + a * (6 + r() * 14),
             0.65,
             z + (r() - 0.5) * 26,
             beam ? 5.5 : 1.47,
@@ -113,8 +116,8 @@ export async function yard(seed, theme = "") {
           );
         }
       }
-      const X = (r() - 0.5) * 22,
-        Z = z - 43;
+      const X = centre - side * 66,
+        Z = z - 9;
       const press = i % 2 === 0;
       if (press) {
         for (const a of [-1, 1]) obstacle(X + 8 * a, 6, Z, 1.44, 12, 8, "post");
@@ -172,7 +175,9 @@ export async function yard(seed, theme = "") {
     for (let i = 0; i < 20; i++) {
       const side = i % 2 ? 1 : -1,
         z = -12 - i * 46,
-        x = side * (14 + r() * 15);
+        x =
+          (city?.route(z) ?? 0) +
+          side * (theme ? 14 + r() * 15 : 22 + r() * 17);
       if (theme) {
         for (const sign of [-1, 1]) {
           obstacle(sign * 46, 10, z, 22, 20, 47, "bank");
@@ -236,11 +241,11 @@ export async function yard(seed, theme = "") {
           l.top = o;
         }
         towers.push({ legs, rooms });
-        obstacle(-side * 34, 2.5, z - 3, 5, 5, 14, "jet");
+        obstacle(city.route(z) - side * 42, 2.5, z - 3, 5, 5, 14, "jet");
       }
       for (let k = 0; k < 5; k++) {
         const h = theme ? 2 : 1.1,
-          X = (theme ? side * 9 : side * 7) + (k - 2) * 3,
+          X = (theme ? side * 9 : city.route(z) + side * 7) + (k - 2) * 3,
           Z = z - 11;
         const o = lock(
           dynamic(X, 27, Z, 2, h, 2, 450, theme ? "dropgum" : "junk"),
@@ -322,9 +327,9 @@ export async function yard(seed, theme = "") {
     for (const c of cranes) {
       const f = (t / c.period + c.phase) % 1,
         k = 2 * PI * f;
-      const x = c.side * c.span * cos(k),
-        y = 8 + 11 * sin(k) ** 2,
-        z = c.z + 4 * sin(2 * k);
+      const x = c.centre + c.side * c.span * cos(k),
+        y = 6.6 + 14 * sin(k) ** 2,
+        z = c.z + 10 * sin(2 * k);
       const p = V(x, y, z);
       c.p = p;
       c.power =
@@ -340,6 +345,35 @@ export async function yard(seed, theme = "") {
                   ? -0.66
                   : 0;
       if (t < c.reverseUntil) c.power = -0.95;
+      if (t && c.power <= 0 && c.grip) {
+        world.removeImpulseJoint(c.grip, true);
+        c.grip = null;
+        c.load = null;
+        c.dumps = (c.dumps || 0) + 1;
+      }
+      if (t && c.power > 0.15 && !c.grip && y < 10) {
+        let best = 10,
+          item;
+        for (const o of metal) {
+          if (o.kind !== "wreck") continue;
+          const a = o.B.translation(),
+            dist = hypot(a.x - x, a.z - z, a.y - y + 2);
+          if (dist < best) {
+            best = dist;
+            item = o;
+          }
+        }
+        if (item) {
+          c.load = item;
+          c.grip = world.createImpulseJoint(
+            R.JointData.rope(1.65, V(0, -1, 0), V(0, 0, 0)),
+            c.B,
+            item.B,
+            true,
+          );
+          c.grip.setContactsEnabled(false);
+        }
+      }
       if (!t) c.B.setTranslation(p, true);
       c.B.setNextKinematicTranslation(p);
     }
@@ -355,10 +389,10 @@ export async function yard(seed, theme = "") {
     const x = dx - (c.i % 3 === 1 ? limit(dx, 12) : 0),
       y = c.p.y - 3.35 - p.y,
       d = hypot(x, y, dz),
-      weight = max(0, 1 - (d / 33) ** 2);
+      weight = max(0, 1 - (d / (o.kind === "car" ? 25 : 29)) ** 2);
     if (!weight) return;
     const force =
-        (c.power * weight * (o.kind === "car" ? 22.4 : 25.8)) / max(3, d),
+        (c.power * weight * (o.kind === "car" ? 15.6 : 25.8)) / max(3, d),
       damp = c.power > 0 ? weight * (o.kind === "car" ? 0.38 : 1.32) : 0;
     const u = o.B.linvel();
     o.B.applyImpulse(
@@ -387,9 +421,18 @@ export async function yard(seed, theme = "") {
       near = metal.filter(
         (b) => b !== o && b.p.y < 5 && p.z - b.p.z > -3 && p.z - b.p.z < 50,
       );
-    for (let x = -40; x <= 40; x += 2) {
+    const goal = city ? city.route(p.z - 10) + o.base.x * 0.47 : 0;
+    const nearby = city
+      ? fixed.filter((b) => b.z < p.z + 9 && b.z > p.z - 54 && b.kind !== "cap")
+      : fixed;
+    for (
+      let x = city ? Math.round(goal) - 24 : -40;
+      x <= (city ? goal + 24 : 40);
+      x += 2
+    ) {
       let score =
-        0.41 * abs(x - p.x) +
+        (city ? 0.14 : 0.41) * abs(x - p.x) +
+        (city ? 1.9 * abs(x - goal) : 0) +
         0.055 * abs(x - o.base.x) +
         0.15 * abs(x - o.aim) +
         max(0, 1 - (p.z + finish) / 85) * abs(x) * 2;
@@ -400,7 +443,7 @@ export async function yard(seed, theme = "") {
           abs(p.x + (x - p.x) * min(1, max(0.22, dz / 18)) - X) - w / 2;
         if (gap < 2.5) score += (2.5 - gap) * cost * (1.2 - dz / 62);
       }
-      for (const b of fixed)
+      for (const b of nearby)
         if (b.kind !== "cap") avoid(b.x, b.z, b.w, b.d, 16);
       if (pit)
         for (const b of pit.bays)
@@ -463,7 +506,7 @@ export async function yard(seed, theme = "") {
       o.lift = max(o.lift, p.y - 0.75);
       if (o.prev) {
         const hit = hypot(u.x - o.prev.x, u.y - o.prev.y, u.z - o.prev.z);
-        if (hit > 5) o.health -= 0.21 * (hit - 4) ** 2;
+        if (hit > 5) o.health -= (city ? 0.095 : 0.21) * (hit - 4) ** 2;
       }
       o.prev = u;
       for (const m of machines)
@@ -475,29 +518,59 @@ export async function yard(seed, theme = "") {
           o.health -=
             dt *
             (m.kind === "rotor" ? 85 : m.B.translation().y < 2.9 ? 165 : 0);
-      if (o.health <= 0 || time - o.last > 27 || p.y < -3) {
+      if (o.health <= 0 || (!manual && time - o.last > 27) || p.y < -3) {
         o.out = true;
         continue;
       }
       if (stepId % 12 === o.i) plan(o);
-      if (p.y > 1.17) continue;
+      if (p.y > (city ? 2.9 : 1.17)) continue;
       const up = V(0, 1, 0).applyQuaternion(B.rotation());
+      if (city)
+        B.applyTorqueImpulse(
+          V(-up.z * 360 - B.angvel().x * 65, 0, up.x * 360 - B.angvel().z * 65),
+          true,
+        );
       if (up.y < 0.48) {
         B.applyTorqueImpulse(V(-up.z * 72, 0, up.x * 72), true);
         continue;
       }
-      const dx = manual ? input.turn * 10 : o.aim - p.x,
+      if (city && manual) {
+        const forward = V(0, 0, -1).applyQuaternion(B.rotation());
+        forward.y = 0;
+        forward.normalize();
+        const accel = forward
+          .multiplyScalar(input.gas * 22)
+          .sub(V(u.x, 0, u.z))
+          .multiplyScalar(3)
+          .clampLength(0, 17);
+        B.applyImpulse(accel.multiplyScalar(dt * o.mass), true);
+        B.applyTorqueImpulse(
+          V(0, (-input.turn * 1.48 - B.angvel().y) * 7800 * dt, 0),
+          true,
+        );
+        continue;
+      }
+      const dx = manual
+          ? input.turn * 10
+          : city
+            ? city.route(p.z - 9) +
+              o.base.x * 0.43 -
+              p.x +
+              limit(o.aim - (city.route(p.z - 10) + o.base.x * 0.47), 4) * 0.28
+            : o.aim - p.x,
         goal = manual
           ? input.gas * 23
           : time - o.last > 3 && (time - o.last) % 4 < 1.7
             ? -6
-            : o.speed - min(abs(dx) * 0.4, 7),
+            : city
+              ? max(5, o.speed - min(12, abs(dx) * 0.66))
+              : o.speed - min(abs(dx) * 0.4, 7),
         f = V(0, 0, -1).applyQuaternion(B.rotation());
       B.applyImpulse(
         V(
-          limit(dx * 3 - u.x * 2.8, 12),
+          limit(city ? dx * 5 - u.x * 3.5 : dx * 3 - u.x * 2.8, city ? 29 : 12),
           0,
-          limit((-goal - u.z) * 3, 10),
+          limit((-goal - u.z) * 3, city ? 18 : 10),
         ).multiplyScalar(dt * o.mass),
         true,
       );
@@ -514,6 +587,7 @@ export async function yard(seed, theme = "") {
     damage();
   }
   return {
+    city,
     pit,
     towers,
     drops,

@@ -1,3 +1,4 @@
+import { boneyard } from "./boneyard.js";
 import { colliery } from "./colliery.js";
 import { patisserie } from "./patisserie.js";
 import { grade } from "./workings.js";
@@ -322,7 +323,7 @@ function factory(s) {
     1400,
     0.4,
     2100,
-    candy ? 0xffdfce : mine ? 0x524339 : 0x756554,
+    candy ? 0xffdfce : mine ? 0x524339 : 0xd7ac7b,
   );
   if (candy) {
     mat.onBeforeCompile = () => {};
@@ -346,23 +347,25 @@ function factory(s) {
     quarry.track(s.pit);
   }
   if (!theme) {
-    for (let j = 0; j < 110; j++) {
-      const x = (j % 2 ? 1 : -1) * (45 + 38 * r()),
-        z = 24 - j * 9;
-      for (let i = 0; i < 46; i++)
-        bar(
-          x + r() * 9,
-          0.25 + i * 0.095,
-          z + r() * 8,
-          2 + r() * 6,
-          0.19 + r() * 0.5,
-          0.6 + r(),
-          pick(paint),
-          r() - 0.5,
-          r() * PI,
-          r() - 0.5,
-        );
-    }
+    scene.fog.color.set(0xe0bd91);
+    scene.fog.density = 0.0046;
+    boneyard(s.city, {
+      kit,
+      place,
+      bar,
+      tube,
+      orb,
+      gem,
+      paint,
+      pick,
+      r,
+      jet,
+      distant,
+      pipe,
+      cyl,
+      cube,
+      ring,
+    });
     for (let i = 0; i < 20; i++) {
       const { x, z } = s.drops[i * 5 + 2].base;
       bar(x, 30, z, 16, 3, 5, orange);
@@ -441,32 +444,65 @@ function scenery({ kind, x, y, z, w, h, d }) {
 }
 function crane(c) {
   const z = c.z;
-  for (const s of [-1, 1]) {
-    for (const y of [35, 41]) {
-      bar(0, y, z + s * 3, 97, 0.67, 0.72, orange);
-      bar(0, y + 0.4, z + s * 3, 97, 0.15, 1.23, iron);
-    }
-    for (let k = -11; k <= 11; k++) {
-      bar(k * 4, 38, z + s * 3, 0.43, 7.12, 0.42, orange, k % 2 ? 0.59 : -0.59);
-      bar(k * 4, 42, z + s * 3, 0.09, 1.41, 0.09, white);
-    }
-    bar(0, 42.7, z + s * 3, 95, 0.085, 0.09, white);
-    for (let k = 0; k < 9; k++) {
-      bar(
-        s * 46,
-        2 + k * 4,
-        z + 3.11,
-        0.48,
-        4.8,
-        0.37,
-        orange,
-        k % 2 ? 0.56 : -0.56,
-      );
-      bar(s * 46, 4 * k, z, 4, 0.22, 7, iron);
-    }
-    bar(s * 45, 30, z, 6, 5, 7, orange);
-    bar(s * 45, 31, z, 6.12, 2.1, 7.13, black);
+  c.baseX = c.centre + c.side * 46;
+  const X = c.baseX;
+  for (let j = 0; j < 7; j++) {
+    tube(
+      X,
+      1 + j * 3.5,
+      z,
+      10 - j * 0.47,
+      3.48,
+      10 - j * 0.47,
+      j % 2 ? iron : rust,
+    );
+    tube(X, 2.6 + j * 3.5, z, 10.6 - j * 0.47, 0.37, 10.6 - j * 0.47, black);
   }
+  c.boom = model(
+    kit((f) => {
+      f(-7, 0, 0, 23, 2.4, 9, iron);
+      f(-13, 2, 0, 8, 5, 8, rust);
+      for (let k = 0; k < 6; k++) f(-15 + k, 2, 4.1, 0.41, 4, 0.21, steel);
+      f(2, 3, 4, 6, 5, 4, orange);
+      f(2, 3.6, 4, 6.15, 2.55, 4.12, black);
+      for (const a of [-1, 1]) {
+        for (const y of [8, 12]) f(41, y, a * 2, 85, 0.38, 0.38, orange);
+        for (let k = 0; k < 21; k++) {
+          f(
+            1 + k * 4,
+            10,
+            a * 2,
+            0.27,
+            5.64,
+            0.27,
+            orange,
+            cube,
+            0,
+            0,
+            k % 2 ? 0.785 : -0.785,
+          );
+          f(1 + k * 4, 8, 0, 0.22, 0.22, 4.2, iron);
+        }
+        f(0, 10, a * 2, 0.73, 21, 0.73, orange);
+        f(-6, 11, a * 2, 0.45, 21, 0.45, orange, cube, 0, 0, -0.57);
+        for (const L of [34, 80])
+          f(
+            L / 2,
+            16,
+            a * 2,
+            0.105,
+            Math.hypot(L, 8),
+            0.105,
+            iron,
+            cube,
+            0,
+            0,
+            Math.atan2(L, 8),
+          );
+      }
+    }),
+  );
+  c.boom.position.set(X, 24, z);
   c.trolley = model(
     kit((f) => {
       f(0, 0, 0, 9, 2, 8, iron);
@@ -576,6 +612,7 @@ yard(seed, theme).then((s) => {
 
   for (const b of s.fixed) {
     const { x, y, z, w, h, d, kind } = b;
+    if (!theme && ["salvage", "cap", "pier", "wall"].includes(kind)) continue;
     if (kind === "bales") {
       for (let j = 0; j < 4; j++)
         for (let k = -1; k <= 1; k++)
@@ -670,10 +707,10 @@ yard(seed, theme).then((s) => {
     }
     which = (i + 10) % 10;
     manual = false;
-    follow = -1;
+    follow = -2;
     const z = s.cranes[which].z;
-    cam.position.set(24, 13, z + 31);
-    cam.lookAt(1, 11, z);
+    cam.position.set(s.cranes[which].centre + 3, 11, z + 32);
+    cam.lookAt(s.cranes[which].centre, 13, z);
   }
   function start() {
     which = 0;
@@ -690,6 +727,32 @@ yard(seed, theme).then((s) => {
   let storefront = 0,
     haulView = 0;
   onkeydown = (e) => {
+    if (!theme && "6789".includes(e.key) && !e.repeat) {
+      manual = false;
+      follow = -1;
+      const list = s.city.sites.filter(
+        (b) => b.kind === { 6: "arcade", 7: "ship", 8: "air", 9: "hut" }[e.key],
+      );
+      if (e.key === "7")
+        list.sort(
+          (a, b) =>
+            Math.abs(Math.abs(a.x) - 172) - Math.abs(Math.abs(b.x) - 172),
+        );
+      const b =
+        list[
+          (storefront++ +
+            Math.floor(list.length * (e.key === "7" ? 0 : 0.42))) %
+            list.length
+        ];
+      cam.position.set(
+        b.x +
+          (e.key === "9" ? 47 : e.key === "7" ? -22 : e.key === "8" ? 18 : 4),
+        e.key === "9" ? 68 : e.key === "7" ? 29 : e.key === "8" ? 9 : 4,
+        b.z +
+          (e.key === "7" ? 34 : e.key === "9" ? 72 : e.key === "8" ? 30 : 23),
+      );
+      cam.lookAt(b.x, e.key === "7" ? 7 : 3, b.z);
+    }
     if (mine && e.key === "9" && !e.repeat) {
       manual = false;
       follow = -1;
@@ -802,7 +865,9 @@ yard(seed, theme).then((s) => {
     filings.attributes.position.needsUpdate = true;
     for (const c of s.cranes) {
       c.obj.position.copy(c.B.translation());
-      c.trolley.position.set(c.p.x, 36, c.z);
+      c.boom.rotation.y = Math.atan2(c.z - c.p.z, c.p.x - c.baseX);
+      c.trolley.rotation.y = c.boom.rotation.y;
+      c.trolley.position.set(c.p.x, 32, c.p.z);
       c.band.material.color.set(
         c.power < 0 ? 0xff5826 : c.power > 0.2 ? 0x43faff : 0x393a35,
       );
@@ -813,7 +878,9 @@ yard(seed, theme).then((s) => {
           z = i < 2 ? -2 : 2;
         connect(
           m,
-          V(c.p.x + x, 34, c.z + z),
+          V(x, -2, z)
+            .applyQuaternion(c.trolley.quaternion)
+            .add(c.trolley.position),
           c.obj.position.clone().add(V(x, 0.98, z)),
         );
       });
@@ -830,10 +897,29 @@ yard(seed, theme).then((s) => {
         ),
       );
     }
-    if (follow >= 0) {
+    if (follow === -2) {
+      const c = s.cranes[which];
+      cam.position.set(c.p.x * 0.68 + c.centre * 0.32, c.p.y + 6, c.z + 24);
+      cam.lookAt(c.p.x, c.p.y - 1.8, c.p.z);
+    } else if (follow >= 0) {
       const p = s.cars[follow].B.translation();
-      cam.position.set(p.x + 3, p.y + 5, p.z + 11);
-      cam.lookAt(p.x, p.y, p.z - 7);
+      if (!theme && manual) {
+        const dir = V(0, 0, -1).applyQuaternion(s.cars[follow].B.rotation());
+        dir.y = 0;
+        dir.normalize();
+        cam.position
+          .copy(p)
+          .addScaledVector(dir, -7)
+          .add(V(0, 2.39, 0));
+        cam.lookAt(V().copy(p).addScaledVector(dir, 5));
+      } else {
+        cam.position.set(
+          p.x + 3,
+          p.y + (theme ? 5 : 2.6),
+          p.z + (theme ? 11 : 7),
+        );
+        cam.lookAt(p.x, p.y, p.z - 7);
+      }
     } else cam.position.add(fly(delta).multiplyScalar(2.2));
     if (mine) {
       flash.intensity = 0;
@@ -891,16 +977,18 @@ yard(seed, theme).then((s) => {
     document.querySelector("span").textContent =
       (manual
         ? "DRIVING 01"
-        : follow < 0
-          ? "FREE CAMERA"
-          : "FOLLOW 0" + (follow + 1)) +
+        : follow === -2
+          ? "SALVAGE CAM"
+          : follow < 0
+            ? "FREE CAMERA"
+            : "FOLLOW 0" + (follow + 1)) +
       "　 /　 " +
       seed +
       (mine
         ? ` · ${Math.max(0, Math.round(-cam.position.z * Math.sin(grade)))} M BELOW PORTAL`
         : theme
           ? ""
-          : `　 ·　 CRANE ${which + 1}　 /　 ${s.cranes[which].power < 0 ? "RELEASE" : s.cranes[which].power > 0.2 ? "PULL" : "OFF"}`);
+          : `　 ·　 CRANE ${which + 1}　 /　 ${s.cranes[which].power < 0 ? "RELEASE" : s.cranes[which].load ? "CARRYING WRECK" : s.cranes[which].power > 0.2 ? "PULL" : "OFF"}`);
     document.querySelector("aside").innerHTML =
       (run ? (slow ? "¼ SPEED" : "LIVE") : "PAUSED") +
       "　" +

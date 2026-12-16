@@ -25,6 +25,10 @@ const c = require("@sparticuz/chromium");
     await p.waitForFunction(() => window.advance !== undefined);
     for (const [key, n, path] of [
       ["0", 30, "magnetar.jpg"],
+      ["6", 0, "arcade.jpg"],
+      ["7", 0, "salvager.jpg"],
+      ["8", 0, "airfield.jpg"],
+      ["9", 0, "scrapcity.jpg"],
       ["]", 140, "lift.jpg"],
       ["[", 0, "field.jpg"],
       ["3", 152, "chase.jpg"],
