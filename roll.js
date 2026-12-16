@@ -84,25 +84,34 @@ const water = new T.Mesh(
       `varying vec3 pt;uniform float t,light;uniform mat4 deckInverse;void main(){vec3 local=(deckInverse*vec4(pt,1.)).xyz;
  float width=local.z< -140.?26.*clamp((local.z+166.)/26.,0.,1.):25.95;
  if(local.z<144.&&abs(local.x)<width)discard;
- vec2 p=local.xz;float foam=fb(p*.37+vec2(t*.48,0.));vec3 N=normalize(cross(dFdx(pt),dFdy(pt)));N.xz+=vec2(foam-.5,n(p*.85+t)-.5)*.28;vec3 eye=normalize(cameraPosition-pt);float f=pow(1.-clamp(dot(normalize(N),eye),0.,1.),3.);vec3 c=mix(vec3(.005,.035,.052),vec3(.19,.32,.4),f);// Break only along compressed wave crests, not everywhere above a height.
- float compression=0.;
+ // Evaluate the derivative of the same wave spectrum used by the hull.
+ vec2 slope=vec2(0.);float compression=0.;
  ${sea
-   .slice(0, 4)
    .map(
-     ([x, z, h, w]) =>
-       `compression+=${(h * Math.hypot(x, z)).toFixed(5)}*sin(dot(pt.xz,vec2(${x},${z}))+t*${w});`,
+     ([x, z, h, w], i) => `{
+ vec2 k=vec2(${x},${z});float phase=dot(pt.xz,k)+t*${w};
+ slope+=k*${h}*cos(phase);
+ compression+=length(k)*${h}*sin(phase)*${i === 4 ? "0.28" : "1.0"};}`,
    )
    .join("")}
+ vec2 p=pt.xz;vec2 drift=p+vec2(.68,.24)*t;
+ float foam=fb(local.xz*.37+vec2(t*.48,0.));
+ vec2 swirl=vec2(fb(drift*.31),fb(drift*.27+13.7))-.5;
+ vec2 q=drift+swirl*2.4;
+ vec2 ripple=vec2(n(q*2.1+t*.72),n(q*3.2-t*.49))-.5;
+ vec3 N=normalize(vec3(-slope.x,1.,-slope.y));
+ N.xz+=swirl*.35+ripple*.12;
+ vec3 eye=normalize(cameraPosition-pt);
+ float f=pow(1.-clamp(dot(normalize(N),eye),0.,1.),3.);
+ vec3 c=mix(vec3(.005,.035,.052),vec3(.19,.32,.4),f);
  float edge=abs(abs(local.x)-width);
  float wake=(1.-smoothstep(0.,5.,edge))*step(abs(local.z),141.);
- vec2 drift=pt.xz+vec2(t*1.75,t*.36);
- float warp=fb(drift*.32);
- float streak=n(drift*vec2(1.6,.24)+warp*3.);
- float line=abs(streak-.49);
- float band=1.-smoothstep(.025,.135,line);
- float crest=smoothstep(.235,.46,compression+.09*(warp-.5));
- float flecks=n(drift*vec2(6.,1.2)+warp*5.);
- float froth=(crest*.76+wake*.46)*(.08+.77*band+.21*flecks)*smoothstep(.25,.67,warp+.18*flecks);
+ // Intermittent aeration on the breaking face. No fixed-axis contour lines.
+ float crest=smoothstep(.21,.45,compression-.17*slope.x+swirl.y*.23);
+ float churn=fb(q*1.35+swirl.yx*2.3);
+ float fine=n(q*8.+swirl*7.);
+ float coverage=smoothstep(.5,.81,churn+.14*(fine-.5)+.13*crest);
+ float froth=(crest*.73+wake*.48)*(.055+coverage*(.34+.6*fine));
  float corner=wake*smoothstep(110.,134.,abs(local.z));
  c+=vec3(.57,.72,.78)*mix(froth,smoothstep(.7,1.03,foam+(pt.y+10.)*.055+wake*.39),corner);
  gl_FragColor=vec4(mix(c+light*.21,vec3(.23,.29,.36),smoothstep(80.,560.,distance(pt,cameraPosition))),1.);
