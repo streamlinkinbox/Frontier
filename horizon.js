@@ -1,3 +1,4 @@
+import { shuttle } from "./shuttle.js";
 import { facility } from "./helios.js";
 import { vacuum } from "./lunar/vacuum.js";
 import * as T from "three";
@@ -512,26 +513,14 @@ for (const b of s.sites) {
       }
   }
   if (type === "rocket") {
-    launch(x, z);
-    if (!moon)
-      for (let j = 0; j < 7; j++) {
-        const y = 12 + j * 10;
-        for (const a of [-1, 1]) {
-          box(x + 9, y, z + a * 4.73, 13, 0.62, 2.2, alloy);
-          box(x + 9, y + 1.3, z + a * 5.68, 13, 0.11, 0.11, orange);
-          for (let k = 0; k < 8; k++)
-            box(
-              x + 3 + k * 1.72,
-              y + 0.78,
-              z + a * 5.68,
-              0.11,
-              1.23,
-              0.11,
-              orange,
-            );
-        }
-      }
-    block(x, z, 19, 80);
+    if (moon) {
+      launch(x, z);
+      block(x, z, 19, 80);
+    } else {
+      shuttle(group(x, 0, z));
+      block(x, z, 14, 79);
+      block(x + 9, z + 18, 9, 58);
+    }
   }
   if (type === "plant") {
     // Ring service galleries and ribbed expansion joints.
@@ -1012,6 +1001,11 @@ function siteView(index) {
   const b =
     s.sites[zone * 2 + (moon ? (zone === 1 ? 1 : 0) : zone < 3 ? 1 : 0)];
   if (!moon) {
+    if (zone === 5) {
+      cam.position.set(b.x + 60, 19, 78 - b.d);
+      cam.lookAt(b.x + 6, 38, 9 - b.d);
+      return;
+    }
     cam.position.set(
       b.x - b.side * (zone === 4 ? 84 : 54),
       zone === 5 ? 13 : zone === 4 ? 21 : 6,
