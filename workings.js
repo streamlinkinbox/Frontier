@@ -1,16 +1,61 @@
-// Local Z runs uphill. Keep Rapier in track coordinates and project gravity onto the grade.
-export const railEnd = 29;
+export const railEnd = 43;
 export const grade = 0.205;
-// Lateral displacement and tangent of the two diverging switch roads.
 export function turnout(u) {
-  const t = Math.max(0, Math.min(1, u / 21));
-  return [8 * t * t * (3 - 2 * t), (48 * t * (1 - t)) / 21];
+  const t = Math.max(0, Math.min(1, u / 21, (53 - u) / 21));
+  return [
+    5 * t * t * (3 - 2 * t),
+    ((30 * t * (1 - t)) / 21) * (u > 26 ? -1 : 1),
+  ];
+}
+// One closed haulage road: alternating crosscuts, horseshoe bends and a west return drift.
+export function railway(bays, branch) {
+  const points = [];
+  for (const b of bays) {
+    for (let u = -railEnd; u < railEnd; u++)
+      points.push({
+        x: b.dir * u,
+        z: b.railZ + branch * turnout(u + b.split)[0],
+        bay: b,
+      });
+    const last = b === bays.at(-1);
+    if (!last) {
+      for (let k = 0; k < 73; k++) {
+        const a = (k * Math.PI) / 73;
+        points.push({
+          x: b.dir * (railEnd + 23 * Math.sin(a)),
+          z: b.railZ - 23 * (1 - Math.cos(a)),
+        });
+      }
+    } else {
+      const top = bays[0].railZ;
+      for (let k = 0; k < 19; k++) points.push({ x: -railEnd - k, z: b.railZ });
+      for (let k = 0; k < 30; k++) {
+        const a = (k * Math.PI) / 60;
+        points.push({
+          x: -railEnd - 19 - 19 * Math.sin(a),
+          z: b.railZ + 19 * (1 - Math.cos(a)),
+        });
+      }
+      for (let z = b.railZ + 19; z < top - 19; z++)
+        points.push({ x: -railEnd - 38, z });
+      for (let k = 0; k < 30; k++) {
+        const a = (k * Math.PI) / 60;
+        points.push({
+          x: -railEnd - 19 - 19 * Math.cos(a),
+          z: top - 19 + 19 * Math.sin(a),
+        });
+      }
+      for (let k = 19; k > 0; k--) points.push({ x: -railEnd - k, z: top });
+    }
+  }
+  return points;
 }
 export function workings({
   r,
   V,
   world,
   obstacle,
+  wall,
   dynamic,
   lock,
   release,
@@ -25,7 +70,7 @@ export function workings({
       x = side * (6 + Math.floor(r() * 3) * 8),
       pieces = [],
       train = [];
-    for (const a of [-1, 1]) obstacle(a * 42, 8, z, 10, 16, 46, "seam");
+    for (const a of [-1, 1]) obstacle(a * 40, 8, z - 8, 6, 16, 36, "pier");
     // Offset rock islands divide successive chambers. Crosscuts between them remain open.
     if (i < 19) {
       const offset = (r() - 0.5) * 12;
@@ -56,23 +101,12 @@ export function workings({
           pin(x + b * 6, 4.65, z + a * 3, 0.56, 9.3, 0.56, 380, "pitprop");
       }
     }
-    const dir = side,
-      origin = -dir * 26,
+    const dir = i % 2 ? -1 : 1,
+      origin = -dir * 33,
       railZ = z + 15;
-    for (const branch of [-1, 0, 1])
-      obstacle(
-        dir * railEnd,
-        0.63,
-        railZ + branch * 8,
-        0.6,
-        1.26,
-        2.55,
-        "buffer",
-      );
-    obstacle(-dir * railEnd, 0.63, railZ, 0.6, 1.26, 2.55, "buffer");
     for (let j = 0; j < 3; j++) {
       const c = lock(
-        dynamic(origin + dir * j * 3.4, 1.14, railZ, 3, 2, 1.9, 820, "cart"),
+        dynamic(origin + dir * j * 4.2, 1.14, railZ, 3, 2, 1.9, 820, "cart"),
       );
       train.push(c);
     }
@@ -85,9 +119,24 @@ export function workings({
       pieces,
       delay: 0.3 + r() * 1.45,
       range: 42 + r() * 21,
-      split: Math.round(8 + r() * 9),
+      split: Math.round(21 + r() * 3),
     });
   }
+  const paths = [-1, 0, 1].map((a) => railway(bays, a));
+  paths[1].forEach((p, i, path) => {
+    if (p.bay || i % 3) return;
+    const q = path[(i + 1) % path.length],
+      angle = -Math.atan2(q.z - p.z, q.x - p.x);
+    for (const a of [-4, 4])
+      wall(p.x + a * Math.sin(angle), p.z + a * Math.cos(angle), angle);
+  });
+  for (const bay of bays)
+    bay.train.forEach(
+      (o, j) =>
+        (o.cursor = paths[j].findIndex(
+          (p) => p.bay === bay && Math.abs(p.x - o.base.x) < 0.55,
+        )),
+    );
   function tick(time) {
     for (const bay of bays) {
       const { z, x, dir, train, pieces } = bay;
@@ -101,53 +150,66 @@ export function workings({
           o.B.setLinvel(V(dir * 14, 0, 0), true);
         }
       }
-      const elapsed = time - bay.start;
       train.forEach((o, j) => {
         if (o.derailed) return;
-        const p = o.B.translation(),
-          u = dir * p.x + bay.split,
-          [offset, slope] = turnout(u),
-          branch = j - 1;
-        if (u >= 0 && !bay.splitAt) bay.splitAt = time;
-        const err = bay.railZ + branch * offset - p.z,
-          v = o.B.linvel();
-        if (
-          Math.abs(err) > 1.45 ||
-          p.y > 1.7 ||
-          elapsed > 5 ||
-          dir * p.x > railEnd - 2.2
-        ) {
+        const path = paths[j],
+          p = o.B.translation(),
+          v = o.B.linvel(),
+          n = path.length;
+        let best = Infinity,
+          next = o.cursor;
+        for (let d = -2; d <= 3; d++) {
+          const i = (o.cursor + d + n) % n,
+            q = path[i],
+            dist = Math.hypot(q.x - p.x, q.z - p.z);
+          if (dist < best) {
+            best = dist;
+            next = i;
+          }
+        }
+        if (best > 1.7 || p.y > 1.7) {
           o.derailed = true;
           return;
         }
-        const angle = -Math.atan(branch * slope * dir),
-          q = o.B.rotation(),
+        o.cursor = next;
+        const q = path[next],
+          a = path[(next + n - 1) % n],
+          b = path[(next + 1) % n],
+          theta = Math.atan2(b.z - a.z, b.x - a.x),
+          tx = Math.cos(theta),
+          tz = Math.sin(theta),
+          err = (p.x - q.x) * tz - (p.z - q.z) * tx;
+        if (q.bay && q.x * q.bay.dir >= -q.bay.split && !bay.splitAt)
+          bay.splitAt = time;
+        if (q.bay && q.bay !== bay) o.crossed = true;
+        const rot = o.B.rotation(),
           yaw = Math.atan2(
-            2 * (q.w * q.y + q.x * q.z),
-            1 - 2 * (q.y * q.y + q.z * q.z),
-          );
+            2 * (rot.w * rot.y + rot.x * rot.z),
+            1 - 2 * (rot.y * rot.y + rot.z * rot.z),
+          ),
+          angle = -theta + (dir < 0 ? Math.PI : 0) - yaw;
         o.B.applyTorqueImpulse(
           V(
             0,
             Math.max(
               -85,
-              Math.min(85, 220 * (angle - yaw) - 38 * o.B.angvel().y),
+              Math.min(85, 320 * Math.sin(angle) - 38 * o.B.angvel().y),
             ),
             0,
           ),
           true,
         );
-        const speed = 14 / Math.hypot(1, slope * branch);
+        const speed = q.bay ? 14 : 10;
         o.B.applyImpulse(
           V(
-            dir * speed - v.x,
+            tx * speed - tz * err * 8 - v.x,
             0,
-            speed * slope * branch + err * 8 - v.z,
+            tz * speed + tx * err * 8 - v.z,
           ).multiplyScalar(180),
           true,
         );
       });
-      if (!pieces.length || elapsed < bay.delay) continue;
+      if (!pieces.length || time - bay.start < bay.delay) continue;
       if (bay.blast) {
         for (const o of pieces) {
           if (o.B.isFixed() && time - bay.blast >= o.wait) {
@@ -191,5 +253,5 @@ export function workings({
       }
     }
   }
-  return { bays, tick };
+  return { bays, tick, paths };
 }

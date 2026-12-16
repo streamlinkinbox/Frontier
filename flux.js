@@ -151,7 +151,22 @@ export async function yard(seed, theme = "") {
   }
   const pit =
     theme === "mine"
-      ? workings({ r, V, world, obstacle, dynamic, lock, release, cars, metal })
+      ? workings({
+          wall(x, z, angle) {
+            collider(ground, 3.6, 5.6, 1.2, 0, x, 2.8, z).setRotation(
+              new Quaternion().setFromAxisAngle(V(0, 1, 0), angle),
+            );
+          },
+          r,
+          V,
+          world,
+          obstacle,
+          dynamic,
+          lock,
+          release,
+          cars,
+          metal,
+        })
       : null;
   if (!pit)
     for (let i = 0; i < 20; i++) {

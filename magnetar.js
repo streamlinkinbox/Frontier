@@ -343,7 +343,7 @@ function factory(s) {
     scene.fog = new T.FogExp2(0x302c2d, 0.019);
     sun.intensity = 1.3;
     scene.children.find((o) => o.isHemisphereLight).intensity = 0.64;
-    for (const bay of s.pit.bays) quarry.track(bay);
+    quarry.track(s.pit);
   }
   if (!theme) {
     for (let j = 0; j < 110; j++) {
@@ -689,12 +689,18 @@ yard(seed, theme).then((s) => {
   }
   let storefront = 0;
   onkeydown = (e) => {
+    if (mine && e.key === "8") {
+      follow = -1;
+      manual = false;
+      cam.position.set(-44, 1.9, s.pit.bays[0].railZ + 1);
+      cam.lookAt(-58, 1.2, s.pit.bays[0].railZ);
+    }
     if (mine && e.key === "6" && !e.repeat) {
       follow = -1;
       manual = false;
       const bay = s.pit.bays.find((b) => !b.start) || s.pit.bays[0];
-      cam.position.set(-bay.dir * 15, 2.1, bay.railZ + 6);
-      cam.lookAt(-bay.dir * 21, 1.45, bay.railZ);
+      cam.position.set(-bay.dir * 20, 2.1, bay.railZ + 6);
+      cam.lookAt(-bay.dir * 28, 1.45, bay.railZ);
     }
     if (mine && e.key === "7" && !e.repeat) {
       follow = -1;
@@ -863,7 +869,8 @@ yard(seed, theme).then((s) => {
         }
       }
       lamp.position.copy(cam.position);
-      lamp.position.z -= 8;
+      lamp.intensity=Math.abs(cam.position.x)>37?85:410;
+      lamp.position.addScaledVector(cam.getWorldDirection(V()), 5);
     }
     sky.position.copy(cam.position);
     sky.material.uniforms.time.value = s.time;

@@ -1,6 +1,6 @@
 import * as T from "three";
 import { createNoise3D } from "simplex-noise";
-import { railEnd, turnout } from "./workings.js";
+import { railEnd } from "./workings.js";
 
 export function colliery({
   kit,
@@ -185,8 +185,7 @@ export function colliery({
         );
       }
     });
-  function track(bay) {
-    const { railZ, dir, split } = bay;
+  function track({ paths, bays }) {
     function line(x, Z, angle, step, ties) {
       const dx = sin(angle),
         dz = cos(angle);
@@ -210,43 +209,112 @@ export function colliery({
             );
       }
     }
-    for (let i = -railEnd; i <= railEnd; i++) line(i, railZ, 0, 1.004, true);
-    for (const a of [-1, 1])
-      for (let j = 1; j < railEnd + split; j++) {
-        const [offset, t] = turnout(j + 0.5);
-        if (offset < 0.07) continue;
+    paths.forEach((path, index) =>
+      path.forEach((p, i) => {
+        const q = path[(i + 1) % path.length],
+          offset = Math.abs(p.z - paths[1][i].z);
+        if (
+          index !== 1 &&
+          offset < 0.01 &&
+          Math.abs(q.z - paths[1][(i + 1) % path.length].z) < 0.01
+        )
+          return;
+        const angle = -Math.atan2(q.z - p.z, q.x - p.x),
+          x = (p.x + q.x) / 2,
+          z = (p.z + q.z) / 2;
         line(
-          dir * (j + 0.5 - split),
-          railZ + a * offset,
-          -Math.atan(a * t * dir),
-          Math.hypot(1, t) + 0.035,
-          offset > 1.9,
+          x,
+          z,
+          angle,
+          Math.hypot(q.x - p.x, q.z - p.z) + 0.055,
+          index === 1 || offset > 1.95,
+        );
+        if (p.bay || index !== 1) return;
+        const dx = sin(angle),
+          dz = cos(angle);
+        bar(x, 6, z, 1.28, 1.5, 9, 0x312923, 0, angle);
+        if (i % 3 === 0)
+          for (const a of [-1, 1]) {
+            place(
+              pick(blocks),
+              x + a * dx * 3.88,
+              2.6,
+              z + a * dz * 3.88,
+              4.6,
+              6.1,
+              1.8,
+              pick(palette),
+              0,
+              angle,
+            );
+            place(
+              chips,
+              x + a * dx * 2.7,
+              0.14,
+              z + a * dz * 2.7,
+              1.9,
+              0.62,
+              1.3,
+              pick(palette),
+              0,
+              angle,
+            );
+          }
+        for (const a of [-1, 1]) {
+          bar(
+            x + a * dx * 4,
+            2.6,
+            z + a * dz * 4,
+            1.26,
+            6,
+            1.3,
+            0x443d37,
+            0,
+            angle,
+          );
+          if (i % 5 === 0)
+            bar(
+              x + a * dx * 2.95,
+              2.49,
+              z + a * dz * 2.95,
+              0.39,
+              5,
+              0.44,
+              wood,
+              0,
+              angle,
+            );
+        }
+        if (i % 5 === 0) {
+          bar(x, 4.95, z, 0.48, 0.56, 6.64, wood, 0, angle);
+          tube(x, 4.5, z, 0.45, 0.42, 0.45, 0xffc077);
+        }
+      }),
+    );
+    for (const { railZ } of bays)
+      for (let j = 0; j < 145; j++) {
+        const size = 0.05 + r() * 0.24;
+        place(
+          chips,
+          (r() - 0.5) * railEnd * 2,
+          0.025,
+          railZ + (j % 2 ? 1 : -1) * (0.85 + r() * 0.93),
+          size,
+          0.53 * size,
+          size,
+          pick(palette),
+          r(),
+          r(),
         );
       }
-    for (let j = 0; j < 145; j++) {
-      const size = 0.05 + r() * 0.24;
-      place(
-        chips,
-        (r() - 0.5) * railEnd * 2,
-        0.025,
-        railZ + (j % 2 ? 1 : -1) * (0.85 + r() * 0.93),
-        size,
-        0.53 * size,
-        size,
-        pick(palette),
-        r(),
-        r(),
-      );
-    }
   }
   function tunnel({ x, y, z, w, h, d, kind }) {
-    if (kind === "buffer") {
-      bar(x, 0.88, z, 0.52, 0.52, 2.55, wood);
+    if (kind === "pier") {
+      bar(x, y, z, w, h, d, 0x413933);
+      bar(x, 10, z + 23, w, 10, 10, 0x403938);
       for (const a of [-1, 1]) {
-        bar(x, 0.58, z + a * 0.76, 0.39, 1.16, 0.31, iron);
-        bar(x, 1.17, z + a * 0.76, 0.64, 0.13, 0.44, steel);
-        for (const b of [-1, 1])
-          bar(x + b * 0.27, 0.9, z + a * 0.76, 0.05, 0.28, 0.53, 0xffb22c);
+        bar(x, 2.5, z + 23 + a * 3.5, 0.6, 5, 0.64, wood);
+        bar(x, 4.7, z + 23, 0.65, 0.57, 7.6, wood);
       }
       return;
     }
