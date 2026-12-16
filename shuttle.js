@@ -99,7 +99,7 @@ const finish = (color, roughness = 0.62) =>
   new T.MeshStandardMaterial({ color, roughness, side: T.DoubleSide });
 const paint = finish(0xeae4dd),
   joint = finish(0x514c49),
-  glass = finish(0x151c20, 0.18),
+  glass = finish(0x0b202b, 0.13),
   edge = finish(0xbcb6b1);
 // Station dimensions measured from the tip, centered on the stack axis.
 const centered = (rows) => rows.map(([y, r, z = 0, d = r]) => [y, -r, r, z, d]);
@@ -131,30 +131,71 @@ loft(
   1,
   joint,
 );
-const body = loft(
-  "Orbiter",
-  centered([
-    [130, 1, 49],
-    [132, 5, 51],
-    [137, 9, 58],
-    [144, 12, 60],
-    [152, 16, 63],
-    [160, 20, 68],
-    [170, 25, 73],
-    [183, 29, 76],
-    [200, 31, 77],
-    [224, 32, 78],
-    [285, 33, 78],
-    [378, 34, 78],
-    [395, 36, 78],
-    [423, 40, 78],
-    [455, 44, 78, 41],
-    [482, 45, 78, 40],
-    [502, 43, 78, 39],
-    [509, 39, 78, 37],
-    [511, 36, 78, 35],
-  ]),
-);
+const cabin = [
+  [130, 1, 49],
+  [132, 5, 51],
+  [137, 9, 58],
+  [144, 12, 60],
+  [152, 16, 63],
+  [160, 20, 68],
+  [170, 25, 73],
+  [183, 29, 76],
+  [200, 31, 77],
+  [224, 32, 78],
+  [285, 33, 78],
+  [378, 34, 78],
+  [395, 36, 78],
+  [423, 40, 78],
+  [455, 44, 78, 41],
+  [482, 45, 78, 40],
+  [502, 43, 78, 39],
+  [509, 39, 78, 37],
+  [511, 36, 78, 35],
+];
+const body = loft("Orbiter", centered(cabin));
+// Wrap each pane around the actual cabin sections, including the side-facing lights.
+function windshield(side, top, bottom) {
+  const points = [],
+    idx = [];
+  function at(u, v) {
+    const [a, b, y, h] = top.map((n, i) => T.MathUtils.lerp(n, bottom[i], v));
+    const angle = T.MathUtils.lerp(a, b, u),
+      row = T.MathUtils.lerp(y, h, u);
+    const i = cabin.findIndex((p) => p[0] >= row);
+    const [start, r, z] = cabin[i - 1],
+      [end, R, Z] = cabin[i];
+    const t = (row - start) / (end - start),
+      radius = T.MathUtils.lerp(r, R, t) + 0.35;
+    return new T.Vector3(
+      side * radius * Math.sin(angle),
+      263 - row,
+      T.MathUtils.lerp(z, Z, t) + radius * Math.cos(angle),
+    );
+  }
+  for (let j = 0; j <= 16; j++)
+    for (let i = 0; i <= 16; i++) {
+      points.push(at(i / 16, j / 16));
+      const k = j * 17 + i;
+      if (i && j) idx.push(k - 18, k - 17, k, k - 18, k, k - 1);
+    }
+  const geo = new T.BufferGeometry().setFromPoints(points);
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  scene.add(new T.Mesh(geo, glass));
+  for (const v of [0, 1])
+    for (const swap of [false, true]) {
+      const path = Array.from({ length: 17 }, (_, i) =>
+        swap ? at(v, i / 16) : at(i / 16, v),
+      );
+      seam(path, 0.49, joint);
+      for (let i = 2; i < 16; i += 4) {
+        const clip = new T.Mesh(new T.SphereGeometry(0.19, 8, 6), edge);
+        clip.position.copy(path[i]);
+        clip.position.z += 0.46;
+        scene.add(clip);
+      }
+    }
+}
 // Fit glazing and joints to the actual triangles rather than floating flat panels.
 const ray = new T.Raycaster();
 ray.ray.direction.set(0, 0, -1);
@@ -244,21 +285,47 @@ for (const s of [-1, 1]) {
       [397, 16, 103, 62, 9],
       [414, 16, 117, 62, 8],
       [430, 16, 127, 62, 8],
+      [440, 16, 131, 62, 7.6],
       [449, 16, 134, 62, 7],
+      [458, 16, 136.5, 62, 6.55],
       [467, 16, 138, 62, 6],
       [470, 16, 138, 62, 5],
     ],
     0.51,
   );
+  // Split trailing control surfaces at the hinge break.
   pair(
-    "Elevon",
+    "Inner elevon",
     [
-      [469.8, 33, 129, 62, 5],
-      [489, 34, 118, 61, 4],
-      [492, 35, 116, 61, 3],
+      [470, 34, 81, 62, 4.7],
+      [491, 35, 80, 61, 2.3],
+      [493, 36, 80, 61, 1],
     ],
     0.32,
     edge,
+  );
+  pair(
+    "Outer elevon",
+    [
+      [470, 81.7, 130, 62, 4.7],
+      [489, 80.7, 118, 61, 2.3],
+      [491, 80.7, 116, 61, 1],
+    ],
+    0.32,
+    edge,
+  );
+  for (const x of [70, 81, 92, 103]) {
+    const y = 365 + (x - 68) * 0.94;
+    seam(
+      [0, 1, 2, 3, 4].map((t) => surface(wing, s * (x - t), y + t)),
+      0.16,
+      joint,
+    );
+  }
+  seam(
+    [42, 60, 80, 100, 120, 129].map((x) => surface(wing, s * x, 469)),
+    0.4,
+    joint,
   );
   pair(
     "Wingtip",
@@ -267,7 +334,7 @@ for (const s of [-1, 1]) {
       [450, 128, 135, 62, 4],
       [469, 129, 139, 62, 5],
       [488, 135, 140, 62, 3],
-      [509, 139, 140, 62, 1],
+      [509, 139.8, 140, 62, 0.25],
     ],
     0.65,
   );
@@ -283,8 +350,8 @@ for (const s of [-1, 1]) {
       [123, 430],
       [130, 449],
     ].map(([x, y]) => surface(wing, s * x, y)),
-    0.65,
-    edge,
+    0.68,
+    joint,
   );
   seam(
     [
@@ -297,33 +364,9 @@ for (const s of [-1, 1]) {
     ].map(([x, y]) => surface(booster, s * x, y)),
     0.42,
   );
-  panel(
-    body,
-    s,
-    [
-      [1, 163, 10, 165],
-      [1, 172, 14, 175],
-    ],
-    glass,
-  );
-  panel(
-    body,
-    s,
-    [
-      [12, 166, 18, 171],
-      [16, 176, 21, 180],
-    ],
-    glass,
-  );
-  panel(
-    body,
-    s,
-    [
-      [19, 173, 23, 180],
-      [22, 182, 26, 190],
-    ],
-    glass,
-  );
+  windshield(s, [0.042, 0.48, 160, 162], [0.038, 0.59, 172, 174]);
+  windshield(s, [0.55, 0.91, 163, 168], [0.65, 0.99, 175, 179]);
+  windshield(s, [0.98, 1.52, 169, 180], [1.055, 1.57, 180, 192]);
   panel(
     body,
     s,
@@ -378,6 +421,42 @@ function bell(x, row, z, scale) {
   mount.position.set(x, 263 - row, z);
   mount.scale.setScalar(scale);
   scene.add(mount);
+  // Raised longitudinal rails and larger bent external lines on the orbiter bells.
+  if (scale === 1) {
+    for (let j = 0; j < 24; j++) {
+      const angle = (j * Math.PI) / 12,
+        pipe = j % 6 === 0;
+      const path = [
+        [3, 10],
+        [6, 8],
+        [9, 8.65],
+        [12, 10.15],
+        [15, 11.85],
+        [20, 13.75],
+        [25, 14.77],
+      ].map(([h, r], i) => {
+        const a = angle + (pipe && i < 3 ? 0.15 : 0);
+        return new T.Vector3(Math.cos(a) * r, -h, Math.sin(a) * r);
+      });
+      const rail = new T.Mesh(
+        new T.TubeGeometry(
+          new T.CatmullRomCurve3(path),
+          24,
+          pipe ? 0.48 : 0.145,
+          8,
+        ),
+        pipe ? lip : joint,
+      );
+      rail.castShadow = true;
+      mount.add(rail);
+    }
+    for (const sign of [-1, 1]) {
+      const strut = new T.Mesh(new T.CylinderGeometry(1.2, 0.85, 7, 12), alloy);
+      strut.position.set(sign * 10, -4, 0);
+      strut.rotation.z = -sign * 0.62;
+      mount.add(strut);
+    }
+  }
   function skin(points, mat) {
     const g = new T.LatheGeometry(
       points.map(([r, h]) => new T.Vector2(r, -h)),
@@ -431,8 +510,12 @@ function bell(x, row, z, scale) {
     [1, 14],
     [5, 7.2],
     [8, 7.7],
+    [11, 9.1],
+    [13, 10.24],
     [15, 11.4],
+    [17.5, 12.35],
     [20, 13.3],
+    [22.7, 14],
     [25.5, 14.45],
   ])
     skin(
@@ -459,14 +542,28 @@ for (const side of [-1, 1]) {
 }
 bell(0, 511, 93, 1);
 window.addEventListener("keydown", (e) => {
-  if (e.code !== "KeyE" || e.repeat) return;
+  if (e.repeat) return;
+  if (e.code === "KeyC") {
+    if (controls.target.y > 0) {
+      controls.reset();
+      return;
+    }
+    controls.target.set(0, 88, 83);
+    camera.position.set(490, 510, 900);
+    camera.zoom = 5.8;
+    camera.updateProjectionMatrix();
+    controls.update();
+    draw();
+    return;
+  }
+  if (e.code !== "KeyE") return;
   if (controls.target.y < 0) {
     controls.reset();
     return;
   }
   controls.target.set(0, -218, 64);
-  camera.position.set(250, -1060, 530);
-  camera.zoom = 2.2;
+  camera.position.set(360, -800, 790);
+  camera.zoom = 3.1;
   camera.updateProjectionMatrix();
   controls.update();
   draw();
