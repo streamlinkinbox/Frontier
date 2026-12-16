@@ -68,6 +68,7 @@ export function span(seed) {
         wear: 0,
         tension: 1,
         cut: false,
+        age: 0,
         fall: 0,
       })),
     });
@@ -75,11 +76,17 @@ export function span(seed) {
   function sample(s, key) {
     const u = clamp(s / ds, 0, count - 0.00001),
       i = floor(u);
+    // Do not interpolate through a fracture or borrow tangents from debris.
+    const left = nodes[i],
+      right = nodes[i + 1];
+    if (left.free !== right.free) return (u - i < 0.5 ? left : right)[key];
+    const prev = nodes[max(0, i - 1)],
+      next = nodes[min(count, i + 2)];
     return curve(
-      nodes[max(0, i - 1)][key],
-      nodes[i][key],
-      nodes[i + 1][key],
-      nodes[min(count, i + 2)][key],
+      (prev.free === left.free ? prev : left)[key],
+      left[key],
+      right[key],
+      (next.free === right.free ? next : right)[key],
       u - i,
     );
   }
@@ -166,8 +173,10 @@ export function span(seed) {
             broken++;
             events.push({ i, side, time });
           }
-        } else
+        } else {
+          wire.age += dt;
           wire.fall = min(b.h, wire.fall + dt * min(30, 3 + wire.fall * 3));
+        }
         const lateral = (tension * (wire.x - edgeX)) / max(6, b.h);
         wire.vx +=
           dt *
@@ -185,6 +194,15 @@ export function span(seed) {
         lift += 4.905 * tension;
         moment += 0.24 * side * tension;
         pull += 4.905 * lateral;
+      }
+      // A severed panel has inertia but no elastic return to the roadway.
+      if (b.free) {
+        const submerged = b.y < -68;
+        b.vy = (b.vy - 9.81 * dt) * Math.exp(-(submerged ? 4 : 0.045) * dt);
+        b.vx *= Math.exp(-(submerged ? 5 : 0.18) * dt);
+        b.vr *= Math.exp(-(submerged ? 6 : 0.22) * dt);
+        b.load = b.torque = 0;
+        continue;
       }
       const bend = (key) =>
         (a.free !== b.free ? b[key] : a[key]) +
@@ -205,7 +223,15 @@ export function span(seed) {
           b.torque);
       b.load = b.torque = 0;
       if (b.cables.some((w) => w.cut)) {
-        b.damage += dt * (0.035 + abs(b.roll) * 0.38 + abs(bend("y")) * 0.032);
+        const unsupported = b.cables.every((w) => w.cut);
+        const drag = Math.exp(-dt * (unsupported ? 1.6 : 0.56));
+        b.vr *= drag;
+        b.vx *= drag;
+        b.damage +=
+          dt *
+          ((unsupported ? 0.65 : 0.035) +
+            abs(b.roll) * 0.38 +
+            abs(bend("y")) * 0.032);
         if (b.damage > 1 && !b.free) {
           b.free = true;
           for (const w of b.cables)
@@ -225,7 +251,7 @@ export function span(seed) {
       b.y = max(-79, b.y + b.vy * dt);
       b.x += b.vx * dt;
       b.roll = clamp(b.roll + dt * b.vr, -1.2, 1.2);
-      if (b.y <= -79) b.vy = 0;
+      if (b.y <= -79) b.vx = b.vy = b.vr = 0;
     }
   }
   function drive(o) {

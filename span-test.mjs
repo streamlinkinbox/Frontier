@@ -29,3 +29,18 @@ for (const seed of [74, 102, 17]) {
     s.cars.map((o) => o.finish || "out"),
   );
 }
+// A single suspender failure retains a load path. Losing both must sever it.
+{
+  const s = span(74),
+    n = s.nodes[65];
+  n.cables[0].cut = true;
+  for (let k = 0; k < 30; k++) s.step();
+  assert(!n.free);
+  n.cables[1].cut = true;
+  for (let k = 0; k < 600; k++) s.step();
+  assert(n.free && n.y === -79);
+  const pose = [n.x, n.y, n.roll];
+  s.gust();
+  for (let k = 0; k < 120; k++) s.step();
+  assert.deepEqual([n.x, n.y, n.roll], pose);
+}

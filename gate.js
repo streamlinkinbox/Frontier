@@ -168,7 +168,51 @@ for (const z of [-640, 640]) {
         for (let k = -2; k <= 2; k++)
           bar(x + k * w * 0.167, y, z + a * d * 0.5, 0.35, h, 0.65, red);
       }
+      for (const sign of [-1, 1]) {
+        const face = z + sign * (d / 2 + 0.4);
+        for (let k = -2; k <= 2; k++) {
+          const H = y + 8 * k;
+          bar(x, H, face, w + 0.3, 0.32, 0.22, dark);
+          for (let b = -5; b <= 5; b++)
+            bar(
+              x + b * w * 0.088,
+              H,
+              face + sign * 0.15,
+              0.129,
+              0.129,
+              0.14,
+              0xd26339,
+            );
+        }
+        for (const b of [-1, 1])
+          bar(x + b * w * 0.46, y, face, 0.55, h, 0.45, red);
+        for (let k = -2; k <= 2; k++)
+          bar(
+            x + sign * (w / 2 + 0.1),
+            y + k * 8,
+            z,
+            0.32,
+            0.39,
+            d + 0.4,
+            dark,
+          );
+      }
       bar(x, y + 21.45, z, w + 0.94, 1.13, d + 1, red);
+    }
+    for (let k = 0; k < 4; k++)
+      bar(
+        side * 22.5,
+        -57 + k * 1.2,
+        z,
+        15 - k * 1.4,
+        1.22,
+        23 - k * 1.5,
+        k < 2 ? 0x858782 : dark,
+      );
+    for (const sign of [-1, 1]) {
+      bar(side * 22.5, -51, z + sign * 8.1, 10, 6, 0.41, dark);
+      for (let j = -4; j <= 4; j++)
+        bar(side * 22.5 + j, -51, z + sign * 8.56, 0.38, 6, 0.9, red);
     }
     bar(side * 20.9, 150, z, 7, 4, 12, dark);
     bar(side * 20.9, 154, z, 5, 6, 8, red);
@@ -178,6 +222,31 @@ for (const z of [-640, 640]) {
   for (const h of [-45, -10, 32, 64, 94, 121, 145]) {
     bar(0, h, z, 43, 3.9, 8, red);
     for (const side of [-1, 1]) {
+      for (let k = -8; k < 8; k++)
+        bar(
+          k * 2 + 1,
+          h,
+          z + side * 4.22,
+          0.21,
+          4.29,
+          0.24,
+          red,
+          k % 2 ? 0.47 : -0.47,
+        );
+      for (const sign of [-1, 1]) {
+        bar(sign * 16, h, z + side * 4.34, 2.3, 4, 0.28, dark);
+        for (let j = -2; j <= 2; j++)
+          for (const b of [-1, 1])
+            bar(
+              sign * 16 + b * 0.77,
+              h + j * 0.72,
+              z + side * 4.55,
+              0.17,
+              0.17,
+              0.17,
+              red,
+            );
+      }
       bar(0, h + side * 2, z, 44, 0.58, 9.3, dark);
       bar(side * 16, h - 3, z, 10, 1.4, 7, red, side * 0.63);
       for (let k = -8; k <= 8; k++)
@@ -186,6 +255,14 @@ for (const z of [-640, 640]) {
   }
 }
 for (const a of [-1, 1]) {
+  for (const sign of [-1, 1]) {
+    const X = sign * 21.6;
+    bar(X, 4.9, a * 1047, 7.1, 10, 21, 0x838584);
+    bar(X, 10, a * 1047, 7.4, 0.56, 21.4, steel);
+    for (const b of [-1, 1])
+      bar(X + b * 2.98, 5, a * 1047, 0.61, 11, 22, 0x999893);
+    bar(sign * 18.9, 9, a * 1037, 1.9, 2.4, 2.4, dark);
+  }
   bar(0, -11, 1049 * a, 66, 22, 30, steel);
   for (let i = 0; i < 84; i++) {
     const x = (r() - 0.5) * 1460,
@@ -289,17 +366,6 @@ for (const a of [-1, 1]) {
     band(0, length, -1, a * 17.85, y, a * 17.85, y + 0.25, red);
     band(0, length, -1, a * 17.65, y, a * 18.1, y, red);
   }
-  for (let i = 0; i < length; i += 8) {
-    const A = i % 16 === 0 ? -5.5 : 3.1,
-      B = -2.4 - A;
-    strip(
-      i,
-      i + 8,
-      (j) => [a * 17.84, A + ((B - A) * (j - i)) / 8],
-      (j) => [a * 17.84, A + 0.27 + ((B - A) * (j - i)) / 8],
-      red,
-    );
-  }
 }
 const g = new T.BufferGeometry();
 g.setAttribute("position", new T.Float32BufferAttribute(xyz, 3));
@@ -351,8 +417,10 @@ function bend() {
   }
 }
 const ropes = new T.InstancedMesh(tube, material(red), 6500),
-  frames = new T.InstancedMesh(unit, material(red), 3000);
-for (const m of [ropes, frames]) {
+  plates = new T.InstancedMesh(unit, material(dark), 4000),
+  pins = new T.InstancedMesh(tube, material(0x99351f), 6500),
+  frames = new T.InstancedMesh(unit, material(red), 6400);
+for (const m of [ropes, frames, plates, pins]) {
   scene.add(m);
   m.castShadow = true;
   m.frustumCulled = false;
@@ -365,7 +433,7 @@ function spanBar(m, a, b, w, d = w) {
   m.setMatrixAt(m.count++, dummy.matrix);
 }
 function cables() {
-  ropes.count = frames.count = 0;
+  ropes.count = frames.count = pins.count = plates.count = 0;
   for (const side of [-1, 1]) {
     const main = [];
     for (let i = 0; i <= count; i++) {
@@ -380,10 +448,11 @@ function cables() {
       if (n.fixed) continue;
       const base = v(...s.point(i * ds, side * 17.84, 1.1));
       if (c.cut) {
+        const swing = Math.exp(-c.age * 0.34);
         base.copy(top);
         base.y -= n.h - 1.1;
-        base.x += side * min(6, c.fall * 0.25) * sin(s.time * 1.7 + i);
-        base.z += 3 * cos(s.time * 2.1 + i);
+        base.x += swing * side * min(6, c.fall * 0.25) * sin(s.time * 1.7 + i);
+        base.z += swing * 3 * cos(s.time * 2.1 + i);
       }
       // Twin suspenders share a cable band and terminate at a deck socket.
       for (const sign of [-1, 1]) {
@@ -396,7 +465,7 @@ function cables() {
             (sin(PI * u) *
               sin(s.time * 1.3 + i * 0.13) *
               n.h *
-              (c.cut ? 0.022 : 0.002)) /
+              (c.cut ? 0.002 + 0.02 * Math.exp(-c.age * 0.34) : 0.002)) /
             (0.65 + c.tension);
           spanBar(ropes, prev, p, 0.103);
           prev = p;
@@ -408,6 +477,23 @@ function cables() {
         .sub(main[i - 1])
         .normalize()
         .multiplyScalar(0.52);
+      for (const sign of [-1, 1]) {
+        const centre = top.clone().addScaledVector(tangent, sign * 0.77);
+        spanBar(
+          pins,
+          centre.clone().addScaledVector(tangent, -0.13),
+          centre.clone().addScaledVector(tangent, 0.13),
+          1.34,
+        );
+        const joint = top.clone().add(v(0, -0.68, sign * 0.24));
+        spanBar(plates, joint, top, 0.38, 0.18);
+        spanBar(
+          pins,
+          joint.clone().add(v(-0.29, 0, 0)),
+          joint.clone().add(v(0.29, 0, 0)),
+          0.18,
+        );
+      }
       spanBar(ropes, top.clone().sub(tangent), top.clone().add(tangent), 1.22);
     }
     const path = new T.CatmullRomCurve3(main);
@@ -423,6 +509,33 @@ function cables() {
     const pt = (x, h) => v(...s.point(i, x, h));
     for (const a of [-1, 1]) {
       spanBar(frames, pt(a * 17.85, -5.5), pt(a * 17.85, 5.4), 0.26);
+      // Paired flanges, joint plates and through bolts move with the deck.
+      const X = a * 17.86;
+      for (const y of [-5.32, 3.19]) {
+        spanBar(plates, pt(X, y - 0.63), pt(X, y + 0.63), 0.68, 1.27);
+        for (const sign of [-1, 1])
+          for (const row of [-1, 1]) {
+            const bolt = pt(X, y + row * 0.37);
+            bolt.z += sign * 0.39;
+            const tip = pt(X + a * 0.42, y + row * 0.37);
+            tip.z = bolt.z;
+            spanBar(pins, bolt, tip, 0.125);
+          }
+      }
+      if (i < length && s.gap(i) === s.gap(i + 8)) {
+        const end = (x, y) => v(...s.point(i + 8, x, y));
+        const low = i % 16 === 0 ? -5.3 : 3.2,
+          high = -2.1 - low;
+        spanBar(frames, pt(X, low), end(X, high), 0.34, 0.41);
+        for (const sign of [-1, 1]) {
+          const flange = X + sign * 0.19;
+          spanBar(plates, pt(flange, low), end(flange, high), 0.08, 0.52);
+        }
+        spanBar(frames, pt(X, high), end(X, low), 0.16, 0.22);
+        for (const y of [-5.4, 3.18])
+          spanBar(frames, pt(X, y), end(X, y), 0.56, 0.39);
+        spanBar(plates, pt(X, -5.64), end(0, -5.64), 0.26, 0.3);
+      }
       if (i % 32 === 0)
         spanBar(frames, pt(a * 17.89, 5), pt(a * 17.89, 8), 0.16);
     }
@@ -440,6 +553,7 @@ function cables() {
         );
     }
   }
+  pins.instanceMatrix.needsUpdate = plates.instanceMatrix.needsUpdate = true;
   ropes.instanceMatrix.needsUpdate = frames.instanceMatrix.needsUpdate = true;
 }
 for (const o of s.all) {
