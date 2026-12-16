@@ -1,3 +1,4 @@
+import { yard } from "./pad-yard.js";
 import { services } from "./pad-services.js";
 import * as T from "three";
 import { Sky } from "three/addons/objects/Sky.js";
@@ -11,6 +12,14 @@ export function launchpad(scene, sun) {
     "vec4(mix(vec3(.68,.74,.82),texColor/(texColor+vec3(1.65)),smoothstep(.0,.19,direction.y)),1.0)",
   );
   const u = sky.material.uniforms;
+  u.dusk = { value: 0 };
+  sky.material.fragmentShader =
+    "uniform float dusk;\n" +
+    sky.material.fragmentShader.replace(
+      "#include <tonemapping_fragment>",
+      `gl_FragColor.rgb=mix(gl_FragColor.rgb,gl_FragColor.rgb*.09+mix(vec3(.14,.058,.039),vec3(.009,.018,.064),smoothstep(0.,.23,direction.y)),dusk);
+#include <tonemapping_fragment>`,
+    );
   u.sunPosition.value.copy(sun.position).normalize();
   u.turbidity.value = 5;
   u.rayleigh.value = 1.65;
@@ -328,14 +337,6 @@ export function launchpad(scene, sun) {
       for (let k = 0; k < 8; k++) box(X, -375 + 4 * k, 392, 41, 2, 2, steel);
       box(X, -319, 330, 25, 10, 24, steel);
     }
-    for (const Z of [-405, 232]) {
-      const X = s * 605;
-      drum(X, -243, Z, 3, 270, steel);
-      box(X, -104, Z, 48, 22, 6, dark);
-      for (let j = 0; j < 6; j++)
-        for (const h of [-109, -99])
-          box(X - 20 + j * 8, h, Z + 4, 6, 7, 2, white);
-    }
   }
   // Runway and rising transfer apron share a continuous top plane at each join.
   box(0, -409, 3465, 386, 18, 5430, asphalt);
@@ -374,7 +375,14 @@ export function launchpad(scene, sun) {
       box(s * 187, -338 - j * 2.1, 200 + j * 20, 8, 121 - j * 4.2, 20, steel);
     beam(s * 187, -270, 190, s * 187, -388, 750, 2, rail);
   }
-  services({ box, beam, pipe, fence, drum, put, round });
+  const kit = { box, beam, pipe, fence, drum, put, round };
+  yard({ ...kit, ...services(kit), pad, batches });
+  pad.userData.setDusk = (on) => {
+    pad.userData.switchLamps(on);
+    u.sunPosition.value.copy(sun.position).normalize();
+    scene.fog.color.setHex(on ? 0x514f68 : 0xd7e0ea);
+    u.dusk.value = on ? 1 : 0;
+  };
   for (const [g, batch] of batches) {
     const mesh = new T.InstancedMesh(g, metalwork(), batch.length);
     batch.forEach(([m, c], i) => {

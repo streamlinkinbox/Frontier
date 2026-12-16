@@ -327,4 +327,5 @@ export function services({ box, beam, pipe, fence, drum, put, round }) {
   // Catenaries from the top mast to the pad perimeter.
   for (const s of [-1, 1])
     loom(-258, 626, 35, -258 + s * 1660, -400, 35 + s * 1030, 100, 1);
+  return { ladder, ring, cabinet, run };
 }

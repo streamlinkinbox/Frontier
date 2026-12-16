@@ -20,7 +20,7 @@ controls.maxZoom = 6;
 controls.addEventListener("change", draw);
 canvas.ondblclick = () => controls.reset();
 function draw() {
-  pad.visible = controls.target.y >= 0;
+  pad.visible = controls.target.y !== -218;
   renderer.render(scene, camera);
 }
 function resize() {
@@ -35,7 +35,9 @@ function resize() {
 window.addEventListener("resize", resize);
 const key = new T.DirectionalLight(0xfff6ee, 2);
 key.position.set(4, 6, 3);
-scene.add(key, new T.HemisphereLight(0xdce5f4, 0x948577, 1.14));
+const fill = new T.HemisphereLight(0xdce5f4, 0x948577, 1.14);
+scene.add(key, fill);
+let dusk = false;
 // Cross sections in the cropped photograph: row, left, right, depth center, depth radius.
 // Depth is inferred. Ring winding runs around the longitudinal axis; cap both ends.
 function loft(name, rows, power = 1, material = paint) {
@@ -567,6 +569,25 @@ for (const side of [-1, 1]) {
 bell(0, 511, 93, 1);
 window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
+  if (e.code === "KeyL") {
+    dusk = !dusk;
+    key.position.set(760, dusk ? 8 : 235, 490);
+    key.intensity = dusk ? 0.27 : 2;
+    fill.intensity = dusk ? 0.24 : 1.14;
+    rim.intensity = dusk ? 0.19 : 1.15;
+    bounce.intensity = dusk ? 0.1 : 1.05;
+    pad.userData.setDusk(dusk);
+    draw();
+    return;
+  }
+  if (e.code === "KeyS") {
+    controls.reset();
+    controls.target.set(855, -205, 12);
+    camera.position.set(1240, 27, 748);
+    controls.update();
+    draw();
+    return;
+  }
   if (e.code === "KeyT") {
     external.material.color.setHex(
       external.material.color.getHex() === 0xbc5925 ? 0xeae4dd : 0xbc5925,
@@ -601,7 +622,7 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (e.code === "KeyC") {
-    if (controls.target.y > 0) {
+    if (controls.target.y === 88) {
       controls.reset();
       return;
     }
@@ -614,7 +635,7 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (e.code !== "KeyE") return;
-  if (controls.target.y < 0) {
+  if (controls.target.y === -218) {
     controls.reset();
     return;
   }
