@@ -11,7 +11,11 @@ export function expedition(seed, moon) {
     cars = [],
     sites = [];
   let time = 0;
-  const path = (d) => 56 * sin(d * 0.009 + phase) + 22 * cos(d * 0.017 + phase);
+  const path = (d) =>
+    !moon
+      ? (seed % 2 ? 1 : -1) *
+        (36 * sin(((d - 30) * Math.PI) / 300) + 3 * sin(d * 0.028 + phase))
+      : 56 * sin(d * 0.009 + phase) + 22 * cos(d * 0.017 + phase);
   const stations = moon
     ? [
         "LANDING FIELD",
@@ -22,17 +26,19 @@ export function expedition(seed, moon) {
         "RETURN PORT",
       ]
     : [
-        "VISITOR CAMPUS",
+        "TRANSFER HALL",
         "BIOSPHERE RESERVE",
         "FLORAL GENETICS",
-        "POWER DISTRICT",
-        "WIND & SOLAR",
-        "ORBITAL TERMINAL",
+        "ENERGY CENTRE",
+        "TURBINE TEST CELL",
+        "VEHICLE ASSEMBLY",
       ];
   for (let j = 0; j < 6; j++) {
-    const d = 90 + 300 * j;
+    const d = (moon ? 90 : 30) + 300 * j;
     for (const side of [-1, 1]) {
-      const x = path(d) + side * (107 + 18 * r());
+      const x = moon
+        ? path(d) + side * (107 + 18 * r())
+        : side * ([61, 66, 69, 84, 85, 65][j] + r() * 2);
       sites.push({
         j,
         side,
@@ -177,6 +183,7 @@ export function expedition(seed, moon) {
         c.v += max(-15 * dt, min(9 * dt, target - c.v));
         c.course = c.heading;
       } else if (c.boost) c.course += dt * steer * 0.31;
+      const previous = c.d;
       c.x += sin(c.course) * c.v * dt;
       c.d += cos(c.course) * c.v * dt;
       for (const b of obstacles) {
@@ -190,6 +197,19 @@ export function expedition(seed, moon) {
           c.x += (dx / L) * over;
           c.d += (dd / L) * over;
           c.v *= 0.64;
+        }
+      }
+      if (!moon) {
+        c.x = max(-137, min(137, c.x));
+        const door = 180 + 300 * Math.round((c.d - 180) / 300);
+        if (
+          door > 0 &&
+          door <= 1680 &&
+          abs(c.d - door) < 3.6 &&
+          abs(c.x - path(door)) > 18.6
+        ) {
+          c.d = door + (previous > door ? 3.62 : -3.62);
+          c.v *= 0.18;
         }
       }
       for (const other of cars)
@@ -242,7 +262,7 @@ export function expedition(seed, moon) {
         c.checkpoint < 6 &&
         c.d >= next &&
         c.d < next + 1 &&
-        abs(c.x - path(next)) < 32
+        abs(c.x - path(next)) < (moon ? 32 : 19)
       )
         c.checkpoint++;
       if (

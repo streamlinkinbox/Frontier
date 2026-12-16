@@ -35,9 +35,9 @@ const c = require("@sparticuz/chromium");
       await p.waitForFunction(() => window.advance);
       for (const key of name === "selene"
         ? ["0", "6", "y", "z", "u"]
-        : ["0", "6", "7", "8", "9"]) {
+        : ["0", "6", "7", "8", "9", "3"]) {
         await p.keyboard.press(key);
-        await p.evaluate(() => advance(2));
+        await p.evaluate((n) => advance(n), key === "3" ? 255 : 2);
         await p.screenshot({ path: `${name}${key}.jpg` });
       }
       console.log(name, await p.evaluate(() => advance(6300)));

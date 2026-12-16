@@ -28,3 +28,12 @@ for (let k = 0; k < 60; k++) flight.step({ gas: -1, turn: 1, boost: false });
 assert(Math.abs(rover.vy + 1.62) < 1e-6);
 assert.equal(rover.v, 10);
 assert.equal(rover.course, 0);
+// Helios bulkheads stop off-axis arrivals but allow the transfer opening.
+for (const offset of [0, 35]) {
+  const hall = expedition(74, false),
+    car = hall.cars[0];
+  Object.assign(car, { x: hall.path(180) + offset, d: 170, v: 18 });
+  for (let i = 0; i < 46; i++) hall.step({ turn: 0, gas: 1 });
+  assert.equal(car.checkpoint, offset ? 0 : 1);
+  if (offset) assert(car.d < 177);
+}

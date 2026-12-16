@@ -1,3 +1,4 @@
+import { facility } from "./helios.js";
 import { vacuum } from "./lunar/vacuum.js";
 import * as T from "three";
 import { Sky } from "three/addons/objects/Sky.js";
@@ -140,166 +141,144 @@ if (moon) {
   sky.add(dome);
   scene.fog = new T.FogExp2(0xc4d9e2, 0.0023);
 }
-const terrain = new T.PlaneGeometry(910, 2100, moon ? 554 : 2, moon ? 1240 : 2)
-    .rotateX(-PI / 2)
-    .translate(0, 0, -850),
-  p = terrain.attributes.position;
-for (let i = 0; i < p.count; i++) p.setY(i, s.terrain(p.getX(i), -p.getZ(i)));
-terrain.computeVertexNormals();
-const soil = new T.MeshStandardMaterial({ roughness: 1 });
-soil.onBeforeCompile = (u) => {
-  u.vertexShader =
-    "varying vec3 P;\n" +
-    u.vertexShader.replace(
-      "#include <begin_vertex>",
-      "#include <begin_vertex>\nP=position;",
-    );
-  u.fragmentShader =
-    noise +
-    "varying vec3 P;\n" +
-    u.fragmentShader.replace(
-      "#include <color_fragment>",
-      `#include <color_fragment>
+if (moon) {
+  const terrain = new T.PlaneGeometry(
+      910,
+      2100,
+      moon ? 554 : 2,
+      moon ? 1240 : 2,
+    )
+      .rotateX(-PI / 2)
+      .translate(0, 0, -850),
+    p = terrain.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, s.terrain(p.getX(i), -p.getZ(i)));
+  terrain.computeVertexNormals();
+  const soil = new T.MeshStandardMaterial({ roughness: 1 });
+  soil.onBeforeCompile = (u) => {
+    u.vertexShader =
+      "varying vec3 P;\n" +
+      u.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nP=position;",
+      );
+    u.fragmentShader =
+      noise +
+      "varying vec3 P;\n" +
+      u.fragmentShader.replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
  vec2 q=P.xz;float stone=fb(q*.042)*.58+fb(q*.84)*.28+n(q*22.)*.14;
  diffuseColor.rgb=${moon ? "mix(vec3(.095,.091,.089),vec3(.53,.516,.49),smoothstep(.16,.86,stone))*(.74+.47*n(q*41.))" : "mix(vec3(.044,.105,.069),vec3(.39,.38,.18),stone)"};`,
+      );
+  };
+  const land = new T.Mesh(terrain, soil);
+  land.receiveShadow = true;
+  land.castShadow = moon;
+  scene.add(land);
+  // A continuous apron overlaps the playable terrain, with a broken ridge line
+  // beyond the survey area. There is no atmospheric fade on the Moon.
+  const apron = new T.PlaneGeometry(4200, 5200, 360, 468)
+    .rotateX(-PI / 2)
+    .translate(0, 0, -850);
+  const pos = apron.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i),
+      z = pos.getZ(i),
+      edge = max(abs(x) - 385, abs(z + 850) - 969);
+    let h = 0;
+    for (let k = 0; k < 6; k++) {
+      const freq = 0.008 * 2 ** k;
+      h +=
+        abs(
+          sin(x * freq + cos(z * freq * 1.21) + k) *
+            cos(z * freq * 0.92 + sin(x * freq) * 2 + k),
+        ) *
+        (moon ? 73 : 135) *
+        0.55 ** k;
+    }
+    const t = min(1, max(0, edge / 384));
+    pos.setY(
+      i,
+      edge < 0 ? -24 : min(0, -24 + edge * 0.58) + h * t * t * (3 - 2 * t),
     );
-};
-const land = new T.Mesh(terrain, soil);
-land.receiveShadow = true;
-land.castShadow = moon;
-scene.add(land);
-// A continuous apron overlaps the playable terrain, with a broken ridge line
-// beyond the survey area. There is no atmospheric fade on the Moon.
-const apron = new T.PlaneGeometry(4200, 5200, 360, 468)
-  .rotateX(-PI / 2)
-  .translate(0, 0, -850);
-const pos = apron.attributes.position;
-for (let i = 0; i < pos.count; i++) {
-  const x = pos.getX(i),
-    z = pos.getZ(i),
-    edge = max(abs(x) - 385, abs(z + 850) - 969);
-  let h = 0;
-  for (let k = 0; k < 6; k++) {
-    const freq = 0.008 * 2 ** k;
-    h +=
-      abs(
-        sin(x * freq + cos(z * freq * 1.21) + k) *
-          cos(z * freq * 0.92 + sin(x * freq) * 2 + k),
-      ) *
-      (moon ? 73 : 135) *
-      0.55 ** k;
   }
-  const t = min(1, max(0, edge / 384));
-  pos.setY(
-    i,
-    edge < 0 ? -24 : min(0, -24 + edge * 0.58) + h * t * t * (3 - 2 * t),
+  apron.computeVertexNormals();
+  const ridge = new T.Mesh(
+    apron,
+    moon ? soil : new T.MeshStandardMaterial({ color: 0x747d71 }),
   );
-}
-apron.computeVertexNormals();
-const ridge = new T.Mesh(
-  apron,
-  moon ? soil : new T.MeshStandardMaterial({ color: 0x747d71 }),
-);
-scene.add(ridge);
-function road() {
-  const vertices = [],
-    faces = [];
-  for (let j = -40; j <= distance + 70; j += 2) {
-    let x = s.path(j),
-      k = vertices.length / 3;
-    vertices.push(x - 26, 0.034, -j, x + 26, 0.034, -j);
-    if (k) faces.push(k - 2, k - 1, k, k, k - 1, k + 1);
-    if (j % 10 === 0) {
-      const yaw = -Math.atan((s.path(j + 1) - s.path(j - 1)) / 2);
-      for (const dx of [-24, -8, 8, 24])
-        box(
-          x + dx,
-          0.05,
-          -j,
-          0.2,
-          0.024,
-          abs(dx) > 10 ? 10.7 : 4.6,
-          abs(dx) > 10 ? teal : white,
-          0,
-          yaw,
-        );
+  scene.add(ridge);
+  for (let i = 0; i < 8600; i++) {
+    const d = r() * 1870 - 70,
+      x = (r() - 0.5) * 780,
+      y = s.terrain(x, d),
+      h = r() ** 3;
+    if (s.sites.some((b) => Math.hypot(x - b.x, d - b.d) < 51)) continue;
+    if (moon) {
+      const scale = 0.16 + h * (abs(x - s.path(d)) > 30 ? 4 : 0.53);
+      put(
+        rock,
+        x,
+        y,
+        -d,
+        scale * 1.6,
+        scale,
+        scale * 1.3,
+        [0x868584, 0x615f60, 0x484746, 0x94918a][i % 4],
+        r(),
+        r() * 6,
+        r(),
+      );
+      if (scale > 2)
+        s.obstacles.push({ x, d, radius: scale * 0.55, h: y + scale * 0.5 });
     }
   }
-  const geo = new T.BufferGeometry();
-  geo.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
-  geo.setIndex(faces);
-  geo.computeVertexNormals();
-  const m = new T.Mesh(geo, new T.MeshStandardMaterial({ color: 0x454e55 }));
-  m.receiveShadow = true;
-  scene.add(m);
+  for (let d = 0; d <= distance; d += 20)
+    for (const a of [-1, 1]) {
+      const x = s.path(d) + a * 27,
+        y = s.terrain(x, d);
+      tube(x, y + 0.87, -d, 0.22, 1.8, 0.22, ink);
+      put(cylinder, x, y + 1.78, -d, 0.29, 0.51, 0.29, 0x61fff7, 0, 0, 0, lit);
+    }
+  for (const d of [180, 480, 780, 1080, 1380, 1680, distance])
+    for (const a of [-1, 1]) {
+      const x = s.path(d) + 32 * a,
+        y = s.terrain(x, d);
+      tube(x, y + 8, -d, 0.61, 16, 0.61, white);
+      for (let j = 0; j < 4; j++)
+        put(
+          cube,
+          x - a * 1.45,
+          y + 4 + j * 3,
+          -d,
+          3.4,
+          1.2,
+          0.68,
+          d === distance ? 0x55ffd0 : 0xffa62a,
+          0,
+          0,
+          a * 0.34,
+          lit,
+        );
+    }
+} else {
+  scene.fog = new T.FogExp2(0x778892, 0.0031);
+  sun.intensity = 2.05;
+  facility(s, {
+    scene,
+    box,
+    tube,
+    put,
+    cube,
+    lit,
+    noise,
+    group,
+    part,
+    moves,
+    round,
+    cam,
+  });
 }
-if (!moon) road();
-for (let i = 0; i < (moon ? 8600 : 780); i++) {
-  const d = r() * 1870 - 70,
-    x = (r() - 0.5) * 780,
-    y = s.terrain(x, d),
-    h = r() ** 3;
-  if (s.sites.some((b) => Math.hypot(x - b.x, d - b.d) < 51)) continue;
-  if (moon) {
-    const scale = 0.16 + h * (abs(x - s.path(d)) > 30 ? 4 : 0.53);
-    put(
-      rock,
-      x,
-      y,
-      -d,
-      scale * 1.6,
-      scale,
-      scale * 1.3,
-      [0x868584, 0x615f60, 0x484746, 0x94918a][i % 4],
-      r(),
-      r() * 6,
-      r(),
-    );
-    if (scale > 2)
-      s.obstacles.push({ x, d, radius: scale * 0.55, h: y + scale * 0.5 });
-  } else if (abs(x - s.path(d)) > 44 && abs((d % 300) - 90) > 10) {
-    tube(x, 2, -d, 0.6, 4, 0.6, 0x685243);
-    for (let k = 0; k < 3; k++)
-      put(
-        cone,
-        x,
-        4 + k * 1.85,
-        -d,
-        5 + h * 3 - k,
-        6 + h * 4,
-        5 + h * 3 - k,
-        0x224937 + k * 0x061004,
-      );
-  }
-}
-for (let d = 0; d <= distance; d += 20)
-  for (const a of [-1, 1]) {
-    const x = s.path(d) + a * 27,
-      y = s.terrain(x, d);
-    tube(x, y + 0.87, -d, 0.22, 1.8, 0.22, ink);
-    put(cylinder, x, y + 1.78, -d, 0.29, 0.51, 0.29, 0x61fff7, 0, 0, 0, lit);
-  }
-for (const d of [180, 480, 780, 1080, 1380, 1680, distance])
-  for (const a of [-1, 1]) {
-    const x = s.path(d) + 32 * a,
-      y = s.terrain(x, d);
-    tube(x, y + 8, -d, 0.61, 16, 0.61, white);
-    for (let j = 0; j < 4; j++)
-      put(
-        cube,
-        x - a * 1.45,
-        y + 4 + j * 3,
-        -d,
-        3.4,
-        1.2,
-        0.68,
-        d === distance ? 0x55ffd0 : 0xffa62a,
-        0,
-        0,
-        a * 0.34,
-        lit,
-      );
-  }
 const glazing = new T.MeshPhysicalMaterial({
   color: 0x91ebff,
   transparent: true,
@@ -500,10 +479,6 @@ const blades = new T.CylinderGeometry(0.1, 1.55, 28, 8);
 for (const b of s.sites) {
   const { x, d, type, side } = b,
     z = -d;
-  if (!moon) {
-    box((x + s.path(d)) / 2, 0.016, z, abs(x - s.path(d)), 0.027, 13, alloy);
-    box(x, 0.016, z, 108, 0.028, 109, 0x899193);
-  }
   function block(X, Z, radius, h) {
     s.obstacles.push({ x: X, d: -Z, radius, h });
   }
@@ -511,16 +486,51 @@ for (const b of s.sites) {
     block(x, z, 40, 40);
     biome(x, z, type);
     if (type === "garden")
-      for (let j = -3; j <= 3; j++)
-        flower(
-          x - side * 46,
-          z + j * 11,
-          10 + r() * 12,
-          j % 2 ? 0xfb5085 : 0xff9c38,
-        );
+      for (let j = -3; j <= 3; j++) {
+        const X = x - side * 46,
+          Z = z + j * 11;
+        tube(X, 0.73, Z, 7.46, 1.43, 7.46, alloy);
+        tube(X, 1.46, Z, 7.21, 0.13, 7.21, 0x312e22);
+        for (const y of [0.18, 1.19]) tube(X, y, Z, 7.6, 0.17, 7.6, ink);
+        for (let l = 0; l < 16; l++) {
+          const a = l * 2.4;
+          put(
+            petals,
+            X + 2.3 * sin(a),
+            1.86 + r() * 0.54,
+            Z + 2.3 * cos(a),
+            1.21,
+            2.1,
+            2.8,
+            0x42713e,
+            -0.56,
+            a,
+          );
+        }
+        flower(X, Z, 10 + r() * 12, j % 2 ? 0xc84e76 : 0xf1a048);
+        block(X, Z, 3.7, 4);
+      }
   }
   if (type === "rocket") {
     launch(x, z);
+    if (!moon)
+      for (let j = 0; j < 7; j++) {
+        const y = 12 + j * 10;
+        for (const a of [-1, 1]) {
+          box(x + 9, y, z + a * 4.73, 13, 0.62, 2.2, alloy);
+          box(x + 9, y + 1.3, z + a * 5.68, 13, 0.11, 0.11, orange);
+          for (let k = 0; k < 8; k++)
+            box(
+              x + 3 + k * 1.72,
+              y + 0.78,
+              z + a * 5.68,
+              0.11,
+              1.23,
+              0.11,
+              orange,
+            );
+        }
+      }
     block(x, z, 19, 80);
   }
   if (type === "plant") {
@@ -672,6 +682,39 @@ for (const b of s.sites) {
             box(X, 4 + k * 4, Z, 27, 1, 24, white);
             for (let i = -5; i <= 5; i++)
               box(X + i * 2.29, 2 + k * 4, Z, 0.23, 4, 23.15, alloy);
+          }
+          for (const b of [-1, 1]) {
+            for (let k = 0; k < (j === 0 ? 5 : 3); k++) {
+              for (let t = -4; t <= 4; t++) {
+                box(
+                  X + 13 * b,
+                  k * 4 + 2,
+                  Z + t * 2.5,
+                  0.19,
+                  3.95,
+                  0.17,
+                  alloy,
+                );
+                if ((k + t) % 3 !== 0)
+                  put(
+                    cube,
+                    X + 13.1 * b,
+                    k * 4 + 3.21,
+                    Z + t * 2.5,
+                    0.08,
+                    0.092,
+                    1.93,
+                    0xbcd7d5,
+                    0,
+                    0,
+                    0,
+                    lit,
+                  );
+              }
+              box(X + b * 13.48, k * 4 + 0.98, Z, 0.16, 0.29, 23.2, alloy);
+            }
+            for (const off of [-8, 8])
+              box(X + b * 13.47, 6, Z + off, 0.28, 12, 0.33, white);
           }
           box(X, 1, Z, 26, 1, 24, teal);
           box(X, 8, z, 9, 4, 27, blue);
@@ -968,6 +1011,19 @@ function siteView(index) {
   zone = (index + 6) % 6;
   const b =
     s.sites[zone * 2 + (moon ? (zone === 1 ? 1 : 0) : zone < 3 ? 1 : 0)];
+  if (!moon) {
+    cam.position.set(
+      b.x - b.side * (zone === 4 ? 84 : 54),
+      zone === 5 ? 13 : zone === 4 ? 21 : 6,
+      (zone === 5 ? 74 : zone === 4 ? 75 : 55) - b.d,
+    );
+    cam.lookAt(
+      b.x,
+      zone === 5 ? 36 : zone === 4 ? 32 : zone === 3 ? 19 : 12,
+      -b.d,
+    );
+    return;
+  }
   const reach = zone === 4 ? 120 : zone === 5 ? 90 : 74;
   cam.position.set(
     b.x - b.side * reach * 0.72,
@@ -983,8 +1039,8 @@ function siteView(index) {
 function start() {
   manual = false;
   follow = -1;
-  cam.position.set(s.path(0) + 9, moon ? 9 : 12, 27);
-  cam.lookAt(moon ? cam.position.x - 1 : s.path(39), moon ? 14 : 4, -42);
+  cam.position.set(s.path(0) + 9, moon ? 9 : 4.2, 27);
+  cam.lookAt(moon ? cam.position.x - 1 : s.path(39), moon ? 14 : 5, -42);
 }
 start();
 onkeydown = (e) => {
@@ -1100,7 +1156,9 @@ function render(now) {
   document.querySelector("span").textContent =
     (manual ? "DRIVE 01" : follow < 0 ? "SURVEY" : "FOLLOW 0" + (follow + 1)) +
     "　/　" +
-    s.stations[max(0, min(5, Math.floor((140 - cam.position.z) / 300)))] +
+    s.stations[
+      max(0, min(5, Math.floor(((moon ? 140 : 120) - cam.position.z) / 300)))
+    ] +
     "　·　" +
     seed;
   document.querySelector("aside").innerHTML =
