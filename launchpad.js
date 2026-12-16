@@ -1,3 +1,4 @@
+import { tracking } from "./tracking.js";
 import { approach } from "./approach.js";
 import { yard } from "./pad-yard.js";
 import { services } from "./pad-services.js";
@@ -372,8 +373,11 @@ export function launchpad(scene, sun) {
   const props = { ...kit, ...services(kit), pad, batches };
   yard(props);
   approach(props);
+  tracking(props);
+  pad.userData.track(sun.position);
   pad.userData.setDusk = (on) => {
     pad.userData.switchLamps(on);
+    pad.userData.track(sun.position);
     u.sunPosition.value.copy(sun.position).normalize();
     scene.fog.color.setHex(on ? 0x514f68 : 0xd7e0ea);
     u.dusk.value = on ? 1 : 0;

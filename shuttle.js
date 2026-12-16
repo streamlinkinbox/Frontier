@@ -39,6 +39,7 @@ key.position.set(4, 6, 3);
 const fill = new T.HemisphereLight(0xdce5f4, 0x948577, 1.14);
 scene.add(key, fill);
 let dusk = false;
+let hour = 0;
 // Cross sections in the cropped photograph: row, left, right, depth center, depth radius.
 // Depth is inferred. Ring winding runs around the longitudinal axis; cap both ends.
 function loft(name, rows, power = 1, material = paint) {
@@ -571,9 +572,30 @@ for (const side of [-1, 1]) {
 bell(0, 511, 93, 1);
 window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
-  if (e.code === "KeyL") {
-    dusk = !dusk;
-    key.position.set(760, dusk ? 8 : 235, 490);
+  if (e.code === "KeyD" || e.code === "KeyP") {
+    controls.reset();
+    if (e.code === "KeyD") {
+      controls.target.set(-1980, -207, 1030);
+      camera.position.set(-1340, 431, 2890);
+    } else {
+      controls.target.set(477, -390, 1370);
+      camera.position.set(855, -11, 1585);
+    }
+    controls.update();
+    draw();
+    return;
+  }
+  if (e.code === "KeyL" || e.code === "KeyH") {
+    if (e.code === "KeyH") {
+      hour = (hour + 1) % 5;
+      dusk = false;
+    } else dusk = !dusk;
+    const t = (hour * Math.PI) / 4;
+    key.position.set(
+      760 * Math.cos(t),
+      dusk ? 8 : 235 + 580 * Math.sin(t),
+      490,
+    );
     key.intensity = dusk ? 0.27 : 2;
     fill.intensity = dusk ? 0.24 : 1.14;
     rim.intensity = dusk ? 0.19 : 1.15;

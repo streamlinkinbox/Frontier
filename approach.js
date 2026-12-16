@@ -101,32 +101,39 @@ export function approach({
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 8;
   const pv = new T.InstancedMesh(
-    new T.BoxGeometry(154, 1.6, 39),
-    new T.MeshStandardMaterial({ map, roughness: 0.27, metalness: 0.19 }),
+    new T.BoxGeometry(65, 1.6, 34),
+    new T.MeshStandardMaterial({ map, roughness: 0.39, metalness: 0.19 }),
     2 * 11 * 6 * 2,
   );
   const frame = new T.Object3D();
-  let count = 0;
+  const pivots = [];
   for (const s of [-1, 1])
     for (let k = 0; k < 11; k++) {
-      const Z = 1370 + k * 415;
-      box(s * 477, -401, Z, 367, 2, 366, 0x746d56);
-      for (let j = 0; j < 6; j++)
-        for (let i = 0; i < 2; i++) {
-          const X = s * (389 + 174 * i),
-            z = Z - 152 + j * 60;
-          frame.position.set(X, -377, z);
-          frame.rotation.set(0.46, 0, 0);
-          frame.updateMatrix();
-          pv.setMatrixAt(count++, frame.matrix);
-          for (const dx of [-62, 0, 62]) {
-            box(X + dx, -388, z - 7, 2, 25, 2, zinc);
-            beam(X + dx, -398, z - 7, X + dx, -385, z + 14, 1.8, steel);
-          }
-          box(X, -379, z, 152, 2, 2, steel);
-        }
-      cabinet(s * 649, -400, Z + 165, 17, 23);
+      const Z = 1370 + k * 415,
+        X = s * 477;
+      drum(X, -401, Z, 183, 2, 0x746d56);
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI) / 6 + k * 0.12,
+          x = X + 143 * Math.cos(a),
+          z = Z + 143 * Math.sin(a);
+        drum(x, -399, z, 10, 3, steel);
+        drum(x, -386, z, 2.5, 24, zinc);
+        drum(x, -376, z, 4, 4, steel);
+        pivots.push(new T.Vector3(x, -374, z));
+      }
+      cabinet(X, -400, Z, 17, 23);
     }
+  pad.userData.track = (direction) => {
+    const n = direction.clone().normalize();
+    frame.rotation.set(Math.acos(n.y), Math.atan2(n.x, n.z), 0, "YXZ");
+    pivots.forEach((p, i) => {
+      frame.position.copy(p).addScaledVector(n, 2);
+      frame.updateMatrix();
+      pv.setMatrixAt(i, frame.matrix);
+    });
+    pv.instanceMatrix.needsUpdate = true;
+    pv.computeBoundingSphere();
+  };
   pv.receiveShadow = true;
   pad.add(pv);
   // Tapered towers and a twisted, swept airfoil loft for each rotor.
