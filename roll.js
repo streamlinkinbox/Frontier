@@ -84,7 +84,28 @@ const water = new T.Mesh(
       `varying vec3 pt;uniform float t,light;uniform mat4 deckInverse;void main(){vec3 local=(deckInverse*vec4(pt,1.)).xyz;
  float width=local.z< -140.?26.*clamp((local.z+166.)/26.,0.,1.):25.95;
  if(local.z<144.&&abs(local.x)<width)discard;
- vec2 p=local.xz;float foam=fb(p*.37+vec2(t*.48,0.));vec3 N=normalize(cross(dFdx(pt),dFdy(pt)));N.xz+=vec2(foam-.5,n(p*.85+t)-.5)*.28;vec3 eye=normalize(cameraPosition-pt);float f=pow(1.-clamp(dot(normalize(N),eye),0.,1.),3.);vec3 c=mix(vec3(.005,.035,.052),vec3(.19,.32,.4),f);float edge=abs(abs(pt.x)-26.);float wake=(1.-smoothstep(0.,8.,edge))*step(abs(pt.z),141.);c+=vec3(.57,.72,.78)*smoothstep(.7,1.03,foam+(pt.y+10.)*.055+wake*.39);gl_FragColor=vec4(mix(c+light*.21,vec3(.23,.29,.36),smoothstep(80.,560.,distance(pt,cameraPosition))),1.);
+ vec2 p=local.xz;float foam=fb(p*.37+vec2(t*.48,0.));vec3 N=normalize(cross(dFdx(pt),dFdy(pt)));N.xz+=vec2(foam-.5,n(p*.85+t)-.5)*.28;vec3 eye=normalize(cameraPosition-pt);float f=pow(1.-clamp(dot(normalize(N),eye),0.,1.),3.);vec3 c=mix(vec3(.005,.035,.052),vec3(.19,.32,.4),f);// Break only along compressed wave crests, not everywhere above a height.
+ float compression=0.;
+ ${sea
+   .slice(0, 4)
+   .map(
+     ([x, z, h, w]) =>
+       `compression+=${(h * Math.hypot(x, z)).toFixed(5)}*sin(dot(pt.xz,vec2(${x},${z}))+t*${w});`,
+   )
+   .join("")}
+ float edge=abs(abs(local.x)-width);
+ float wake=(1.-smoothstep(0.,5.,edge))*step(abs(local.z),141.);
+ vec2 drift=pt.xz+vec2(t*1.75,t*.36);
+ float warp=fb(drift*.32);
+ float streak=n(drift*vec2(1.6,.24)+warp*3.);
+ float line=abs(streak-.49);
+ float band=1.-smoothstep(.025,.135,line);
+ float crest=smoothstep(.235,.46,compression+.09*(warp-.5));
+ float flecks=n(drift*vec2(6.,1.2)+warp*5.);
+ float froth=(crest*.76+wake*.46)*(.08+.77*band+.21*flecks)*smoothstep(.25,.67,warp+.18*flecks);
+ float corner=wake*smoothstep(110.,134.,abs(local.z));
+ c+=vec3(.57,.72,.78)*mix(froth,smoothstep(.7,1.03,foam+(pt.y+10.)*.055+wake*.39),corner);
+ gl_FragColor=vec4(mix(c+light*.21,vec3(.23,.29,.36),smoothstep(80.,560.,distance(pt,cameraPosition))),1.);
 #include <colorspace_fragment>
 }`,
   }),
@@ -305,10 +326,14 @@ function deckWater(s) {
  vec3 R=reflect(-eye,N);float glint=pow(max(dot(R,normalize(vec3(-.65,1.,-.56))),0.),64.);
  float lip=(1.-smoothstep(.025,.135,level))*smoothstep(.008,.04,level);
  float phase=fract(t*.83);vec2 drift=clamp(flow,vec2(-3.),vec2(3.))*.56;
- vec2 q=p*vec2(1.7,2.4)+.43*vec2(chop,ripple*.35);
- float lace=mix(fb(q-drift*phase),fb(q-drift*fract(phase+.5)),abs(phase*2.-1.));
- float film=smoothstep(.1,.76,air+lip*.28);
- float bubbles=film*smoothstep(.47,.79,lace+.1*air)*(.53+.42*ripple);
+ // Broken filaments carried by the surface current, concentrated near the leading edge.
+ vec2 q=p*vec2(.82,3.1)+vec2(chop*.74,chop*2.1);
+ vec2 offset=drift*vec2(.82,3.1);
+ float lace=mix(n(q-offset*phase),n(q-offset*fract(phase+.5)),abs(phase*2.-1.));
+ float strand=1.-smoothstep(.018,.102,abs(lace-.51));
+ float rim=lip*smoothstep(.17,.69,air);
+ float film=smoothstep(.26,.91,air)*smoothstep(.32,.74,chop+.22*ripple);
+ float bubbles=(.04+.62*strand)*film*(.32+.62*ripple)+rim*.23*ripple;
  vec3 c=mix(vec3(.012,.096,.112),vec3(.28,.48,.57),fresnel+.25*chop)+glint*.85;
  c=mix(c,vec3(.62,.72,.75),bubbles)+storm*.11;
  gl_FragColor=vec4(c,smoothstep(.007,.035,level)*min(.97,.37+level*1.4+fresnel*.35+bubbles*.53));
