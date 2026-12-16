@@ -589,6 +589,49 @@ function build(type, ...a) {
       }
       break;
     }
+    case "shore":
+      for (let i = 0; i < 6; i++)
+        assembly("shore" + (i % 2), x, y + i * 3, z, 0, (add) => {
+          for (const a of [-1, 1])
+            for (const b of [-1, 1]) {
+              add(a * 0.21, 1.5, b * 0.21, 0.094, 3, 0.094, gray);
+              add(a * 0.21, 0.12, b * 0.21, 0.145, 0.22, 0.145, rust);
+            }
+          add(0, 2.94, 0, 0.65, 0.14, 0.67, iron);
+          for (const a of [-1, 1])
+            add(
+              a * 0.22,
+              1.5,
+              0,
+              0.076,
+              3.03,
+              0.076,
+              gold,
+              (i % 2 ? 1 : -1) * 0.14,
+            );
+        });
+      break;
+    case "landing":
+      assembly("landing" + w, x, y, z, 0, (add) => {
+        for (let k = -5; k <= 5; k++)
+          add(0, -0.11, k * 0.54, w, 0.22, 0.53, k % 2 ? 0xa8845c : 0xc3a377);
+        for (const a of [-1, 1]) {
+          add(0, -0.45, a * 1.9, w, 0.5, 0.32, iron);
+          add(a * (w / 2 - 0.48), -0.27, 0, 0.46, 0.35, 6, gray);
+          for (const b of [-1, 1])
+            add(a * (w / 2 - 0.48), -3, 0, 0.105, 6.7, 0.105, gold, b * 0.59);
+        }
+      });
+      break;
+    case "lip":
+      assembly("lip" + w, x, y, z, h, (add) => {
+        for (let k = 0; k < 5; k++)
+          add(((k - 2) * w) / 5, 0, 0, w / 5 - 0.016, 0.22, 4, 0x687c87);
+        for (let i = -4; i <= 4; i++)
+          add((i * w) / 10, -0.23, -1.38, 0.21, 0.32, 1.12, rust);
+        add(0, 0.12, -1.9, w, 0.02, 0.15, gold);
+      });
+      break;
     case "link": {
       const style = a[7];
       const length = h,
@@ -958,7 +1001,7 @@ steel(seed, draw).then((sim) => {
         cam.position.set(link.x + 2, row.y + 4.4, row.z + 9);
         cam.lookAt(link.x, row.y - 4, row.z - 10);
       } else {
-        cam.position.set(link.x + 18, link.from + 3, row.z - 60);
+        cam.position.set(link.x + 23, link.from + 4, row.z - 63);
         cam.lookAt(link.x, (link.from + link.to) / 2 - 2, row.z - 68);
       }
     }

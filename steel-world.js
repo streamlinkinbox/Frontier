@@ -296,16 +296,16 @@ export async function steel(seed, draw = () => {}) {
     row.links.forEach((link, k) => {
       link.style = (row.i + k + seed) % 3;
       link.from = row.y;
-      link.to = row.y - 18;
+      link.to = link.from;
     });
     if (row.i < 19 && row.i % 2 === 0) {
-      const below = 6 * (1 + (row.i % 3));
+      const below = row.i % 4 === 0 ? 18 : 24;
       row.links.push({
         x: 37.5,
         w: 10,
         style: (row.i + 1) % 3,
         from: row.y - below,
-        to: row.y - 24,
+        to: row.y - below,
         interior: true,
       });
     }
@@ -314,15 +314,30 @@ export async function steel(seed, draw = () => {}) {
         end = rows[row.i + 1].z + 56,
         span = start - end;
       const { x, w: width } = link;
-      // One constant grade from landing to landing.
+      // Both decks are level. Only the removable launch wedges on the landing tilt.
+      if (!link.interior) {
+        const base = rows[row.i + 1].y;
+        for (const side of [-1, 1]) {
+          const X = x + side * (width / 2 - 0.48);
+          for (const offset of [1, 4.8]) {
+            draw("shore", X, base, end - offset, side);
+            box(X, base + 9, end - offset, 0.46, 18, 0.46);
+          }
+        }
+        for (const dy of [0, -6]) {
+          const Y = link.from + dy;
+          box(x, Y - 0.2, end - 3, width, 0.4, 6);
+          draw("landing", x, Y, end - 3, width);
+          const tilt = 0.135;
+          box(x, Y + 0.16, end - 4, width - 1.6, 0.22, 4, staticBody, tilt);
+          draw("lip", x, Y + 0.16, end - 4, width - 1.6, tilt);
+        }
+      }
       for (let j = 0; j < 12; j++) {
-        const height = (t) => link.from + (link.to - link.from) * t,
-          a = height(j / 12),
-          b = height((j + 1) / 12),
-          y = (a + b) / 2,
-          z = start - (span * (j + 0.5)) / 12;
-        const length = Math.hypot(span / 12, b - a),
-          angle = Math.atan2(b - a, span / 12);
+        const y = link.from,
+          z = start - (span * (j + 0.5)) / 12,
+          length = span / 12,
+          angle = 0;
         for (const dy of [0, -6])
           box(
             x,

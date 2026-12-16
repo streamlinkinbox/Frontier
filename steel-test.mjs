@@ -3,6 +3,14 @@ import { steel } from "./steel-world.js";
 const s = await steel(74);
 for (const row of s.rows)
   for (const d of row.launch.values()) if (d.legs) assert(row.z - d.z + 6 < 45);
+for (const row of s.rows)
+  for (const link of row.links) {
+    assert.equal(link.from, link.to);
+    if (link.interior) {
+      assert(link.from < row.y);
+      assert(link.to <= s.rows[row.i + 1].y);
+    }
+  }
 let airborne = false,
   inside = false,
   roof = false;
