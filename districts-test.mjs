@@ -1,3 +1,4 @@
+import { railEnd, turnout } from "./workings.js";
 import { yard, V } from "./flux.js";
 import assert from "node:assert/strict";
 for (const theme of ["", "mine", "candy"]) {
@@ -31,6 +32,21 @@ for (const theme of ["", "mine", "candy"]) {
     assert(s.cars.some((o) => o.finish));
   }
   if (s.pit) {
+    for (const bay of s.pit.bays) {
+      const walls = s.fixed.filter(
+        (b) => b.kind === "seam" && Math.abs(b.z - bay.railZ) < 48,
+      );
+      for (let x = -railEnd; x <= railEnd; x += 0.25)
+        for (const a of [-1, 0, 1]) {
+          const z = bay.railZ + a * turnout(x * bay.dir + bay.split)[0];
+          for (const w of walls)
+            assert(
+              Math.abs(x - w.x) > w.w / 2 + 2 ||
+                Math.abs(z - w.z) > w.d / 2 + 2,
+              "rail corridor intersects rock",
+            );
+        }
+    }
     assert(s.pit.bays.some((b) => b.splitAt));
     assert(s.pit.bays.some((b) => b.blast && b.pieces[0].p.y < 8));
   } else assert(s.drops.some((o) => o.B.isDynamic()));

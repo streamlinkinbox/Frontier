@@ -1,4 +1,5 @@
 // Local Z runs uphill. Keep Rapier in track coordinates and project gravity onto the grade.
+export const railEnd = 29;
 export const grade = 0.205;
 // Lateral displacement and tangent of the two diverging switch roads.
 export function turnout(u) {
@@ -24,7 +25,7 @@ export function workings({
       x = side * (6 + Math.floor(r() * 3) * 8),
       pieces = [],
       train = [];
-    for (const a of [-1, 1]) obstacle(a * 39, 8, z, 10, 16, 46, "seam");
+    for (const a of [-1, 1]) obstacle(a * 42, 8, z, 10, 16, 46, "seam");
     // Offset rock islands divide successive chambers. Crosscuts between them remain open.
     if (i < 19) {
       const offset = (r() - 0.5) * 12;
@@ -35,7 +36,7 @@ export function workings({
           z - 11,
           6 + r() * 3,
           14,
-          15 + r() * 5,
+          11 + r() * 2,
           "seam",
         );
     }
@@ -56,10 +57,22 @@ export function workings({
       }
     }
     const dir = side,
-      origin = -dir * 29;
+      origin = -dir * 26,
+      railZ = z + 15;
+    for (const branch of [-1, 0, 1])
+      obstacle(
+        dir * railEnd,
+        0.63,
+        railZ + branch * 8,
+        0.6,
+        1.26,
+        2.55,
+        "buffer",
+      );
+    obstacle(-dir * railEnd, 0.63, railZ, 0.6, 1.26, 2.55, "buffer");
     for (let j = 0; j < 3; j++) {
       const c = lock(
-        dynamic(origin + dir * j * 3.4, 1.14, z + 5, 3, 2, 1.9, 820, "cart"),
+        dynamic(origin + dir * j * 3.4, 1.14, railZ, 3, 2, 1.9, 820, "cart"),
       );
       train.push(c);
     }
@@ -68,10 +81,11 @@ export function workings({
       x,
       dir,
       train,
+      railZ,
       pieces,
       delay: 0.3 + r() * 1.45,
       range: 42 + r() * 21,
-      split: 8 + r() * 9,
+      split: Math.round(8 + r() * 9),
     });
   }
   function tick(time) {
@@ -95,13 +109,13 @@ export function workings({
           [offset, slope] = turnout(u),
           branch = j - 1;
         if (u >= 0 && !bay.splitAt) bay.splitAt = time;
-        const err = z + 5 + branch * offset - p.z,
+        const err = bay.railZ + branch * offset - p.z,
           v = o.B.linvel();
         if (
           Math.abs(err) > 1.45 ||
           p.y > 1.7 ||
           elapsed > 5 ||
-          dir * p.x > 31
+          dir * p.x > railEnd - 2.2
         ) {
           o.derailed = true;
           return;

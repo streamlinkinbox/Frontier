@@ -693,8 +693,8 @@ yard(seed, theme).then((s) => {
       follow = -1;
       manual = false;
       const bay = s.pit.bays.find((b) => !b.start) || s.pit.bays[0];
-      cam.position.set(-bay.dir * 19, 2.1, bay.z + 11);
-      cam.lookAt(-bay.dir * 24, 2.6, bay.z + 5);
+      cam.position.set(-bay.dir * 15, 2.1, bay.railZ + 6);
+      cam.lookAt(-bay.dir * 21, 1.45, bay.railZ);
     }
     if (mine && e.key === "7" && !e.repeat) {
       follow = -1;

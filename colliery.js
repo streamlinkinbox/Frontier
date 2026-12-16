@@ -1,6 +1,6 @@
 import * as T from "three";
 import { createNoise3D } from "simplex-noise";
-import { turnout } from "./workings.js";
+import { railEnd, turnout } from "./workings.js";
 
 export function colliery({
   kit,
@@ -186,7 +186,7 @@ export function colliery({
       }
     });
   function track(bay) {
-    const { z, dir, split } = bay;
+    const { railZ, dir, split } = bay;
     function line(x, Z, angle, step, ties) {
       const dx = sin(angle),
         dz = cos(angle);
@@ -210,14 +210,14 @@ export function colliery({
             );
       }
     }
-    for (let i = -34; i <= 34; i++) line(i, z + 5, 0, 1.004, true);
+    for (let i = -railEnd; i <= railEnd; i++) line(i, railZ, 0, 1.004, true);
     for (const a of [-1, 1])
-      for (let j = 1; j < 34 + split; j++) {
+      for (let j = 1; j < railEnd + split; j++) {
         const [offset, t] = turnout(j + 0.5);
         if (offset < 0.07) continue;
         line(
           dir * (j + 0.5 - split),
-          z + 5 + a * offset,
+          railZ + a * offset,
           -Math.atan(a * t * dir),
           Math.hypot(1, t) + 0.035,
           offset > 1.9,
@@ -227,9 +227,9 @@ export function colliery({
       const size = 0.05 + r() * 0.24;
       place(
         chips,
-        r() * 66 - 33,
+        (r() - 0.5) * railEnd * 2,
         0.025,
-        z + 5 + (j % 2 ? 1 : -1) * (0.85 + r() * 0.93),
+        railZ + (j % 2 ? 1 : -1) * (0.85 + r() * 0.93),
         size,
         0.53 * size,
         size,
@@ -240,6 +240,16 @@ export function colliery({
     }
   }
   function tunnel({ x, y, z, w, h, d, kind }) {
+    if (kind === "buffer") {
+      bar(x, 0.88, z, 0.52, 0.52, 2.55, wood);
+      for (const a of [-1, 1]) {
+        bar(x, 0.58, z + a * 0.76, 0.39, 1.16, 0.31, iron);
+        bar(x, 1.17, z + a * 0.76, 0.64, 0.13, 0.44, steel);
+        for (const b of [-1, 1])
+          bar(x + b * 0.27, 0.9, z + a * 0.76, 0.05, 0.28, 0.53, 0xffb22c);
+      }
+      return;
+    }
     const cap = kind === "cap";
     bar(x, y, z, w * 0.91, h, d * 0.97, 0x302a26);
     if (cap) {
@@ -269,10 +279,12 @@ export function colliery({
             pick(blocks),
             x + (r() - 0.5) * 0.59,
             i * 2.16 + 0.92,
-            z - d / 2 + j * 5 + 2.5,
-            w * 1.14,
+            Math.abs(x) > 35
+              ? z - d / 2 + ((j + 0.5) * d) / Math.ceil(d / 5)
+              : z + (j - 1) * 2.85,
+            Math.abs(x) > 35 ? w * 0.98 : w * 1.14,
             2.94 + r(),
-            6 + r() * 2,
+            Math.abs(x) > 35 ? 6 + r() * 2 : 4 + r() * 0.7,
             pick(palette),
             0.05 + r() * 0.12,
             r() * 0.13,
