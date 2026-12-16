@@ -579,11 +579,11 @@ function dishView(close = false) {
   camera.zoom = 1;
   camera.updateProjectionMatrix();
   controls.target.copy(dishBase);
-  controls.target.y += close ? 56 : 64;
+  controls.target.y += close ? 96 : 59;
   camera.position.copy(dishBase);
-  camera.position.x += close ? 68 : -45;
-  camera.position.y += close ? 55 : 51;
-  camera.position.z += close ? 74 : 248;
+  camera.position.x += close ? 70 : 106;
+  camera.position.y += close ? 83 : 12;
+  camera.position.z += close ? 97 : 203;
   controls.update();
   draw();
 }

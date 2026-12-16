@@ -1,218 +1,235 @@
 import * as T from "three";
-// Local datum: feet on the service slab. The dish axis is independent of the tower.
+
 export const dishBase = new T.Vector3(-2220, -400, 158);
-export function tracking({ pad, box, beam, pipe, put, batches }) {
-  const V = (x, y, z) => new T.Vector3(x, y, z).add(dishBase),
-    up = new T.Vector3(0, 1, 0);
-  const paint = 0xe1e2dc,
-    edge = 0x919596,
-    steel = 0x676c70,
-    dark = 0x393938,
-    rust = 0x8c5b39;
-  const block = (x, y, z, w, h, d, c) =>
-    box(...V(x, y, z).toArray(), w, h, d, c);
-  const bar = (a, b, w, c = paint) =>
-    beam(...a.toArray(), ...b.toArray(), w, c, pipe);
-  const barrel = new T.CylinderGeometry(0.5, 0.5, 1, 48),
-    taper = new T.CylinderGeometry(1.7, 6, 23, 32);
-  batches.set(barrel, []);
-  batches.set(taper, []);
-  function drum(p, r, h, c, dir = up) {
-    put(barrel, ...p.toArray(), 2 * r, h, 2 * r, c, dir);
-  }
-  block(0, -0.28, 0, 57, 1.5, 42, steel);
-  put(taper, ...V(0, 12, 0).toArray(), 1, 1, 1, paint);
-  drum(V(0, 1, 0), 7, 1, edge);
-  drum(V(0, 33, 0), 1.75, 24, edge);
-  for (let i = 0; i < 20; i++) {
-    const a = (i * Math.PI) / 10;
-    drum(V(6.5 * Math.cos(a), 1.7, 6.5 * Math.sin(a)), 0.23, 0.53, rust);
-  }
-  // Splayed feet, hinge plates and diagonal tension members.
-  for (const s of [-1, 1])
-    for (const b of [-1, 1]) {
-      const foot = V(s * 22, 2, b * 14),
-        joint = V(s * 13, 22, b * 9);
-      block(s * 22, 1.1, b * 14, 5, 1.2, 5, edge);
-      block(s * 13, 22, b * 9, 3, 1.5, 3, steel);
-      bar(foot, joint, 1.08);
-      bar(joint, V(s * 3, 44, b * 3), 0.84);
-      bar(joint, V(-s * 4, 3, b * 3), 0.54, edge);
-      bar(joint, V(-s * 13, 22, b * 9), 0.6);
-      bar(joint, V(s * 13, 22, -b * 9), 0.55);
-      for (const k of [-1, 1])
-        drum(V(s * 22 + k * 1.7, 1.86, b * 14), 0.24, 0.6, rust);
-    }
-  // Grated maintenance landing with an opening for the front ladder.
-  for (let i = -20; i <= 20; i++) block(i, 44.5, 0, 0.78, 0.34, 26, edge);
-  for (const b of [-1, 1]) {
-    block(0, 44, b * 13, 42, 1, 1, paint);
-    block(b * 20, 44, 0, 1, 1, 26, paint);
-    for (let j = -20; j <= 20; j += 5) {
-      if (b === 1 && j === 0) continue;
-      bar(V(j, 44, b * 13), V(j, 54, b * 13), 0.24);
-    }
-    for (const h of [49, 54]) {
-      bar(V(b * 20, h, -13), V(b * 20, h, 13), 0.22);
-      if (b === -1) bar(V(-20, h, -13), V(20, h, -13), 0.23);
-      bar(V(b * 5, h, 13), V(b * 20, h, 13), 0.23);
-    }
-    bar(V(b * 2, 1, 13), V(b * 2, 50, 13), 0.34, steel);
-    for (const y of [4, 22, 41])
-      bar(V(b * 2, y, 13), V(b * 2, y, 0), 0.28, edge);
-  }
-  for (let y = 2; y < 46; y += 1.8) bar(V(-2, y, 13), V(2, y, 13), 0.23, steel);
-  // Elevation drive and the connection to the bowl's centre.
-  const n = new T.Vector3(-0.597, 0.65, 0.47).normalize(),
-    u = new T.Vector3(n.y, -n.x, 0).normalize(),
-    v = n.clone().cross(u),
-    pivot = V(0, 61, 0),
-    center = V(-9, 84, 2);
-  drum(V(0, 46, 0), 7, 2, steel);
-  drum(V(0, 50, 0), 5.6, 7, paint);
-  const axle = new T.Vector3(0.32, 0, 0.95).normalize();
-  for (const s of [-1, 1]) {
-    block(0, 55, 5 * s, 9, 14, 2, paint);
-    drum(pivot.clone().addScaledVector(axle, s * 5), 7.8, 3, paint, axle);
-    bar(V(s * 4, 50, 0), center, 1.4, edge);
-  }
-  drum(pivot, 6.8, 10, steel, axle);
-  block(2, 59, 8, 4, 6, 3, paint);
-  bar(pivot, center, 8, steel);
-  bar(V(4, 62, -1), V(7, 80, 1), 2, paint);
-  const point = (a, t, h = 0) =>
-    center
-      .clone()
-      .addScaledVector(u, 43 * t * Math.cos(a))
-      .addScaledVector(v, 43 * t * Math.sin(a))
-      .addScaledVector(n, 12 * t * t + h);
-  const axis = (d) => center.clone().addScaledVector(n, d);
-  // Radial gores and fine perforations. The UVs follow each metal sheet.
-  const pos = [],
-    uv = [],
-    colors = [],
-    indices = [];
-  for (let i = 0; i < 36; i++) {
-    const a = (i * Math.PI) / 18,
-      b = a + Math.PI / 18;
-    const color = new T.Color(
-      i === 5
-        ? 0x925f39
-        : [0xb7b8b5, 0xc4c6c6, 0xa2a6a6, 0xd4d4ce, 0xbbc0c1][(7 * i) % 5],
+// Dimensions below use the reference's image-height units, measured up from the feet.
+export function tracking({ pad, beam, box, pipe, put, batches }) {
+  const scale = 0.18,
+    up = new T.Vector3(0, 1, 0),
+    V = (x, y, z) => new T.Vector3(x, y, z).multiplyScalar(scale).add(dishBase);
+  const silver = 0xb2b1aa,
+    iron = 0x5b6064,
+    bright = 0xd7d5cc,
+    shade = 0x35383b,
+    bolt = 0x85817a;
+  const cyl = new T.CylinderGeometry(0.5, 0.5, 1, 48);
+  batches.set(cyl, []);
+  const plate = (x, y, z, w, h, d, c) =>
+    box(...V(x, y, z).toArray(), w * scale, h * scale, d * scale, c);
+  const bar = (a, b, w, c = silver) =>
+    beam(...a.toArray(), ...b.toArray(), w * scale, c, pipe);
+  const post = (x, y, z, r, h, c) =>
+    put(
+      cyl,
+      ...V(x, y, z).toArray(),
+      2 * r * scale,
+      h * scale,
+      2 * r * scale,
+      c,
+      up,
     );
-    for (let j = 0; j <= 18; j++) {
-      const t = 0.09 + (0.91 * j) / 18;
-      for (const [k, angle] of [a, b].entries()) {
-        const id = pos.length / 3;
-        pos.push(...point(angle, t).toArray());
-        uv.push(k, j / 18);
-        colors.push(...color.toArray());
-        if (j && k) indices.push(id - 3, id - 1, id, id - 3, id, id - 2);
+  const signs = [-1, 1];
+  const leg = (i, j, y) => V(i * (94 - 0.046 * y), y, j * (88 - 0.044 * y));
+  const tiers = [0, 76, 151, 226, 301, 378, 422, 466];
+  plate(0, -4, 0, 233, 6, 219, 0x8f9089);
+  for (const i of signs)
+    for (const j of signs) {
+      const foot = leg(i, j, 0);
+      plate(i * 94, 2, j * 88, 24, 6, 24, iron);
+      bar(foot, leg(i, j, 470), 5.7, silver);
+      for (const h of tiers) {
+        const p = leg(i, j, h);
+        bar(p, leg(i, j, h + 4), 8, bolt);
+        bar(p, leg(-i, j, h), 1.85, iron);
+        bar(p, leg(i, -j, h), 1.85, iron);
+      }
+      for (let h = 8; h < 466; h += 76) {
+        const pos = leg(i, j, h);
+        for (const s of signs)
+          bar(
+            pos.clone().add(new T.Vector3(0.51 * s, 0, 0)),
+            pos.clone().add(new T.Vector3(0.51 * s, 1.5, 0)),
+            1.75,
+            bright,
+          );
       }
     }
-    bar(point(a, 0.09), point(a, 0.54, -2.4), 0.38, edge);
-    for (let j = 0; j < 8; j++) {
-      const r = 0.1 + j * 0.1125,
-        R = r + 0.1125;
+  // Full bay X braces, intersection gussets and short tension sleeves.
+  for (const s of signs)
+    for (const side of [false, true]) {
+      const corner = (a, h) => (side ? leg(s, a, h) : leg(a, s, h));
+      for (const [lo, hi] of [
+        [0, 151],
+        [151, 301],
+        [301, 378],
+        [378, 466],
+      ]) {
+        for (const i of signs) {
+          const a = corner(i, lo),
+            b = corner(-i, hi);
+          bar(a, b, 2.15, i === 1 ? bright : iron);
+          for (const t of [0.08, 0.82])
+            bar(a.clone().lerp(b, t), a.clone().lerp(b, t + 0.09), 3.25, bolt);
+        }
+        const m = corner(1, lo).lerp(corner(-1, hi), 0.5);
+        bar(
+          m.clone().add(new T.Vector3(0, -0.73, 0)),
+          m.clone().add(new T.Vector3(0, 0.73, 0)),
+          10,
+          silver,
+        );
+      }
+    }
+  // Galvanised grating with perimeter channels, open ladder hatch and kick plates.
+  for (const h of [378, 466]) {
+    for (let k = -75; k <= 75; k += 3) {
+      const cut = k > 5 && k < 36;
+      plate(k, h, cut ? -17 : 0, 1.65, 2, cut ? 116 : 150, iron);
+    }
+    for (let k = -72; k <= 72; k += 12) plate(0, h - 3, k, 151, 4, 2, iron);
+    for (const s of signs) {
+      plate(0, h, s * 75, 156, 9, 3, silver);
+      plate(s * 76, h, 0, 3, 9, 150, silver);
+      for (const t of [-59, -24, 24, 59]) plate(t, h - 5, 0, 3, 8, 147, iron);
+      if (h === 466) {
+        for (const t of [-75, -37, 0, 37, 75]) {
+          bar(V(t, h, s * 75), V(t, h + 48, s * 75), 1.5);
+          bar(V(s * 75, h, t), V(s * 75, h + 48, t), 1.5);
+        }
+        for (const y of [h + 22, h + 48]) {
+          bar(V(s * 75, y, -75), V(s * 75, y, 75), 1.6);
+          bar(V(-75, y, s * 75), V(75, y, s * 75), 1.6);
+        }
+      }
+    }
+  }
+
+  // Safety cage opens towards the ladder. Secondary climbing rungs follow one corner.
+  for (const x of [10, 30]) bar(V(x, 0, 43), V(x, 471, 43), 2, iron);
+  for (let h = 5; h < 466; h += 12) {
+    bar(V(10, h, 43), V(30, h, 43), 1.4, silver);
+    bar(leg(-1, 1, h), leg(-1, 1, h).add(new T.Vector3(3.2, 0, 0)), 1.4, iron);
+  }
+  const cage = (k, h) =>
+    V(
+      20 + 16 * Math.cos((k * Math.PI) / 12),
+      h,
+      43 + 23 * Math.sin((k * Math.PI) / 12),
+    );
+  for (let h = 47; h < 469; h += 48)
+    for (let k = 0; k < 12; k++) bar(cage(k, h), cage(k + 1, h), 1.28, iron);
+  for (let k = 0; k <= 12; k += 3) bar(cage(k, 47), cage(k, 466), 1.15, silver);
+  // Drive enclosure with vent bank, fasteners, cable drop and layered turntable.
+  plate(0, 495, 0, 82, 54, 65, silver);
+  plate(0, 524, 0, 87, 5, 69, iron);
+  for (const s of signs) {
+    plate(s * 42, 496, 0, 3, 46, 57, shade);
+    for (let k = 0; k < 11; k++)
+      plate(s * 44, 476 + 4 * k, 0, 4, 1.7, 57, bolt);
+    plate(s * 20, 495, 34, 38, 48, 2, bright);
+    plate(s * 5, 495, 36, 1.5, 9, 2, iron);
+  }
+  for (const [y, r, h, c] of [
+    [528, 39, 6, bright],
+    [534, 35, 7, iron],
+    [540, 41, 5, silver],
+    [545, 30, 6, shade],
+    [550, 36, 5, bright],
+  ])
+    post(0, y, 0, r, h, c);
+  for (let j = 0; j < 20; j++)
+    post(
+      36 * Math.cos((j * Math.PI) / 10),
+      544,
+      36 * Math.sin((j * Math.PI) / 10),
+      1.4,
+      4,
+      iron,
+    );
+  const lead = new T.CatmullRomCurve3([
+    V(33, 520, 22),
+    V(38, 497, 41),
+    V(47, 470, 22),
+    V(31, 431, 28),
+    V(31, 384, 22),
+  ]).getPoints(28);
+  for (let i = 1; i < lead.length; i++) bar(lead[i - 1], lead[i], 1.65, shade);
+  // Individually seamed reflector skins. The rolled lower edge sweeps back toward each end.
+  function sheet(t, f, back = 0) {
+    const q = t * t;
+    return V(
+      t * 212,
+      562 + 53 * q + f * (59 - 13 * q),
+      31 - 45 * q - 13 * f + 8 * f * f - back,
+    );
+  }
+  for (let j = 0; j < 8; j++) {
+    const positions = [],
+      idx = [];
+    for (let i = 0; i <= 8; i++)
+      for (let k = 0; k <= 8; k++) {
+        const t = -1 + (j + 0.003 + (0.994 * i) / 8) * 0.25,
+          f = k / 8;
+        const a = sheet(t, f);
+        if (Math.abs(t) > 0.9375)
+          a.y -= scale * 10 * (Math.abs(t) - 0.9375) * 16 * (2 * f - 1);
+        positions.push(...a.toArray());
+        const n = i * 9 + k;
+        if (i && k) idx.push(n - 10, n - 1, n, n - 10, n, n - 9);
+      }
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const skin = new T.Mesh(
+      g,
+      new T.MeshStandardMaterial({
+        color: [0xf7f5ed, 0xeaeae5, 0xf3f1e9][j % 3],
+        roughness: 0.57,
+        side: T.DoubleSide,
+      }),
+    );
+    pad.add(skin);
+  }
+  for (let i = 0; i < 32; i++) {
+    const t = i / 16 - 1,
+      T = t + 1 / 16;
+    bar(sheet(t, 0), sheet(T, 0), 2.6, iron);
+    bar(sheet(t, 0, 28), sheet(T, 0, 28), 3, silver);
+    bar(sheet(t, 0, i % 2 ? 28 : 0), sheet(T, 0, i % 2 ? 0 : 28), 1.7, iron);
+    if (i % 4 === 0) {
+      bar(sheet(t, 0, 28), sheet(t, 0.94, 2), 2.7);
+      bar(sheet(t, 0), sheet(t, 0.92), 1, bright);
+    }
+  }
+  for (const s of signs) {
+    for (const f of [0, 26]) {
+      bar(V(s * 19, 549, 0), sheet(s * 0.96, 0, f), 5, silver);
+      bar(V(s * 16, 548, 0), sheet(s * 0.51, 0, f), 3, iron);
+    }
+    bar(sheet(s, 0.17), sheet(s, 0.83), 3, silver);
+    bar(sheet(s, 0.82), sheet(s, 0, 28), 2, iron);
+    for (let i = 1; i < 8; i++) {
+      const a = i / 8;
       bar(
-        point(a, r, 0.12),
-        point(a, R, 0.12),
-        i % 3 ? 0.085 : 0.24,
-        i % 3 ? steel : paint,
+        sheet(s * a, 0, 25),
+        V(s * (19 + 184 * a), 549 + 63 * a, -49 * a),
+        1.9,
+        iron,
       );
-      if (j % 2 || j === 0)
-        bar(point(a, R, 0.12), point(b, R, 0.12), j === 7 ? 0.45 : 0.16, paint);
-    }
-    const back = (t) => point(a, t, -5 + 4 * t);
-    if (i % 2 === 0) {
-      for (let j = 0; j < 5; j++) {
-        const r = 0.1 + j * 0.18,
-          R = r + 0.18;
-        bar(back(r), back(R), 0.43);
-        bar(back(r), point(a, R), 0.25, edge);
-        bar(back(R), point(a, R), 0.22, steel);
-        bar(back(R), point(a + Math.PI / 9, R, -5 + 4 * R), 0.26, edge);
-      }
     }
   }
-  const geo = new T.BufferGeometry();
-  for (const [name, data, size] of [
-    ["position", pos, 3],
-    ["uv", uv, 2],
-    ["color", colors, 3],
-  ])
-    geo.setAttribute(name, new T.Float32BufferAttribute(data, size));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  const meshMetal = new T.MeshStandardMaterial({
-    side: T.DoubleSide,
-    vertexColors: true,
-    roughness: 0.52,
-    metalness: 0.34,
-  });
-  meshMetal.onBeforeCompile = (s) => {
-    s.vertexShader =
-      "varying vec2 sheet;\n" +
-      s.vertexShader.replace(
-        "#include <begin_vertex>",
-        "#include <begin_vertex>\n sheet=uv;",
-      );
-    s.fragmentShader =
-      "varying vec2 sheet;\n" +
-      s.fragmentShader.replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>
- vec2 grid=sheet*vec2(22.,126.);float f=max(fwidth(grid.x),fwidth(grid.y));float hole=length(fract(grid)-.5);
- if(f<.45 && hole<.26)discard;
- diffuseColor.rgb*=mix(.55+.45*smoothstep(.25,.38,hole),.82,smoothstep(.35,1.,f));`,
-      );
-  };
-  const bowl = new T.Mesh(geo, meshMetal);
-  pad.add(bowl);
-  drum(center, 4.3, 1, steel, n);
-  drum(axis(-4), 6, 6, edge, n);
-  for (const a of [-1.48, 0.12, 2.41]) {
-    const socket = point(a, 0.075, 32);
-    bar(point(a, 0.94), socket, 0.87);
-    bar(point(a, 0.94), point(a, 0.94, -2), 1.15, steel);
-    bar(socket, axis(32), 1.35, edge);
-  }
-  for (const [h, r, d, c] of [
-    [31, 2.7, 4, paint],
-    [33.5, 3.2, 1, steel],
-    [35, 3.6, 2, paint],
-    [36, 3.8, 0.45, dark],
-    [36.8, 3.4, 1.2, edge],
-  ])
-    drum(axis(h), r, d, c, n);
-  function cable(points, w, c) {
-    const path = new T.CatmullRomCurve3(points).getPoints(36);
-    for (let i = 1; i < path.length; i++) bar(path[i - 1], path[i], w, c);
-  }
-  cable(
-    [
-      axis(32),
-      point(-0.6, 0.4, 4),
-      point(-1, 0.71, 0.7),
-      point(-1.5, 0.94),
-      V(-10, 61, 5),
-      V(-9, 45, 6),
-    ],
-    0.21,
-    dark,
-  );
-  cable(
-    [
-      V(2, 61, 8),
-      V(4, 51, 9),
-      V(-3, 49, 7),
-      V(1, 41, 2),
-      V(2, 22, 0),
-      V(15, 10, 6),
-      V(17, 2, 10),
-      V(25, 1, 10),
-    ],
-    0.32,
-    dark,
-  );
+
+  // Triangular feed boom, braced along its underside.
+  const boom = (s, t) => V(s * (22 - 15 * t), 549 + 14 * t, 15 + 130 * t);
+  for (const s of signs)
+    for (let j = 0; j < 8; j++) {
+      const t = j / 8,
+        u = t + 0.125;
+      bar(boom(s, t), boom(s, u), 2.5, silver);
+      bar(boom(s, t), boom(-s, u), 1.6, iron);
+      bar(boom(s, t), V(0, 539 + 14 * u, 15 + 130 * u), 1.5, iron);
+    }
+  bar(V(0, 539, 15), V(0, 553, 145), 2.8, silver);
+  plate(0, 570, 145, 21, 19, 16, bright);
+  plate(0, 559, 145, 24, 3, 19, iron);
 }
