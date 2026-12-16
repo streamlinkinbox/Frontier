@@ -40,6 +40,8 @@ const c = require("@sparticuz/chromium");
         await p.mouse.move(365, 300);
         await p.mouse.up();
         await p.screenshot({ path: "shuttle-side.jpg" });
+        await p.keyboard.press("e");
+        await p.screenshot({ path: "shuttle-engines.jpg" });
         if (errors.length) throw Error(errors[0]);
         continue;
       }

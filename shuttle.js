@@ -1,3 +1,4 @@
+import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 const renderer = new T.WebGLRenderer({ antialias: true });
@@ -36,15 +37,25 @@ scene.add(key, new T.HemisphereLight(0xffffff, 0xbcbcc6, 1.5));
 function loft(name, rows, power = 1, material = paint) {
   const vertices = [],
     faces = [],
-    N = 80;
-  const curve = (v) => Math.sign(v) * Math.abs(v) ** power;
+    N = power < 1 ? 8 : 80;
+  // Flat skins with narrow bevels; preserve round pressure shells.
+  const bevel = [
+    [1, 0.54],
+    [0.93, 1],
+    [-0.93, 1],
+    [-1, 0.54],
+    [-1, -0.54],
+    [-0.93, -1],
+    [0.93, -1],
+    [1, -0.54],
+  ];
   rows.forEach(([y, l, r, z, d], i) => {
     for (let j = 0; j < N; j++) {
       const a = (j * Math.PI * 2) / N;
       vertices.push(
-        (l + r + (r - l) * curve(Math.cos(a))) / 2,
+        (l + r + (r - l) * (N === 8 ? bevel[j][0] : Math.cos(a))) / 2,
         263 - y,
-        z + d * curve(Math.sin(a)),
+        z + d * (N === 8 ? bevel[j][1] : Math.sin(a)),
       );
       const k = i * N + j,
         b = i * N + ((j + 1) % N);
@@ -58,7 +69,7 @@ function loft(name, rows, power = 1, material = paint) {
   g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
   g.setIndex(faces);
   g.computeVertexNormals();
-  const mesh = new T.Mesh(g, material);
+  const mesh = new T.Mesh(toCreasedNormals(g, N === 8 ? 0.24 : 0.48), material);
   mesh.name = name;
   scene.add(mesh);
   mesh.castShadow = mesh.receiveShadow = true;
@@ -81,6 +92,9 @@ key.shadow.normalBias = 0.42;
 const rim = new T.DirectionalLight(0xddeaff, 1.15);
 rim.position.set(-4, 1, -2);
 scene.add(rim);
+const bounce = new T.DirectionalLight(0xc7d7ed, 1.05);
+bounce.position.set(-4, -3, 2);
+scene.add(bounce);
 const finish = (color, roughness = 0.62) =>
   new T.MeshStandardMaterial({ color, roughness, side: T.DoubleSide });
 const paint = finish(0xeae4dd),
@@ -349,6 +363,113 @@ loft(
     [508, 4, 178, 36],
     [525, 1, 213, 4],
   ]),
+  0.5,
 );
+
+// Render-only bell shells. A dark return wall keeps the mouths hollow from below.
+const graphite = finish(0x25262a, 0.77),
+  alloy = finish(0x837d78, 0.37),
+  lip = finish(0xc6bdb2, 0.32),
+  liner = finish(0x514743, 0.85);
+alloy.metalness = 0.44;
+lip.metalness = 0.36;
+function bell(x, row, z, scale) {
+  const mount = new T.Group();
+  mount.position.set(x, 263 - row, z);
+  mount.scale.setScalar(scale);
+  scene.add(mount);
+  function skin(points, mat) {
+    const g = new T.LatheGeometry(
+      points.map(([r, h]) => new T.Vector2(r, -h)),
+      96,
+    );
+    const m = new T.Mesh(toCreasedNormals(g, 0.42), mat);
+    m.castShadow = m.receiveShadow = true;
+    mount.add(m);
+  }
+  skin(
+    [
+      [14, -3],
+      [14, 1],
+      [12, 2],
+      [8, 3],
+      [7, 6],
+    ],
+    graphite,
+  );
+  skin(
+    [
+      [7, 5],
+      [7.6, 8],
+      [9, 11],
+      [11.3, 15],
+      [13.2, 20],
+      [14.2, 24],
+      [14.4, 26],
+    ],
+    alloy,
+  );
+  skin(
+    [
+      [13.7, 26],
+      [13.5, 24],
+      [12.5, 20],
+      [10.6, 15],
+      [8.3, 11],
+      [6.3, 6],
+    ],
+    liner,
+  );
+  skin(
+    [
+      [6.4, 6],
+      [0, 6],
+    ],
+    graphite,
+  );
+  for (const [h, r] of [
+    [1, 14],
+    [5, 7.2],
+    [8, 7.7],
+    [15, 11.4],
+    [20, 13.3],
+    [25.5, 14.45],
+  ])
+    skin(
+      [
+        [r - 0.4, h - 0.55],
+        [r + 0.28, h - 0.4],
+        [r + 0.34, h + 0.3],
+        [r - 0.1, h + 0.52],
+      ],
+      lip,
+    );
+  skin(
+    [
+      [14.5, 26],
+      [13.6, 26],
+      [13.6, 25.6],
+    ],
+    lip,
+  );
+}
+for (const side of [-1, 1]) {
+  bell(side * 59, 472, 0, 1.38);
+  bell(side * 17, 511, 67, 1);
+}
+bell(0, 511, 93, 1);
+window.addEventListener("keydown", (e) => {
+  if (e.code !== "KeyE" || e.repeat) return;
+  if (controls.target.y < 0) {
+    controls.reset();
+    return;
+  }
+  controls.target.set(0, -218, 64);
+  camera.position.set(250, -1060, 530);
+  camera.zoom = 2.2;
+  camera.updateProjectionMatrix();
+  controls.update();
+  draw();
+});
 resize();
 canvas.dataset.ready = "yes";
