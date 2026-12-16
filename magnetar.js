@@ -1,3 +1,4 @@
+import { colliery } from "./colliery.js";
 import { patisserie } from "./patisserie.js";
 import { grade } from "./workings.js";
 import * as T from "three";
@@ -309,105 +310,9 @@ const jet = kit((f) => {
   for (let j = 0; j < 10; j++)
     f(5, -1.6, 2.54, 0.09, 1.8, 0.13, steel, cube, 0, 0, j * 0.32);
 });
-if (mine) {
-  const wood = 0x905537;
-  parts.cart = kit((f) => {
-    f(0, -0.48, 0, 3, 0.23, 1.88, black);
-    for (const a of [-1, 1]) {
-      f(0, 0.24, a * 0.84, 3, 1.32, 0.12, rust, cube, a * 0.13);
-      f(a * 1.44, 0.24, 0, 0.12, 1.32, 1.73, iron);
-      f(0, 0.91, a * 0.95, 3, 0.12, 0.14, steel);
-      for (const b of [-1, 1]) {
-        f(b * 0.98, -0.74, a * 0.76, 0.72, 0.24, 0.72, black, cyl, PI / 2);
-        f(b * 0.98, -0.74, a * 0.9, 0.33, 0.1, 0.33, steel, cyl, PI / 2);
-        f(b * 1, 0.21, a * 0.94, 0.12, 1.37, 0.1, orange);
-      }
-    }
-    for (let i = 0; i < 15; i++)
-      f(
-        r() * 2.5 - 1.25,
-        0.78,
-        r() - 0.5,
-        0.74,
-        0.73,
-        0.79,
-        iron,
-        rock,
-        r(),
-        r(),
-      );
-  });
-  parts.pitprop = kit((f) => {
-    f(0, 0, 0, 0.56, 9.3, 0.56, wood);
-    for (let k = -4; k <= 4; k += 2) f(0, k, 0, 0.61, 0.22, 0.61, iron);
-  });
-  parts.lintel = kit((f) => {
-    f(0, 0, 0, 13, 0.8, 0.7, wood);
-    for (let k = -6; k <= 6; k += 2) f(k, 0, 0, 0.23, 0.86, 0.78, steel);
-  });
-  parts.slab = kit((f) => {
-    f(0, 0.17, 0, 2.55, 1.1, 7.6, 0x413b38);
-    for (let j = 0; j < 6; j++)
-      f(
-        0,
-        -0.24,
-        j * 1.26 - 3.15,
-        2.7,
-        1.25,
-        1.8,
-        pick([0x57504a, 0x665848, iron]),
-        rock,
-        r(),
-        r(),
-      );
-    for (let a of [-1, 1]) f(a * 0.93, -0.78, 0, 0.37, 0.19, 7.6, wood);
-  });
-}
-function tunnel(b) {
-  const { x, y, z, w, h, d, kind } = b,
-    cap = kind === "cap";
-  bar(x, y, z, w, h, d, 0x393432);
-  for (let j = 0; j < (cap ? 52 : 32); j++) {
-    const a = j % 2 ? 1 : -1;
-    place(
-      gem,
-      x + (cap ? r() - 0.5 : a * 0.4) * w,
-      cap ? 14.7 : r() * 14,
-      z + (r() - 0.5) * d,
-      cap ? 12 : 3.3,
-      cap ? 4 : 5 + r() * 4,
-      5 + r() * 5,
-      pick([0x443d37, 0x695448, 0x574b45, 0x746254]),
-      r() * 0.4,
-      r() * 0.4,
-      r() * 0.28,
-    );
-  }
-  if (!cap) return;
-  for (const a of [-1, 1]) {
-    bar(0, 0.04, z + 5 + a * 0.76, 68, 0.09, 0.13, steel);
-    for (let j = -6; j <= 6; j++) {
-      bar(j * 5, 12, z + a * 12, 5, 0.38, 0.38, 0x7b5239);
-      tube(j * 5, 11.56, z + a * 12, 0.42, 0.6, 0.42, 0xffcb72);
-    }
-    for (let j = 0; j < 15; j++) {
-      const u = j / 14;
-      bar(
-        a * u * 14,
-        0.053,
-        z + 5 + u * u * 12,
-        2,
-        0.09,
-        0.14,
-        steel,
-        0,
-        -a * Math.atan(u * 1.71),
-      );
-    }
-  }
-  for (let j = -22; j <= 22; j++)
-    bar(j * 1.5, 0.02, z + 5, 0.27, 0.08, 2.6, 0x503929);
-}
+const quarry = mine
+  ? colliery({ kit, place, bar, tube, parts, r, pick, cyl, cube, rounded })
+  : null;
 const bakery = candy ? patisserie({ kit, place, r, pick, sugar }) : null;
 function factory(s) {
   bar(
@@ -438,9 +343,7 @@ function factory(s) {
     scene.fog = new T.FogExp2(0x302c2d, 0.019);
     sun.intensity = 1.3;
     scene.children.find((o) => o.isHemisphereLight).intensity = 0.64;
-    for (const a of [-1, 1]) bar(a * 1.7, 0.05, -450, 0.16, 0.14, 1050, steel);
-    for (let i = 0; i < 520; i++)
-      bar(0, 0.02, 38 - i * 2, 4.8, 0.07, 0.38, 0x36251d);
+    for (const bay of s.pit.bays) quarry.track(bay);
   }
   if (!theme) {
     for (let j = 0; j < 110; j++) {
@@ -644,7 +547,7 @@ yard(seed, theme).then((s) => {
   const lamp = new T.PointLight(0xffbf76, 650, 48);
   const flash = new T.PointLight(0xff852e, 0, 42),
     cloud = new T.InstancedMesh(
-      rock,
+      new T.PlaneGeometry(),
       new T.MeshBasicMaterial({
         color: 0xa38b73,
         transparent: true,
@@ -654,6 +557,16 @@ yard(seed, theme).then((s) => {
       60,
     );
   if (mine) {
+    const dust = document.createElement("canvas");
+    dust.width = dust.height = 128;
+    const ctx = dust.getContext("2d"),
+      gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gradient.addColorStop(0, "#fff");
+    gradient.addColorStop(0.55, "#ffffff60");
+    gradient.addColorStop(1, "#ffffff00");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 128, 128);
+    cloud.material.map = new T.CanvasTexture(dust);
     scene.rotation.x = -grade;
     scene.add(lamp, flash, cloud);
     cloud.frustumCulled = false;
@@ -679,7 +592,7 @@ yard(seed, theme).then((s) => {
               0.03 * r(),
               0.18 * r(),
             );
-    } else if (mine && kind !== "gate" && kind !== "wall") tunnel(b);
+    } else if (mine && kind !== "gate" && kind !== "wall") quarry.tunnel(b);
     else scenery(b);
   }
   for (const c of s.cranes) crane(c);
@@ -702,7 +615,10 @@ yard(seed, theme).then((s) => {
   const pools = new Map();
   for (const o of s.metal) {
     const g =
-      parts[o.kind] ||
+      parts[
+        o.kind +
+          (o.kind === "cart" ? o.idx % 3 : o.kind === "slab" ? o.idx % 6 : "")
+      ] ||
       (o.kind === "car"
         ? racer(teams[o.i])
         : o.kind === "motor"
@@ -773,6 +689,23 @@ yard(seed, theme).then((s) => {
   }
   let storefront = 0;
   onkeydown = (e) => {
+    if (mine && e.key === "6" && !e.repeat) {
+      follow = -1;
+      manual = false;
+      const bay = s.pit.bays.find((b) => !b.start) || s.pit.bays[0];
+      cam.position.set(-bay.dir * 19, 2.1, bay.z + 11);
+      cam.lookAt(-bay.dir * 24, 2.6, bay.z + 5);
+    }
+    if (mine && e.key === "7" && !e.repeat) {
+      follow = -1;
+      manual = false;
+      const bay =
+        s.pit.bays.find(
+          (b) => b.pieces.length && (!b.blast || s.time - b.blast < 2),
+        ) || s.pit.bays[0];
+      cam.position.set(bay.x - bay.dir * 7, 3, bay.z + 15);
+      cam.lookAt(bay.x, 5.1, bay.z);
+    }
     if (candy && e.key === "6" && !e.repeat) {
       const shops = s.fixed.filter((b) => b.kind === "house"),
         b = shops[storefront++ % shops.length];
@@ -890,7 +823,9 @@ yard(seed, theme).then((s) => {
       const bay = s.pit.bays
         .filter(
           (b) =>
-            b.start && b.pieces.length && (!b.blast || s.time - b.blast < 3),
+            b.start &&
+            b.pieces.length &&
+            (!b.blast || s.time - (b.impact || b.blast) < 5),
         )
         .sort(
           (a, b) => abs(a.z - cam.position.z) - abs(b.z - cam.position.z),
@@ -903,14 +838,24 @@ yard(seed, theme).then((s) => {
           : 230 * (1 + sin(s.time * 26));
         if (bay.blast) {
           cloud.count = 60;
-          cloud.material.opacity = 0.29 * (1 - age / 3);
+          cloud.material.opacity =
+            0.34 * (1 - (s.time - (bay.impact || bay.blast)) / 5);
           for (let k = 0; k < 60; k++) {
+            const piece = bay.pieces[k % bay.pieces.length],
+              hit = piece.impact,
+              dt = hit ? s.time - hit : age,
+              p = hit ? piece.contact : piece.base;
             dummy.position.set(
-              bay.x + sin(k * 41) * (3 + age * 4),
-              8 - age * 2 + 3 * cos(k),
-              bay.z + cos(k * 21) * age * 4,
+              p.x + sin(k * 41) * dt * 2,
+              hit ? 0.4 + dt * (1 + 0.6 * cos(k)) : p.y - 1.8 * dt + cos(k),
+              p.z + cos(k * 21) * dt * 2,
             );
-            dummy.scale.setScalar(1 + age * 3);
+            dummy.quaternion.copy(cam.quaternion);
+            dummy.scale.setScalar(
+              hit
+                ? Math.max(0, 1 - dt / 4) * (2 + dt * 5)
+                : Math.max(0, 1 - age / 4) * (1 + age * 2),
+            );
             dummy.updateMatrix();
             cloud.setMatrixAt(k, dummy.matrix);
           }

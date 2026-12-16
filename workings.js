@@ -1,5 +1,10 @@
 // Local Z runs uphill. Keep Rapier in track coordinates and project gravity onto the grade.
 export const grade = 0.205;
+// Lateral displacement and tangent of the two diverging switch roads.
+export function turnout(u) {
+  const t = Math.max(0, Math.min(1, u / 21));
+  return [8 * t * t * (3 - 2 * t), (48 * t * (1 - t)) / 21];
+}
 export function workings({
   r,
   V,
@@ -39,8 +44,11 @@ export function workings({
     const pin = (X, Y, Z, w, h, d, m, k) =>
       pieces.push(lock(dynamic(X, Y, Z, w, h, d, m, k)));
     if (hot) {
-      for (let k = -2; k <= 2; k++)
-        pin(x + k * 2.56, 11, z, 2.55, 1.7, 7.6, 2100, "slab");
+      for (let k = -2; k <= 2; k++) {
+        pin(x + k * 2.56, 10.24, z, 0.38, 0.27, 7.6, 155, "lagging");
+        for (let j = -1; j <= 1; j++)
+          pin(x + k * 2.56, 11.23, z + j * 2.5, 2.53, 1.68, 2.48, 760, "slab");
+      }
       for (const a of [-1, 1]) {
         pin(x, 9.7, z + a * 3, 13, 0.8, 0.7, 750, "lintel");
         for (const b of [-1, 1])
@@ -76,23 +84,84 @@ export function workings({
         for (const o of train) {
           release(o);
           o.B.enableCcd(true);
+          o.B.setLinvel(V(dir * 14, 0, 0), true);
         }
       }
       const elapsed = time - bay.start;
-      if (!bay.splitAt && Math.abs(train[2].B.translation().x) < bay.split) {
-        bay.splitAt = time;
-        train.forEach((o, j) =>
-          o.B.setLinvel(V(dir * 12, 0, (j - 1) * 11), true),
+      train.forEach((o, j) => {
+        if (o.derailed) return;
+        const p = o.B.translation(),
+          u = dir * p.x + bay.split,
+          [offset, slope] = turnout(u),
+          branch = j - 1;
+        if (u >= 0 && !bay.splitAt) bay.splitAt = time;
+        const err = z + 5 + branch * offset - p.z,
+          v = o.B.linvel();
+        if (
+          Math.abs(err) > 1.45 ||
+          p.y > 1.7 ||
+          elapsed > 5 ||
+          dir * p.x > 31
+        ) {
+          o.derailed = true;
+          return;
+        }
+        const angle = -Math.atan(branch * slope * dir),
+          q = o.B.rotation(),
+          yaw = Math.atan2(
+            2 * (q.w * q.y + q.x * q.z),
+            1 - 2 * (q.y * q.y + q.z * q.z),
+          );
+        o.B.applyTorqueImpulse(
+          V(
+            0,
+            Math.max(
+              -85,
+              Math.min(85, 220 * (angle - yaw) - 38 * o.B.angvel().y),
+            ),
+            0,
+          ),
+          true,
         );
+        const speed = 14 / Math.hypot(1, slope * branch);
+        o.B.applyImpulse(
+          V(
+            dir * speed - v.x,
+            0,
+            speed * slope * branch + err * 8 - v.z,
+          ).multiplyScalar(180),
+          true,
+        );
+      });
+      if (!pieces.length || elapsed < bay.delay) continue;
+      if (bay.blast) {
+        for (const o of pieces) {
+          if (o.B.isFixed() && time - bay.blast >= o.wait) {
+            release(o);
+            if (o.kind === "pitprop")
+              o.B.applyImpulseAtPoint(
+                V((o.base.x - x) * 135, 0, (o.base.z - z) * 190),
+                V(o.base.x, 8, o.base.z),
+                true,
+              );
+            else if (o.kind === "slab")
+              o.B.setAngvel(V(r() - 0.5, 0, r() - 0.5), true);
+          }
+          if (!o.impact && o.kind === "slab" && o.B.translation().y < 1.55) {
+            o.impact = time;
+            o.contact = o.B.translation();
+            bay.impact = time;
+          }
+        }
+        continue;
       }
-      if (!bay.splitAt && elapsed < 3)
-        for (const o of train) o.B.setLinvel(V(dir * 15, 0, 0), true);
-      if (!pieces.length || bay.blast || elapsed < bay.delay) continue;
       bay.blast = time;
       for (const o of pieces) {
-        release(o);
-        o.B.setLinvel(V((r() - 0.5) * 6, -2 - r() * 4, (r() - 0.5) * 6), true);
-        o.B.setAngvel(V(r(), r(), r()), true);
+        const d = Math.hypot(o.base.x - x + dir * 6, o.base.z - z - 3);
+        o.wait =
+          0.047 * d +
+          { pitprop: 0, lintel: 0.1, lagging: 0.22, slab: 0.34 }[o.kind] +
+          r() * 0.13;
       }
       for (const o of metal) {
         if (!o.B.isDynamic() || pieces.includes(o)) continue;

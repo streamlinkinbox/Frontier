@@ -13,7 +13,17 @@ for (const theme of ["", "mine", "candy"]) {
     console.log(t.down, t.rooms[0].p);
     assert(t.down && t.rooms[0].p.y < 8);
   } else {
-    for (let j = 0; j < 6600; j++) s.step();
+    for (let j = 0; j < 6600; j++) {
+      s.step();
+      if (!s.pit) continue;
+      const bay = s.pit.bays[0];
+      if (j === 89) {
+        assert(bay.train[2].p.z - bay.train[0].p.z > 5);
+        assert(bay.pieces.some((p) => p.B.isDynamic()));
+        assert(bay.pieces.some((p) => p.B.isFixed()));
+      }
+      if (j === 400) assert(bay.impact > bay.blast);
+    }
     console.log(
       theme,
       s.cars.map((o) => o.finish || o.p.z),
