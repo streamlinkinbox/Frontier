@@ -9,7 +9,7 @@ const canvas = renderer.domElement;
 document.body.append(canvas);
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(37, 1, 1, 50000);
-camera.position.set(135, -122, 1190);
+camera.position.set(175, -194, 1030);
 const controls = new OrbitControls(camera, canvas);
 controls.minDistance = 330;
 controls.maxDistance = 6500;
@@ -35,7 +35,7 @@ function resize() {
 window.addEventListener("resize", resize);
 const key = new T.DirectionalLight(0xfff6ee, 2);
 key.position.set(4, 6, 3);
-scene.add(key, new T.HemisphereLight(0xffffff, 0xbcbcc6, 1.5));
+scene.add(key, new T.HemisphereLight(0xdce5f4, 0x948577, 1.14));
 // Cross sections in the cropped photograph: row, left, right, depth center, depth radius.
 // Depth is inferred. Ring winding runs around the longitudinal axis; cap both ends.
 function loft(name, rows, power = 1, material = paint) {
@@ -578,6 +578,16 @@ window.addEventListener("keydown", (e) => {
     controls.reset();
     controls.target.set(0, 0, 780);
     camera.position.set(1120, 1480, 3930);
+    controls.update();
+    draw();
+    return;
+  }
+  if (e.code === "KeyG") {
+    controls.reset();
+    controls.target.set(-179, 39, 79);
+    camera.position.set(21, -87, 486);
+    camera.zoom = 1.22;
+    camera.updateProjectionMatrix();
     controls.update();
     draw();
     return;

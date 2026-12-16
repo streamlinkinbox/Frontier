@@ -1,3 +1,4 @@
+import { services } from "./pad-services.js";
 import * as T from "three";
 import { Sky } from "three/addons/objects/Sky.js";
 // LC-39 fixed service structure: twelve landings, two bays per tower width.
@@ -95,7 +96,7 @@ export function launchpad(scene, sun) {
   }
   box(0, -390, -148, 1300, 24, 674, 0x85827e);
   for (const s of [-1, 1]) box(s * 422, -390, 337, 456, 24, 296, 0x85827e);
-  const asphalt=0x44484b;
+  const asphalt = 0x44484b;
   const grass = new T.MeshStandardMaterial({ color: 0x717b52, roughness: 1 });
   grass.onBeforeCompile = (shader) => {
     shader.vertexShader =
@@ -373,12 +374,9 @@ export function launchpad(scene, sun) {
       box(s * 187, -338 - j * 2.1, 200 + j * 20, 8, 121 - j * 4.2, 20, steel);
     beam(s * 187, -270, 190, s * 187, -388, 750, 2, rail);
   }
+  services({ box, beam, pipe, fence, drum, put, round });
   for (const [g, batch] of batches) {
-    const mesh = new T.InstancedMesh(
-      g,
-      new T.MeshStandardMaterial({ roughness: 0.73, metalness: 0.2 }),
-      batch.length,
-    );
+    const mesh = new T.InstancedMesh(g, metalwork(), batch.length);
     batch.forEach(([m, c], i) => {
       mesh.setMatrixAt(i, m);
       mesh.setColorAt(i, c);
@@ -387,4 +385,30 @@ export function launchpad(scene, sun) {
     pad.add(mesh);
   }
   return pad;
+}
+// World-space mill finish: maintain the same grain scale on tiny clamps and large sheets.
+function metalwork() {
+  const m = new T.MeshStandardMaterial({ roughness: 0.69, metalness: 0.19 });
+  m.onBeforeCompile = (u) => {
+    u.vertexShader =
+      "varying vec3 steelP;\n" +
+      u.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\n steelP=(instanceMatrix*vec4(position,1.)).xyz;",
+      );
+    u.fragmentShader =
+      `varying vec3 steelP;
+ float grit(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+ float wear(vec2 p){vec2 f=smoothstep(0.,1.,fract(p));vec2 b=floor(p);return mix(mix(grit(b),grit(b+vec2(1,0)),f.x),mix(grit(b+vec2(0,1)),grit(b+1.),f.x),f.y);}
+ ` +
+      u.fragmentShader.replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+ vec2 uvw=vec2(steelP.x+steelP.z,steelP.y+.03*steelP.z);
+ float stains=wear(uvw*vec2(.41,.045));float patina=wear(uvw*.095);
+ diffuseColor.rgb*=.55+.29*patina+.26*stains+.21*grit(floor(steelP.xz*2.+steelP.y*2.));
+ diffuseColor.rgb*=mix(vec3(.72,.5,.34),vec3(1.),smoothstep(.04,.38,stains+.24*patina));`,
+      );
+  };
+  return m;
 }

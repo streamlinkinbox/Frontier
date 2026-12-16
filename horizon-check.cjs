@@ -46,6 +46,8 @@ const c = require("@sparticuz/chromium");
         await p.screenshot({ path: "shuttle-cabin.jpg" });
         await p.keyboard.press("r");
         await p.screenshot({ path: "shuttle-runway.jpg" });
+        await p.keyboard.press("g");
+        await p.screenshot({ path: "shuttle-gantry.jpg" });
         if (errors.length) throw Error(errors[0]);
         continue;
       }
