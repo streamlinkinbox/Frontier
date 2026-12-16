@@ -574,25 +574,17 @@ window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
   if (e.code === "KeyM") {
     controls.reset();
-    controls.target.set(-1980, -273, 1230);
-    camera.position.set(-2490, -165, 1070);
+    controls.target.set(-2150, -200, 1180);
+    camera.position.set(-2540, -125, 1660);
     controls.update();
     draw();
     return;
   }
   if (e.code === "KeyD" || e.code === "KeyP") {
     controls.reset();
-    if (e.code === "KeyM") {
-      controls.reset();
-      controls.target.set(-1980, -273, 1230);
-      camera.position.set(-2490, -165, 1070);
-      controls.update();
-      draw();
-      return;
-    }
     if (e.code === "KeyD") {
-      controls.target.set(-1980, -207, 1030);
-      camera.position.set(-1340, 431, 2890);
+      controls.target.set(-2210, -193, 1240);
+      camera.position.set(-2210, 515, 2800);
     } else {
       controls.target.set(535, -112, 2120);
       camera.position.set(947, 296, 2970);
