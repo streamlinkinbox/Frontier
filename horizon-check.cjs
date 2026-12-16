@@ -33,8 +33,14 @@ const c = require("@sparticuz/chromium");
       });
       await p.goto(`http://localhost:${port}/?seed=74`);
       if (port === 5199) {
-        await p.locator("img").evaluate(img => img.decode());
-        await p.screenshot({path:"shuttle-preview.jpg"});
+        await p.waitForSelector("canvas[data-ready]");
+        await p.screenshot({ path: "shuttle-preview.jpg" });
+        await p.mouse.move(480, 300);
+        await p.mouse.down();
+        await p.mouse.move(365, 300);
+        await p.mouse.up();
+        await p.screenshot({ path: "shuttle-side.jpg" });
+        if (errors.length) throw Error(errors[0]);
         continue;
       }
       await p.waitForFunction(() => window.advance);
