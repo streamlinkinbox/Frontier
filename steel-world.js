@@ -138,6 +138,10 @@ export async function steel(seed, draw = () => {}) {
       zone = Math.min(5, Math.floor(i / 3.6)),
       row = { i, y, z, zone, launch: new Map() };
     rows.push(row);
+    row.garage = i % 6 === 5;
+    row.drop = i % 6 === 2 && i < 20;
+    row.lower = row.drop || row.garage;
+
     row.links = [];
     if (i < 20 && i % 3 !== 2) {
       const lane = i === 0 ? 0 : i === 1 ? -1 : Math.floor(scatter() * 4) - 2;
@@ -169,7 +173,7 @@ export async function steel(seed, draw = () => {}) {
         box(X, Y + 1.55, z + 8, 7, 3.1, 4);
         box(X - 4.4, Y - 3 * extra, z - 10, 2.2, 6 * extra + 8, 1.1);
       }
-      const hole = !j ? row.hole : null;
+      const hole = !j ? (row.lower ? { shaft: true } : row.hole) : null;
       draw("tower", x, base, z, width, depth, levels, zone, i, j, extra, hole);
       const pour = j && (i + seed + (j > 0 ? 1 : 0)) % 3 !== 0;
       for (let k = 1; k <= extra; k++) {
@@ -187,7 +191,7 @@ export async function steel(seed, draw = () => {}) {
           box(X, Y + 1, z + 6, 3, 2.5, 4);
         } else box(x, y + 6 * k - 0.25, z, width, 0.5, 43);
       }
-      if (hole) {
+      if (hole && !row.lower) {
         const X = hole.x > 0 ? -0.7 : 0.7;
         draw("site", X, y, z - 10);
         box(X, y + 0.83, z - 10, 2.1, 1.65, 3.8);
@@ -196,22 +200,47 @@ export async function steel(seed, draw = () => {}) {
       for (let k = 0; k < levels; k++) {
         const h = base - 6 * k;
         if (h < -12) break;
-        if (!k && hole) {
-          for (const side of [-1, 1]) {
-            const W = 45 - side * hole.x - hole.w / 2,
-              D = 50 - side * (hole.z - z) - hole.d / 2;
-            solid(side * (45 - W / 2), h - 0.26, z, W, 0.52, 100, 0xaea99d);
+        const cut =
+          hole?.shaft && k < 3
+            ? { x: 0, z: z + 28 - 28 * k, w: 62, d: row.garage ? 20 : 23 }
+            : !k && hole && !hole.shaft
+              ? hole
+              : null;
+        if (cut) {
+          for (const sign of [-1, 1]) {
+            const W = 45 - sign * cut.x - cut.w / 2,
+              D = 50 - sign * (cut.z - z) - cut.d / 2;
+            solid(sign * (45 - W / 2), h - 0.26, z, W, 0.52, 100, 0xaea99d);
             solid(
-              hole.x,
+              cut.x,
               h - 0.26,
-              z + side * (50 - D / 2),
-              hole.w,
+              z + sign * (50 - D / 2),
+              cut.w,
               0.52,
               D,
               0xaea99d,
             );
           }
+          if (row.garage) {
+            const angle = -Math.atan2(6, 20),
+              len = Math.hypot(20, 6);
+            box(0, h - 3.22, cut.z, 62, 0.44, len, staticBody, angle);
+            draw("parkingSlope", 0, h - 3.22, cut.z, 62, len, angle);
+          }
         } else box(x, h - 0.26, z, width, 0.52, depth);
+        if (!j && k <= 3) {
+          draw("services", 0, h, z, row.garage, k, row.lower);
+          for (const sign of [-1, 1]) {
+            box(sign * 43, h + 0.45, z, 0.8, 0.9, 94);
+            if (row.garage) {
+              for (const m of [-3, -1, 2, 4])
+                box(sign * 38.8, h + 0.75, z + m * 8, 4.5, 1.5, 2.1);
+            } else {
+              const n = sign * (k % 2 ? 12 : 28);
+              box(sign * 39, h + 1.3, z + n, 3, 2.6, 5);
+            }
+          }
+        }
         if (k < 5 && i) {
           box(x, h - 0.16, z + depth / 2 + 3, width, 0.32, 6);
           draw("receive", x, h, z + depth / 2 + 3, width);
@@ -247,6 +276,7 @@ export async function steel(seed, draw = () => {}) {
           box(X, y - 12 + H * 1.5, Z, 4, H * 3, 1.7);
         }
       }
+    const skip = row.lower;
     for (let lane = -8; lane <= 8; lane++) {
       const X = lane * 15 + 7.5;
       if (abs(X) > 102) continue;
@@ -264,6 +294,18 @@ export async function steel(seed, draw = () => {}) {
             continue;
           }
           if (k && scatter() < 0.64) continue;
+          // Preserve downstream seeded layouts when a service floor replaces a jump.
+          if (skip) {
+            scatter();
+            layout();
+            layout();
+            layout();
+            if (scatter() < 0.37) {
+              scatter();
+              scatter();
+            }
+            continue;
+          }
           const d = scaffold(
             X + dx + (scatter() - 0.5) * (abs(X) > 25 ? 5 : 2),
             y - k * 6,
@@ -278,7 +320,7 @@ export async function steel(seed, draw = () => {}) {
           if (!k) row.launch.set(lane, d);
         }
       }
-      if (zone === 2 && i && abs(X) < 45) {
+      if (!skip && zone === 2 && i && abs(X) < 45) {
         let pane = box(X, y + 2.4, z + 11, 9, 4.8, 0.1);
         panes.set(pane.handle, {
           pane,
@@ -289,16 +331,24 @@ export async function steel(seed, draw = () => {}) {
         });
       }
     }
+    if (row.lower) {
+      row.launch.clear();
+      for (let lane = -2; lane <= 1; lane++) {
+        const b = { lane, x: lane * 15 + 7.5, w: 12, interior: true };
+        row.links.push(b);
+        row.launch.set(lane, b);
+      }
+    }
     if (i % 2 === 0 || zone === 3) machine((i % 4 ? 1 : -1) * 23, y, z - 30, i);
     if (zone === 3) machine(-53, y, z - 36, i + 1);
   }
   for (const row of rows) {
     row.links.forEach((link, k) => {
       link.style = (row.i + k + seed) % 3;
-      link.from = row.y;
+      link.from = row.lower ? row.y - 18 : row.y;
       link.to = link.from;
     });
-    if (row.i < 19 && row.i % 2 === 0) {
+    if (!row.lower && row.i < 19 && row.i % 2 === 0) {
       const below = row.i % 4 === 0 ? 18 : 24;
       row.links.push({
         x: 37.5,
@@ -430,7 +480,7 @@ export async function steel(seed, draw = () => {}) {
       c.best = p.z;
       c.last = time;
     }
-    if (time - c.last > 12 || p.y < row.y - 32 || p.y < -16) {
+    if ((!input && time - c.last > 12) || p.y < row.y - 32 || p.y < -16) {
       c.out = true;
       return;
     }
@@ -438,7 +488,7 @@ export async function steel(seed, draw = () => {}) {
       c.finish = time;
       return;
     }
-    if (!c.choice && p.z < row.z + 31) {
+    if (!c.choice && p.z < row.z + (row.lower ? 57 : 31)) {
       c.choice = true;
       const lanes = [...row.launch.keys()].filter(
         (k) => abs(k - c.lane) <= 2 && !row.launch.get(k).broken,
@@ -500,13 +550,14 @@ export async function steel(seed, draw = () => {}) {
       let speed = c.speed;
       if (row.links.some((b) => b.lane === c.lane) && p.z < row.z + 29)
         speed = 10;
+      if (row.lower) speed = row.garage ? 12 : 10;
       if (row.i === 20) speed = 7.2;
       if (input) speed = input.gas * 24;
       B.applyImpulse(
         v(
           clamp(dx * 4 - u.x * 3, 9),
           0,
-          clamp((-speed - u.z) * 3, 6),
+          clamp((-speed - u.z) * 3, input ? 10 : 6),
         ).multiplyScalar(dt * 1250),
         true,
       );

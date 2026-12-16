@@ -112,31 +112,33 @@ function tower(x, y, z, w, d, n, zone, i, j, high, hole) {
       block(x + (k * w) / 11, y + 0.005, z, 0.035, 0.01, d, gray);
       block(x, y + 0.005, z + (k * d) / 11, w, 0.01, 0.042, gray);
     }
-  for (let k = -2; k <= 2; k++) {
-    let X = x + k * w * 0.19;
-    for (const s of [-1, 1]) {
-      const Z = z + s * d * 0.32;
-      if (j || k % 2) {
-        for (let a = -2; a <= 2; a++)
-          for (let b = 0; b < 3; b++)
-            block(
-              X + 0.23 * a,
-              y + 0.12 + 0.21 * b,
-              Z,
-              0.19,
-              0.19,
-              9,
-              zone === 1 ? rust : gray,
-            );
-        for (let a of [-3, 3]) block(X, y + 0.35, Z + a, 1.23, 0.7, 0.1, gold);
+  if (!hole?.shaft)
+    for (let k = -2; k <= 2; k++) {
+      let X = x + k * w * 0.19;
+      for (const s of [-1, 1]) {
+        const Z = z + s * d * 0.32;
+        if (j || k % 2) {
+          for (let a = -2; a <= 2; a++)
+            for (let b = 0; b < 3; b++)
+              block(
+                X + 0.23 * a,
+                y + 0.12 + 0.21 * b,
+                Z,
+                0.19,
+                0.19,
+                9,
+                zone === 1 ? rust : gray,
+              );
+          for (let a of [-3, 3])
+            block(X, y + 0.35, Z + a, 1.23, 0.7, 0.1, gold);
+        }
       }
     }
-  }
   if (deep > 0) block(x, deep / 2, z, w * 0.94, deep, d * 0.94, gray);
   for (let k = 0; k < n; k++) {
     let h = y - k * 6;
     if (h < -12) break;
-    if (k || !hole)
+    if (!(hole?.shaft && k < 3) && (k || !hole))
       block(
         x,
         h - 0.26,
@@ -311,12 +313,13 @@ const templates = new Map();
 function assembly(key, x, y, z, tilt, make) {
   if (!templates.has(key)) {
     const list = [];
-    make((x, y, z, w, h, d, c, angle = 0, roll = 0) => {
+    make((x, y, z, w, h, d, c, angle = 0, roll = 0, yaw = 0) => {
       let g = cube
         .clone()
         .scale(w, h, d)
         .rotateX(angle)
         .rotateZ(roll)
+        .rotateY(yaw)
         .translate(x, y, z);
       const arr = [];
       const col = new T.Color(c);
@@ -348,6 +351,7 @@ function draw(type, ...a) {
   }
   return item;
 }
+const signs = new Map();
 function build(type, ...a) {
   const [x, y, z, w, h, d, c] = a;
   switch (type) {
@@ -492,6 +496,266 @@ function build(type, ...a) {
       block(x + 0.49, y + 1.83, z - 0.84, 0.1, 0.67, 0.1, black, 0, tube);
       for (let k = 0; k < 3; k++)
         block(x, y + 0.08 + k * 0.115, z + 3, 1.45, 0.12, 1.45, black, 0, hoop);
+      break;
+    }
+    case "parkingSlope":
+      assembly("garage-incline", x, y, z, d, (add) => {
+        add(0, 0, 0, w, 0.44, h, 0x848587);
+        for (let lane = -2; lane <= 2; lane++) {
+          add(15 * lane, 0.235, 0, 0.15, 0.025, h, gold);
+          add(15 * lane, 0.37, 0, 0.48, 0.28, h, 0x595b5d);
+        }
+        for (const X of [-22.5, -7.5, 7.5, 22.5]) {
+          for (let j = -6; j <= 6; j++)
+            add(X, 0.229, j * 1.53, 13.5, 0.025, 0.065, gray);
+          for (const dir of [-1, 1]) {
+            add(X + dir * 3, 0.25, 0, 0.27, 0.03, 3.2, white);
+            for (const a of [-1, 1]) {
+              const mark = add(
+                X + dir * 3 + a * 0.39,
+                0.25,
+                -dir * 1,
+                0.15,
+                0.03,
+                1.48,
+                white,
+                0,
+                0,
+                -a * dir * 0.62,
+              );
+            }
+          }
+        }
+      });
+      break;
+    case "services": {
+      const garage = w,
+        k = h,
+        shaft = d,
+        paint = garage ? [0x247781, 0xbf6a2a, 0x4464a1, 0x809342][k] : gold;
+      if (garage || shaft) {
+        const key = (garage ? "P" : "L") + k;
+        if (!signs.has(key)) {
+          const canvas = document.createElement("canvas");
+          canvas.width = 512;
+          canvas.height = 112;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = garage ? "#14536b" : "#382f28";
+          ctx.fillRect(0, 0, 512, 112);
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 4;
+          ctx.strokeRect(5, 5, 502, 102);
+          ctx.fillStyle = "#fff";
+          ctx.font = "bold 50px Arial";
+          ctx.textAlign = "center";
+          ctx.fillText(
+            key +
+              "   |   " +
+              (k === 3 ? "BRIDGE ↑" : garage ? "DOWN ↘" : "DROP ↓"),
+            256,
+            74,
+          );
+          const map = new T.CanvasTexture(canvas);
+          map.colorSpace = T.SRGBColorSpace;
+          signs.set(key, new T.MeshBasicMaterial({ map }));
+        }
+        for (const sign of [-1, 1]) {
+          const X = sign * 27,
+            Z = z + 44 - k * 28;
+          const panel = new T.Mesh(
+            new T.PlaneGeometry(5.6, 1.23),
+            signs.get(key),
+          );
+          panel.position.set(X, y + 3.74, Z + 0.11);
+          scene.add(panel);
+          block(X, y + 3.74, Z, 5.78, 1.38, 0.18, iron);
+          for (const b of [-1, 1])
+            block(X + b * 2.62, y + 1.85, Z, 0.107, 3.7, 0.11, iron);
+        }
+      }
+      for (const a of [-1, 1]) {
+        // Ground mains and overhead branches meet the same risers on each storey.
+        for (let i = 0; i < 3; i++) {
+          const X = a * (42.4 + i * 0.46),
+            C = [0xbc432a, 0x54788b, 0x9da4a6][i],
+            D = [0.23, 0.34, 0.18][i];
+          block(X, y + 0.26, z, D, D, 94, C, 0, barZ);
+          block(X, y + 2.51, z - 47, D, 4.5, D, C, 0, tube);
+          block(X, y + 4.76, z, D, D, 94, C, 0, barZ);
+          block(X, y + 2.52, z + 47, D, 6, D, C, 0, tube);
+          for (const end of [-47, 47])
+            for (const H of [0.26, 4.76])
+              block(
+                X,
+                y + H,
+                z + end,
+                D * 1.15,
+                D * 1.15,
+                D * 1.15,
+                C,
+                0,
+                trim,
+              );
+          for (let t = -42; t <= 42; t += 12)
+            for (const H of [0.26, 4.76])
+              block(X, y + H, z + t, D + 0.09, D + 0.09, 0.13, iron, 0, barZ);
+        }
+        for (let t = -42; t <= 42; t += 6) {
+          block(a * 42.85, y + 0.068, z + t, 1.88, 0.136, 0.26, iron);
+          block(a * 42.85, y + 4.49, z + t, 1.95, 0.095, 0.14, gray);
+          for (const sign of [-1, 1])
+            block(
+              a * 42.85 + sign * 0.91,
+              y + 4.99,
+              z + t,
+              0.044,
+              1,
+              0.044,
+              iron,
+              0,
+              tube,
+            );
+        }
+        if (garage) {
+          for (let j = -11; j <= 11; j++)
+            block(a * 38.8, y + 0.018, z + 4 * j + 2, 6, 0.027, 0.11, white);
+          for (const j of [-3, -1, 2, 4]) {
+            const X = a * 38.8,
+              Z = z + j * 8;
+            block(
+              X,
+              y + 0.65,
+              Z,
+              4.48,
+              0.79,
+              2.1,
+              [0x364558, 0xd6d1c9, 0x883726, 0x3d4546][(j + k + 5) % 4],
+              0,
+              trim,
+            );
+            block(
+              X + 0.21 * a,
+              y + 1.22,
+              Z,
+              2.52,
+              0.64,
+              1.93,
+              0x24313a,
+              0,
+              trim,
+            );
+            block(X + 0.21 * a, y + 1.56, Z, 2.19, 0.1, 1.86, gray);
+            for (const b of [-1, 1]) {
+              block(
+                X - 2.24 * a,
+                y + 0.76,
+                Z + b * 0.71,
+                0.07,
+                0.22,
+                0.53,
+                white,
+              );
+              for (const l of [-1, 1])
+                block(
+                  X + b * 1.39,
+                  y + 0.37,
+                  Z + l,
+                  0.72,
+                  0.72,
+                  0.26,
+                  black,
+                  0,
+                  barZ,
+                );
+            }
+          }
+        } else {
+          const X = a * 39,
+            Z = z + a * (k % 2 ? 12 : 28);
+          if (a > 0) {
+            // scissor lift, folding arms, work basket
+            block(X, y + 0.55, Z, 2.1, 0.69, 4.1, gold, 0, trim);
+            for (const b of [-1, 1]) {
+              for (const e of [-1, 1]) {
+                block(
+                  X + b,
+                  y + 0.39,
+                  Z + e * 1.45,
+                  0.82,
+                  0.34,
+                  0.82,
+                  black,
+                  PI / 2,
+                  tube,
+                );
+                for (let l = 0; l < 2; l++)
+                  block(
+                    X + b * 0.76,
+                    y + 1.28 + l * 0.77,
+                    Z,
+                    0.12,
+                    0.14,
+                    3.25,
+                    iron,
+                    e * 0.238,
+                  );
+                block(
+                  X + b * 0.96,
+                  y + 2.9,
+                  Z + e * 1.8,
+                  0.09,
+                  1.2,
+                  0.09,
+                  gold,
+                );
+              }
+              for (const H of [2.92, 3.48])
+                block(X + b * 0.96, y + H, Z, 0.085, 0.085, 3.7, gold);
+              block(X, y + 3.48, Z + b * 1.8, 2, 0.085, 0.085, gold);
+            }
+            block(X, y + 2.41, Z, 2.15, 0.22, 3.88, gold);
+          } else {
+            block(X, y + 1.32, Z, 2.96, 2.64, 4.93, 0x486577, 0, trim);
+            block(X, y + 2.68, Z, 3.2, 0.14, 5.12, white);
+            block(X, y + 1.13, Z + 2.49, 1.07, 2.24, 0.09, iron);
+            for (const b of [-1, 1]) {
+              block(X + b * 1.49, y + 1.56, Z, 0.09, 1.15, 2.91, white);
+              for (const l of [-1, 1])
+                block(
+                  X + b * 1.55,
+                  y + 1.56,
+                  Z + l * 0.7,
+                  0.09,
+                  0.95,
+                  1.23,
+                  glass,
+                );
+            }
+          }
+          for (let j = 0; j < 4; j++) {
+            const xx = X - a * 2.19,
+              zz = Z + 2.8 - j * 1.75;
+            block(xx, y + 0.06, zz, 0.68, 0.12, 0.68, black);
+            block(xx, y + 0.49, zz, 0.27, 0.84, 0.27, rust, 0, tube);
+            block(xx, y + 0.61, zz, 0.28, 0.17, 0.28, white, 0, tube);
+          }
+        }
+      }
+      for (const Z of [-43, -14, 14, 43]) {
+        if (!k || (shaft && k < 3 && Math.abs(Z - (28 - 28 * (k - 1))) < 12))
+          continue;
+        block(0, y + 4.81, z + Z, 0.18, 85, 0.18, 0xb54d37, PI / 2, tube);
+        block(0, y + 4.52, z + Z + 0.52, 0.24, 86, 0.24, gray, PI / 2, tube);
+        for (let j = -5; j <= 5; j++) {
+          block(j * 8, y + 4.93, z + Z + 0.28, 0.065, 1.07, 0.065, iron);
+          block(j * 8, y + 4.29, z + Z + 0.52, 2.66, 0.18, 0.51, iron);
+          block(j * 8, y + 4.18, z + Z + 0.52, 2.44, 0.09, 0.37, 0xffefc4);
+        }
+      }
+      if (garage)
+        for (let i = -2; i <= 2; i++)
+          for (const t of [-41, 0, 41])
+            block(i * 17.1, y + 1.6, z + t, 1.17, 0.79, 1.18, paint);
       break;
     }
     case "plant": {
@@ -964,6 +1228,21 @@ steel(seed, draw).then((sim) => {
   onkeydown = (e) => {
     keys.add(e.code);
     if (e.repeat) return;
+    if (["g", "h", "j"].includes(e.key)) {
+      follow = -1;
+      manual = false;
+      const choices = sim.rows.filter((row) =>
+          e.key === "g" ? row.garage : e.key === "h" ? row.drop : !row.lower,
+        ),
+        row = choices[edgeIndex++ % choices.length];
+      if (e.key === "j") {
+        cam.position.set(34, row.y - 3.8, row.z + 18);
+        cam.lookAt(39, row.y - 4.4, row.z + 12);
+      } else {
+        cam.position.set(23, row.y - 3.6, row.z + 16);
+        cam.lookAt(31, row.y - 8, row.z + 3);
+      }
+    }
     if (e.key === "p") {
       follow = -1;
       manual = false;
@@ -1013,9 +1292,10 @@ steel(seed, draw).then((sim) => {
     }
     if (e.key === "6") {
       follow = -1;
-      const choices = [...sim.rows[edgeIndex++ % 20].launch.values()].filter(
-        (o) => o.legs && abs(o.x) < 40,
-      );
+      const sites = sim.rows.filter((row) => !row.lower && row.launch.size);
+      const choices = [
+        ...sites[edgeIndex++ % sites.length].launch.values(),
+      ].filter((o) => o.legs && abs(o.x) < 40);
       const d = choices[edgeIndex % choices.length];
       cam.position.set(d.x + 6, d.y + 3, d.z - 8);
       cam.lookAt(d.x, d.y + 0.6, d.z);
