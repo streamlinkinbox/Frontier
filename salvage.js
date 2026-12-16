@@ -23,12 +23,15 @@ export function district(seed, obstacle) {
       sites.at(-1).ramp = true;
       return;
     }
-    if (kind === "hut") return;
+    if (kind === "arcade" && Math.abs(x) + w / 2 > 227) {
+      sites.pop();
+      return;
+    }
     if (kind === "arcade") {
       for (const a of [-1, 1])
         obstacle(x + a * (w / 2 - 0.35), 2.6, z, 0.7, 5.2, d, "salvage");
       obstacle(x, 6, z, w, 2, d, "cap");
-    } else obstacle(x, 3, z, w, 6, d, "salvage");
+    }
   }
   for (let i = 0; i <= 20; i++) {
     const z = -i * 42.5,
@@ -70,9 +73,34 @@ export function district(seed, obstacle) {
   // the aircraft and crane corridor fixed. Each outlying family adds neighbours.
   const layout = createRng(seed ^ 0x57ec19).float;
   const homes = sites.filter((b) => b.kind === "hut");
-  const fixed = sites.filter((b) => b.kind !== "hut");
+  // Reserve both outer strips for breakers' yards. Pack large hulls first;
+  // ramps are race terrain, not scrap, so their approach lanes stay put.
+  const scrap = sites
+    .filter((b) => !b.ramp && ["heap", "ship", "air"].includes(b.kind))
+    .sort((a, b) => b.w - a.w);
+  const fixed = sites.filter((b) => b.ramp || b.kind === "arcade");
   sites.length = 0;
   sites.push(...fixed);
+  const outer = createRng(seed ^ 0x43aa7).float;
+  for (const b of scrap) {
+    for (let i = 0; i < 400; i++) {
+      const side = i < 100 ? Math.sign(b.x) : outer() < 0.5 ? -1 : 1;
+      const x = side * (248 + b.w / 2 + outer() * (110 - b.w)),
+        z = 40 - outer() * 941;
+      if (
+        sites.some(
+          (o) =>
+            Math.abs(o.x - x) < (o.w + b.w) / 2 + (o.ramp ? 10 : 3) &&
+            Math.abs(o.z - z) < (o.d + b.d) / 2 + 5,
+        )
+      )
+        continue;
+      Object.assign(b, { x, z });
+      sites.push(b);
+      obstacle(x, 3, z, b.w, 6, b.d, "salvage");
+      break;
+    }
+  }
   const clusters = [];
   function settle(b, x, z) {
     const yaw = (layout() - 0.5) * 1.57 + (layout() < 0.22 ? Math.PI / 2 : 0);
@@ -81,7 +109,7 @@ export function district(seed, obstacle) {
     const hx = (c * b.w + s * b.d) / 2,
       hz = (s * b.w + c * b.d) / 2;
     if (
-      Math.abs(x) + hx > 332 ||
+      Math.abs(x) + hx > 227 ||
       z + hz > 52 ||
       z - hz < -917 ||
       Math.abs(x - route(z)) < hx + 32

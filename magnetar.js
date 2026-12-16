@@ -805,6 +805,17 @@ yard(seed, theme).then((s) => {
   let storefront = 0,
     haulView = 0;
   onkeydown = (e) => {
+    if (!theme && e.code === "KeyU" && !e.repeat && currentHut) {
+      const { b, x, z } = currentHut;
+      const mast = b.mast;
+      if (mast) {
+        manual = false;
+        follow = -1;
+        cam.position.set(x, mast.y + 1.7, z);
+        cam.lookAt(mast.x, mast.y - 1.6, mast.z);
+      }
+      return;
+    }
     if (!theme && e.code === "KeyJ" && !e.repeat) shantyView(true);
     if (!theme && e.code === "KeyH" && !e.repeat) shantyView();
     if (!theme && e.code === "KeyP" && !e.repeat) {
@@ -844,6 +855,11 @@ yard(seed, theme).then((s) => {
             Math.floor(list.length * (e.key === "7" ? 0 : 0.42))) %
             list.length
         ];
+      if (e.key === "7") {
+        cam.position.set(b.x - Math.sign(b.x) * 47, 32, b.z + 61);
+        cam.lookAt(b.x, 5, b.z);
+        return;
+      }
       cam.position.set(
         b.x +
           (e.key === "9" ? 47 : e.key === "7" ? -22 : e.key === "8" ? 18 : 4),

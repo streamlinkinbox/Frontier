@@ -492,6 +492,51 @@ export function shacks({ place, bar, tube, tire, distant }) {
       for (const h of [0.09, 1.8, 2.23])
         tube(X - W * 0.23, Y + h, Z, 2.12, 0.11, 2.12, iron);
     }
+    // The service mast is fixed to the front corner, even on stepped upper floors.
+    const feed = x - w * 0.44;
+    const mastTop = Math.max(7.4, Y + 1.9);
+    tiers.mast = mastTop;
+    tube(
+      feed,
+      (mastTop + base) / 2,
+      front + 0.44,
+      0.138,
+      mastTop - base,
+      0.138,
+      iron,
+    );
+    bar(feed, mastTop - 0.19, front + 0.44, 1.72, 0.11, 0.12, 0x655443);
+    for (const offset of [-0.68, 0, 0.68]) {
+      tube(
+        feed + offset,
+        mastTop - 0.03,
+        front + 0.44,
+        0.135,
+        0.29,
+        0.135,
+        0xa5b8a8,
+      );
+      tube(
+        feed + offset,
+        mastTop + 0.04,
+        front + 0.44,
+        0.205,
+        0.065,
+        0.205,
+        0x506660,
+      );
+    }
+    bar(feed + 0.29, base + 2.6, front + 0.39, 0.5, 0.72, 0.27, 0x485052);
+    bar(feed + 0.29, base + 2.71, front + 0.54, 0.32, 0.19, 0.06, 0x151c1d);
+    tube(
+      feed + 0.18,
+      (base + 2.95 + mastTop) / 2,
+      front + 0.51,
+      0.043,
+      mastTop - base - 2.95,
+      0.043,
+      black,
+    );
     if (small) return tiers;
     const s = style % 2 ? 1 : -1,
       px = x + s * (w / 2 - 0.82),

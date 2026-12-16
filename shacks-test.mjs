@@ -19,8 +19,12 @@ for (const seed of [74, 102, 3358987535]) {
     new Set(sites.filter((b) => b.yaw).map((b) => b.yaw.toFixed(1))).size > 15,
   );
   for (const site of sites) {
+    if (!site.ramp && ["heap", "ship", "air"].includes(site.kind))
+      assert.ok(Math.abs(site.x) - site.w / 2 >= 248);
     if (!["hut", "shop", "arcade"].includes(site.kind)) continue;
+    assert.ok(Math.abs(site.x) + (site.hx ?? site.w / 2) <= 227);
     const tiers = build(site);
+    assert.ok(tiers.mast >= 7.4);
     assert.equal(tiers.length, site.floors ?? 1);
     assert.equal(tiers[0][1], site.kind === "arcade" ? 5 : 0);
   }

@@ -1,3 +1,4 @@
+import { powerLines } from "./rustwater-lines.js";
 import { shacks } from "./shacks.js";
 import * as T from "three";
 export function boneyard(
@@ -28,6 +29,7 @@ export function boneyard(
     blue = 0x3a7777,
     steel = 0x615950;
   const tire = kit((f) => f(0, 0, 0, 1, 1, 1, 0xffffff, ring));
+  const masts = [];
   const shack = shacks({ place, bar, tube, tire, distant });
   const hull = kit((f) => {
     // Taper both ends of the hull, with a raised bow and a rusted waterline.
@@ -106,19 +108,20 @@ export function boneyard(
     }
     f(-13, 8.18, 0, 4, 6, 0.44, blue, cube, 0, 0, 0.36);
   });
-  for (const {
-    kind,
-    x,
-    z,
-    w,
-    d,
-    height: H,
-    style,
-    ramp,
-    yaw,
-    floors,
-    brick,
-  } of city.sites) {
+  for (const site of city.sites) {
+    const {
+      kind,
+      x,
+      z,
+      w,
+      d,
+      height: H,
+      style,
+      ramp,
+      yaw,
+      floors,
+      brick,
+    } = site;
     const color = paint[style],
       a = style % 2 ? 1 : -1;
     if (ramp) {
@@ -226,7 +229,19 @@ export function boneyard(
         floors,
         brick,
       });
+      // Use the same pivot and yaw as the shack and its Rapier collider.
+      const angle = yaw ?? 0,
+        u = -w * 0.44,
+        v = d * 0.5 + 0.44;
+      site.mast = {
+        x: x + u * Math.cos(angle) + v * Math.sin(angle),
+        z: z - u * Math.sin(angle) + v * Math.cos(angle),
+        yaw: angle,
+        y: tiers.mast,
+      };
+      masts.push(site.mast);
       lot(x, z, false, yaw);
+      tube(x + u, tiers.mast / 2, z + v, 0.16, tiers.mast, 0.16, dark);
       for (const [X, Y, Z, W, h, D, c] of tiers) {
         bar(X, Y + h / 2, Z, W, h, D, c);
         bar(X, Y + h, Z, W + 1, 0.22, D + 1, steel);
@@ -238,42 +253,8 @@ export function boneyard(
       lot();
     }
   }
-  for (const b of city.sites) {
-    if (b.kind !== "hut" && b.kind !== "shop") continue;
-    const next = city.sites.find(
-      (c) =>
-        c.x > b.x + 12 &&
-        c.x < b.x + 46 &&
-        Math.abs(c.z - b.z) < 4 &&
-        c.kind === "hut",
-    );
-    if (!next) continue;
-    const span = next.x - b.x;
-    for (let j = 0; j < 3; j++) {
-      const y = 6.35 + j * 0.61;
-      tube(
-        b.x + span * 0.5,
-        y,
-        b.z,
-        0.48,
-        span,
-        0.48,
-        j === 0 ? blue : rust,
-        Math.PI / 2,
-      );
-      for (let k = 1; k < 7; k++)
-        tube(
-          b.x + (span * k) / 7,
-          y,
-          b.z,
-          0.63,
-          0.18,
-          0.63,
-          steel,
-          Math.PI / 2,
-        );
-    }
-  }
+
+  powerLines(masts, city.route, place, kit);
   for (let k = 0; k < 2900; k++) {
     const z = 40 - r() * 1030,
       x = city.route(z) + (r() - 0.5) * 530,
@@ -292,7 +273,7 @@ export function boneyard(
     );
   }
   for (let k = 0; k < 100; k++) {
-    const x = (k % 2 ? 1 : -1) * (278 + r() * 45),
+    const x = (k % 2 ? 1 : -1) * (360 + r() * 5),
       z = 50 - r() * 1010,
       h = 16 + r() * 56;
     tube(x, h * 0.5, z, 8, h, 8, pick(paint));
@@ -301,7 +282,7 @@ export function boneyard(
     tube(x, h + 7, z, 3.2, 0.6, 3.2, rust);
   }
   for (let k = 0; k < 350; k++) {
-    const x = (k % 2 ? 1 : -1) * (330 + r() * 220),
+    const x = (k % 2 ? 1 : -1) * (442 + r() * 220),
       z = 130 - r() * 1200;
     place(
       gem,
