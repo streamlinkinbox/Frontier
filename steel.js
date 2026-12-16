@@ -87,6 +87,32 @@ const cube = new T.BoxGeometry(),
     transparent: true,
     opacity: 0.54,
   });
+const cast = new T.BoxGeometry(),
+  cement = new T.MeshStandardMaterial({ roughness: 0.93 });
+cement.onBeforeCompile = (s) => {
+  s.vertexShader =
+    "varying vec3 formP;\n" +
+    s.vertexShader.replace(
+      "#include <begin_vertex>",
+      `#include <begin_vertex>
+ formP=(instanceMatrix*vec4(position,1.)).xyz;`,
+    );
+  s.fragmentShader =
+    `varying vec3 formP;
+ float grit(vec2 q){vec3 a=fract(q.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
+ float stain(vec2 p){vec2 i=floor(p),a=fract(p);a=a*a*(3.-2.*a);return mix(mix(grit(i),grit(i+vec2(1,0)),a.x),mix(grit(i+vec2(0,1)),grit(i+1.),a.x),a.y);}
+ ` +
+    s.fragmentShader.replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+ vec2 p=abs(normalize(cross(dFdx(formP),dFdy(formP))).y)>.8?formP.xz:vec2(formP.x+formP.z,formP.y+.13*formP.z);
+ vec2 panel=p/vec2(2.44,1.22);vec2 f=fract(panel);vec2 border=min(f,1.-f)/max(fwidth(panel),vec2(.001));
+ float variation=.57+.26*stain(p*.68)+.17*stain(p*5.)+.15*stain(p*39.)+.12*grit(floor(panel))+.09*stain(p*vec2(16.,.63));
+ float seam=1.-smoothstep(.15,1.,min(border.x,border.y));
+ float ties=1.-smoothstep(.012,.025+length(fwidth(p)),length((fract(panel*2.)-.5)*vec2(1.22,.61)));
+ diffuseColor.rgb*=variation*(1.-.15*seam-.36*ties);`,
+    );
+};
 function block(x, y, z, w, h, d, c, rot = 0, g = cube) {
   obj.position.set(x, y, z);
   obj.rotation.set(0, 0, rot);
@@ -126,7 +152,7 @@ function line(m, a, b) {
   m.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize());
 }
 function tower(x, y, z, w, d, n, zone, i, j, high, hole) {
-  let steelwork = zone === 0 || zone === 3,
+  let steelwork = !j && (zone === 0 || zone === 3),
     c = steelwork ? iron : 0x888981,
     top = y + 6,
     deep = y - n * 6;
@@ -171,6 +197,8 @@ function tower(x, y, z, w, d, n, zone, i, j, high, hole) {
         0.52,
         d,
         new T.Color(floor).multiplyScalar(0.76 + r() * 0.25),
+        0,
+        cast,
       );
     for (let s of [-1, 1]) {
       block(x, h - 0.66, z + s * (d / 2 - 0.55), w, 0.36, 0.38, c);
@@ -182,6 +210,19 @@ function tower(x, y, z, w, d, n, zone, i, j, high, hole) {
         }
         block(0, h + 5.12, face, 86, 0.42, 0.57, iron);
         continue;
+      }
+      if (!j && k > 5) {
+        block(
+          x,
+          h + 2.6,
+          z + s * (d / 2 - 6),
+          w * 0.98,
+          5.2,
+          0.5,
+          0x716d66,
+          0,
+          cast,
+        );
       }
       if ((zone === 2 || (zone === 0 && k > 5)) && k > 0 && r() > 0.18) {
         block(x, h + 2.65, z + s * (d / 2 - 0.6), w * 0.97, 5.26, 0.12, glass);
@@ -257,7 +298,17 @@ function tower(x, y, z, w, d, n, zone, i, j, high, hole) {
     for (let k = 1; k <= high; k++) {
       const cut =
         j && k === high && (i + seed + (j > 0 ? 1 : 0)) % 3 !== 0 ? 18 : 0;
-      block(x - (j * cut) / 2, y + k * 6 - 0.25, z, w - cut, 0.5, 43, floor);
+      block(
+        x - (j * cut) / 2,
+        y + k * 6 - 0.25,
+        z,
+        w - cut,
+        0.5,
+        43,
+        floor,
+        0,
+        cast,
+      );
       for (let a = -2; a <= 2; a++)
         for (let b = -1; b <= 1; b++)
           block(
@@ -291,10 +342,28 @@ function tower(x, y, z, w, d, n, zone, i, j, high, hole) {
         tube,
       );
 }
+const girder = (a, b, size, color) => {
+  const u = V(...a),
+    v = V(...b),
+    delta = v.clone().sub(u),
+    mid = u.add(v).multiplyScalar(0.5);
+  const rotation = new T.Quaternion().setFromUnitVectors(
+    V(0, 1, 0),
+    delta.normalize(),
+  );
+  obj.position.copy(mid);
+  obj.quaternion.copy(rotation);
+  obj.scale.set(size, V(...a).distanceTo(v), size);
+  obj.updateMatrix();
+  const key = "crane" + Math.floor(mid.z / 140);
+  if (!batches.has(key)) batches.set(key, { g: cube, list: [] });
+  batches.get(key).list.push([obj.matrix.clone(), new T.Color(color)]);
+};
+
 function crane(x, y, z, i) {
   let X = x + (x > 0 ? 30 : -30),
     s = x > 0 ? -1 : 1,
-    h = y + 39,
+    h = y + 68,
     C = i % 3 ? gold : rust;
   for (const a of [-1, 1])
     for (const b of [-1, 1])
@@ -305,30 +374,79 @@ function crane(x, y, z, i) {
       block(X, k + 2, z + a * 1.7, 0.18, 5.25, 0.18, C, a * 0.705);
       block(X + a * 1.7, k, z, 0.18, 0.18, 3.6, C);
     }
-  for (let k = -4; k <= 15; k++) {
-    let u = X + s * k * 4;
-    for (const a of [-1, 1]) {
-      block(u, h, z + a * 1.3, 4.1, 0.22, 0.22, C);
-      block(u, h + 1, z + a * 1.3, 0.16, 4.48, 0.16, C, a * 1.107);
+  for (const a of [-1, 1]) {
+    for (let t = Math.max(0, h - 96); t < h; t += 4)
+      girder(
+        [X + 1.7 * a, t, z - 1.7 * a],
+        [X + 1.7 * a, t + 4, z + 1.7 * a],
+        0.157,
+        C,
+      );
+    for (let k = -4; k <= 15; k++) {
+      const U = X + s * k * 4;
+      block(U, h, z + a * 1.34, 4.06, 0.23, 0.21, C);
+      for (const b of [-1, 1])
+        girder([U + b * 2, h, z + a * 1.34], [U, h + 2.65, z], 0.14, C);
+      block(U, h + 2.65, z, 4, 0.2, 0.19, C);
+      block(U, h - 0.03, z, 0.1, 0.15, 2.8, C);
+      if (k < 1) {
+        block(U, h + 1.09, z + a * 1.52, 4.02, 0.055, 0.056, gray);
+        block(U, h + 0.57, z + a * 1.52, 0.065, 1.17, 0.065, gray);
+      }
     }
-    block(u, h + 2, z, 4.1, 0.25, 0.25, C);
+    girder([X - 1.53, h, z + a * 1.25], [X, h + 12, z + a * 0.38], 0.28, C);
+    girder([X + 1.53, h, z + a * 1.25], [X, h + 12, z + a * 0.38], 0.28, C);
+    for (const L of [-15, 29, 57])
+      girder(
+        [X, h + 11.84, z + a * 0.38],
+        [X + s * L, h + 2.66, z + a * 0.16],
+        0.073,
+        iron,
+      );
+    for (let k = 0; k < 9; k++)
+      block(
+        X,
+        h + k * 1.23,
+        z + a * (1.17 - k * 0.081),
+        3.14 - k * 0.321,
+        0.1,
+        0.1,
+        C,
+      );
   }
-  block(X, h + 6, z, 0.64, 12, 0.67, C);
-  for (const l of [-14, 26, 57])
-    block(
-      X + (s * l) / 2,
-      h + 7,
-      z,
-      0.11,
-      Math.hypot(l, 10),
-      0.11,
-      iron,
-      Math.atan2(s * l, 10),
-    );
+  for (const Y of [h - 8, h - 2]) {
+    block(X, Y, z, 5.44, 0.22, 5.44, gray);
+    for (const a of [-1, 1]) {
+      for (const H of [0.55, 1.08]) {
+        block(X, Y + H, z + a * 2.66, 5.4, 0.063, 0.063, C);
+        block(X + a * 2.66, Y + H, z, 0.063, 0.063, 5.4, C);
+      }
+      for (let k = -2; k <= 2; k++) {
+        block(X + k * 1.3, Y + 0.55, z + a * 2.66, 0.063, 1.12, 0.063, C);
+        block(X + a * 2.66, Y + 0.55, z + k * 1.3, 0.063, 1.12, 0.063, C);
+      }
+    }
+  }
+  block(X, h - 1, z, 4.6, 1.27, 4.6, C, 0, tube);
   for (let k = 0; k < 5; k++)
-    block(X - s * (11 + k * 1.3), h - 1, z, 1.22, 3, 3, gray);
-  block(X + s * 3, h - 1.6, z, 3, 2.9, 3, white);
-  block(X + s * 3, h - 1.3, z, 3.1, 1.6, 3.1, glass);
+    block(
+      X - s * (11 + k * 1.33),
+      h - 1.16,
+      z,
+      1.26,
+      3.55,
+      3.28,
+      0xa8a39b,
+      0,
+      cast,
+    );
+  const cab = X + s * 3.7;
+  block(cab, h - 1.67, z, 2.78, 2.94, 2.36, 0x24414b);
+  for (const a of [-1, 1]) {
+    block(cab, h - 1.7 + a * 1.49, z, 3.01, 0.23, 2.63, C);
+    for (let k = -1; k <= 1; k++)
+      block(cab + k * 1.36, h - 1.61, z + 1.19 * a, 0.11, 3, 0.11, iron);
+  }
   const cargo = group(),
     trolley = group(),
     ropes = [];
@@ -749,6 +867,81 @@ function build(type, ...a) {
         for (let i = -2; i <= 2; i++)
           for (const t of [-41, 0, 41])
             block(i * 17.1, y + 1.6, z + t, 1.17, 0.79, 1.18, paint);
+      break;
+    }
+    case "placing": {
+      const base = x - w * 18,
+        Z = z - 15,
+        red = 0xcb3823;
+      block(base, y + 1.75, Z, 1.3, 3.5, 1.3, iron, 0, tube);
+      for (const h of [0.2, 3.4])
+        block(base, y + h, Z, 2.33, 0.42, 2.33, gold, 0, tube);
+      const nodes = [
+        [base, y + 4, Z],
+        [base + w * 8, y + 14, Z],
+        [base + w * 19, y + 10, Z + 2],
+        [base + w * 11, y + 7, Z + 3],
+        [base + w * 24, y + 5, Z + 4],
+      ];
+      nodes.forEach(([X, Y, D], i) => {
+        block(X, Y, D, 1, 0.91, 1.21, red, 0, trim);
+        block(X, Y, D, 0.59, 0.59, 1.43, iron, 0, barZ);
+        if (!i) return;
+        const [A, B, C] = nodes[i - 1];
+        girder([A, B, C], [X, Y, D], 0.68 - i * 0.07, red);
+        girder([A, B, C - 0.55], [X, Y, D - 0.55], 0.16, white);
+        girder(
+          [A, B - 0.76, C],
+          [(A + X) * 0.5, (B + Y) * 0.5, (C + D) * 0.5],
+          0.23,
+          iron,
+        );
+      });
+      const [X, Y, D] = nodes.at(-1);
+      block(X, Y - 2, D, 0.23, 4, 0.23, black, 0, tube);
+      break;
+    }
+    case "cast":
+      return block(x, y, z, w, h, d, c, 0, cast);
+    case "starter": {
+      for (const a of [-1, 1])
+        for (const b of [-1, 0, 1])
+          block(
+            x + 0.34 * a,
+            y + 0.98,
+            z + b * 0.32,
+            0.043,
+            2 + w,
+            0.043,
+            0x6b4737,
+            0,
+            tube,
+          );
+      for (let k = 0; k < 7; k++)
+        for (const a of [-1, 1]) {
+          block(x + a * 0.38, y + k * 0.28, z, 0.032, 0.032, 0.78, iron);
+          block(x, y + k * 0.28, z + a * 0.38, 0.78, 0.032, 0.032, iron);
+        }
+      break;
+    }
+    case "guard": {
+      for (const a of [-1, 1])
+        block(x + a * w * 0.35, y + 1.12, z, 0.076, 1.05, 0.076, rust);
+      for (let k = 0; k < 2; k++)
+        block(x, y + 1.1 + 0.48 * k, z, w, 0.086, 0.076, 0xab7950);
+      break;
+    }
+    case "shores": {
+      for (const a of [-1, 1]) {
+        const X = x + a * w * 0.31;
+        block(X, y + 2.65, z, 0.115, 5.3, 0.115, 0xd48327, 0, tube);
+        block(X, y + 1.46, z, 0.166, 2.9, 0.166, rust, 0, tube);
+        block(X, y + 2.81, z, 0.228, 0.18, 0.228, gray, 0, tube);
+        block(X, y + 0.08, z, 0.44, 0.16, 0.42, iron);
+        block(X, y + 5.14, z, 0.39, 0.34, 0.42, 0x825133);
+      }
+      for (let k = -2; k <= 2; k++)
+        block(x + (k * w) / 5, y + 5.36, z, 0.165, 0.24, 6.6, 0x98633f);
       break;
     }
     case "portal": {
@@ -1322,7 +1515,7 @@ steel(seed, draw).then((sim) => {
   for (const { g, list } of batches.values()) {
     const m = new T.InstancedMesh(
       g,
-      g.attributes.color ? fitting : mat,
+      g === cast ? cement : g.attributes.color ? fitting : mat,
       list.length,
     );
     list.forEach(([matrix, color], i) => {
@@ -1345,7 +1538,11 @@ steel(seed, draw).then((sim) => {
   const sky = new Sky();
   sky.scale.setScalar(1600);
   sky.material.uniforms.sunPosition.value.copy(sun.position).normalize();
-  sky.material.uniforms.cloudCoverage.value = 0.36;
+  sky.material.fragmentShader = sky.material.fragmentShader.replace(
+    "gl_FragColor = vec4( texColor, 1.0 );",
+    `gl_FragColor=vec4(mix(vec3(.79,.845,.9),vec3(.09,.29,.63),smoothstep(0.,.87,direction.y))+.08*texColor/(texColor+1.),1.);`,
+  );
+  sky.material.uniforms.cloudCoverage.value = 0.12;
   sky.material.uniforms.turbidity.value = 4;
   scene.add(sky);
   const keys = new Set(),
@@ -1363,7 +1560,15 @@ steel(seed, draw).then((sim) => {
   }
   let edgeIndex = 0,
     manual = false;
-  visit(0);
+  function survey(index) {
+    manual = false;
+    follow = -1;
+    const m = sim.machines[index % sim.machines.length],
+      side = Math.sign(m.x);
+    cam.position.set(side * 96, m.y + 8, m.z - 53);
+    cam.lookAt(side * 61, m.y + 34, m.z + 4);
+  }
+  survey(0);
   onkeydown = (e) => {
     keys.add(e.code);
     if (e.repeat) return;
@@ -1394,6 +1599,7 @@ steel(seed, draw).then((sim) => {
         cam.lookAt(X, 361, -11);
       }
     }
+    if (e.key === "f") survey(edgeIndex++);
     if (e.key === "p") {
       follow = -1;
       manual = false;
@@ -1507,7 +1713,7 @@ steel(seed, draw).then((sim) => {
       z,
     } of sim.machines) {
       sync(cargo, B);
-      trolley.position.set(A.translation().x, y + 38.4, z);
+      trolley.position.set(A.translation().x, y + 67.4, z);
       ropes.forEach((m, i) =>
         line(
           m,

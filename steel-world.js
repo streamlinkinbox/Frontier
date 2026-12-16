@@ -1,3 +1,4 @@
+import { frame } from "./formwork.js";
 import R from "@dimforge/rapier3d-compat";
 import { Vector3 as V, Quaternion as Q } from "three";
 import { createRng } from "./rock2/SpatialNoise3D.js";
@@ -164,6 +165,18 @@ export async function steel(seed, draw = () => {}) {
       if (j) {
         const Y = y + 6 * extra,
           X = x - j * 7;
+        frame({
+          x,
+          y,
+          z,
+          width,
+          levels: extra,
+          side: j,
+          index: i,
+          seed,
+          box,
+          draw,
+        });
         row.plant = { x: X, y: Y, z };
         draw("plant", X, Y, z, extra, i % 2);
         for (const a of [-1, 1])
