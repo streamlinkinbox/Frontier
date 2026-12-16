@@ -23,6 +23,7 @@ export default {
         "gate.html",
         "mine.html",
         "candy.html",
+        "research.html", "moon.html",
         "specimens-view.html",
       ],
     },

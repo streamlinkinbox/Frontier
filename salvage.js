@@ -19,6 +19,10 @@ export function district(seed, obstacle) {
   function add(kind, x, z, w, d) {
     const height = 5 + Math.floor(r() * 4) * 3.4;
     sites.push({ kind, x, z, w, d, height, style: Math.floor(r() * 7) });
+    if (kind === "air" && sites.at(-1).style % 2) {
+      sites.at(-1).ramp = true;
+      return;
+    }
     if (kind === "arcade") {
       for (const a of [-1, 1])
         obstacle(x + a * (w / 2 - 0.35), 2.6, z, 0.7, 5.2, d, "salvage");

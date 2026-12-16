@@ -1,0 +1,47 @@
+const c = require("@sparticuz/chromium");
+(async () => {
+  const b = await require("playwright").chromium.launch({
+    args: c.args,
+    executablePath: await c.executablePath(),
+  });
+  try {
+    for (const [port, name] of [
+      [5199, "helios"],
+      [5200, "selene"],
+    ]) {
+      const p = await b.newPage({ viewport: { width: 960, height: 600 } }),
+        errors = [];
+      p.on("pageerror", (e) => {
+        errors.push(e.message);
+        console.log(e.message);
+      });
+      p.on("console", (m) => {
+        if (m.type() === "error") {
+          errors.push(m.text());
+          console.log(m.text().slice(0, 600));
+        }
+      });
+      await p.route("**/horizon.js*", async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({
+          response,
+          body: (await response.text()).replace(
+            "renderer.setAnimationLoop(render);",
+            "window.advance=n=>{while(n--)s.step();render(last+17);return s.cars.map(c=>c.finish)};advance(0)",
+          ),
+        });
+      });
+      await p.goto(`http://localhost:${port}/?seed=74`);
+      await p.waitForFunction(() => window.advance);
+      for (const key of ["0", "6", "7", "8", "9"]) {
+        await p.keyboard.press(key);
+        await p.evaluate(() => advance(2));
+        await p.screenshot({ path: `${name}${key}.jpg` });
+      }
+      console.log(name, await p.evaluate(() => advance(6300)));
+      if (errors.length) throw Error(errors[0]);
+    }
+  } finally {
+    await b.close();
+  }
+})();

@@ -727,6 +727,16 @@ yard(seed, theme).then((s) => {
   let storefront = 0,
     haulView = 0;
   onkeydown = (e) => {
+    if (!theme && e.code === "KeyP" && !e.repeat) {
+      const ramps = s.city.sites.filter((b) => b.ramp);
+      if (ramps.length) {
+        manual = false;
+        follow = -1;
+        const b = ramps[storefront++ % ramps.length];
+        cam.position.set(b.x - 24, 2, b.z + 1);
+        cam.lookAt(b.x, 4, b.z);
+      }
+    }
     if (!theme && "6789".includes(e.key) && !e.repeat) {
       manual = false;
       follow = -1;

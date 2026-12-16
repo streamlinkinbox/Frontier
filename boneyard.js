@@ -1,3 +1,4 @@
+import * as T from "three";
 export function boneyard(
   city,
   {
@@ -88,9 +89,42 @@ export function boneyard(
       f(4 + j * 8, 12, 0, 7.5, 0.24, 11.2, rust);
     }
   });
-  for (const { kind, x, z, w, d, height: H, style } of city.sites) {
+  const tunnel = kit((f) => {
+    const skin = new T.CylinderGeometry(3.72, 3.72, 32, 40, 1, true);
+    f(0, 1.68, 0, 1, 1, 1, ivory, skin, 0, 0, Math.PI / 2);
+    f(0, 1.68, 0, -0.989, 1, 0.989, steel, skin, 0, 0, Math.PI / 2);
+    f(0, -0.11, 0, 32, 0.22, 6, steel);
+    for (let i = -15; i <= 15; i += 2) {
+      f(
+        i,
+        1.68,
+        0,
+        7.48,
+        0.14,
+        7.48,
+        rust,
+        new T.CylinderGeometry(0.5, 0.5, 1, 32, 1, true),
+        0,
+        0,
+        Math.PI / 2,
+      );
+    }
+    for (const a of [-1, 1]) {
+      for (let j = -14; j <= 14; j++)
+        f(j, 2.64, a * 3.61, 0.53, 0.78, 0.16, dark);
+      f(0, 0.08, a * 2.87, 32, 0.13, 0.16, 0xe5ad44);
+      f(-1, 0.4, a * 9.55, 5, 0.35, 12, ivory, cube, 0, -a * 0.24);
+      f(-13, 2, a * 6.8, 3, 0.24, 6.4, steel);
+    }
+    f(-13, 8.18, 0, 4, 6, 0.44, blue, cube, 0, 0, 0.36);
+  });
+  for (const { kind, x, z, w, d, height: H, style, ramp } of city.sites) {
     const color = paint[style],
       a = style % 2 ? 1 : -1;
+    if (ramp) {
+      place(tunnel, x, 2.74, z, 1, 1, 1, 0xffffff, 0.173);
+      continue;
+    }
     if (kind === "shop") {
       const y = 4 + style * 1.28;
       bar(x, y / 2, z, w, y, d, color);

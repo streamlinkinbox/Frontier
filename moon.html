@@ -1,0 +1,76 @@
+<!doctype html><meta charset="utf-8" /><meta
+  name="viewport"
+  content="width=device-width,initial-scale=1"
+/><title>Frontier · Selene</title>
+<style>
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: #050811;
+    color: white;
+    font: 600 11px/1.8 monospace;
+    letter-spacing: 1px;
+    text-shadow: 0 2px 6px #000;
+  }
+  canvas {
+    display: block;
+  }
+  header,
+  aside,
+  footer {
+    position: absolute;
+    pointer-events: none;
+  }
+  header {
+    left: 4%;
+    top: 6%;
+  }
+  h1 {
+    font: 900 clamp(25px, 4vw, 56px)/1 Arial;
+    letter-spacing: -2px;
+    margin: 6px 0 10px;
+  }
+  aside {
+    text-align: right;
+    right: 4%;
+    top: 6%;
+  }
+  footer {
+    bottom: 4%;
+    left: 4%;
+    max-width: 91%;
+    font-size: 10px;
+  }
+  b {
+    color: #ffcc76;
+  }
+  #shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      #08142366,
+      transparent 23%,
+      transparent 72%,
+      #061020aa
+    );
+    pointer-events: none;
+  }
+</style>
+<body data-world="moon">
+  <div id="shade"></div>
+  <header>
+    FRONTIER　 /　 20
+    <h1>SELENE</h1>
+    <span></span>
+  </header>
+  <aside></aside>
+  <footer>
+    <b>V</b> DRIVE　 WASD STEER　 <b>SHIFT THRUST</b>　 1–5 FOLLOW　 0 FREE ·
+    DRAG + WASD QE　 [ ] DISTRICTS　 6–9 LANDMARKS · P DISHES<br />SPACE PAUSE　 ENTER
+    REPLAY　 R NEW SEED　 ·　 CROSS SIX AMBER GATES
+  </footer>
+  <script type="module" src="/horizon.js"></script>
+</body>

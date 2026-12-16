@@ -35,6 +35,24 @@ export async function yard(seed, theme = "") {
     fixed.push({ x, y, z, w, h, d, kind });
   }
   const city = theme ? null : district(seed, obstacle);
+  for (const site of city?.sites ?? [])
+    if (site.ramp) {
+      const angle = 0.173,
+        q = new Quaternion().setFromAxisAngle(V(0, 0, 1), angle);
+      for (const sign of [-1, 0, 1]) {
+        const local = V(0, sign ? 2.4 : -0.11, sign * 3.05).applyQuaternion(q);
+        collider(
+          ground,
+          32,
+          sign ? 4.8 : 0.22,
+          sign ? 0.32 : 6,
+          0,
+          site.x + local.x,
+          2.74 + local.y,
+          site.z + local.z,
+        ).setRotationWrtParent(q);
+      }
+    }
   collider(ground, theme ? 230 : 780, 2, 1180, 0, 0, -1, -450);
   for (const side of [-1, 1]) {
     obstacle(side * (theme ? 94 : 369), 3, -450, 2, 6, 1040, "wall");
@@ -523,7 +541,14 @@ export async function yard(seed, theme = "") {
         continue;
       }
       if (stepId % 12 === o.i) plan(o);
-      if (p.y > (city ? 2.9 : 1.17)) continue;
+      const ramp =
+        manual &&
+        city &&
+        city.sites.find(
+          (b) => b.ramp && abs(p.x - b.x) < 16 && abs(p.z - b.z) < 3.1,
+        );
+      if (p.y > (ramp ? 4.15 + (p.x - ramp.x) * 0.175 : city ? 2.9 : 1.17))
+        continue;
       const up = V(0, 1, 0).applyQuaternion(B.rotation());
       if (city)
         B.applyTorqueImpulse(
