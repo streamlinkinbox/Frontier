@@ -59,6 +59,10 @@ const c = require("@sparticuz/chromium");
         await p.screenshot({ path: "shuttle-runway.jpg" });
         await p.keyboard.press("g");
         await p.screenshot({ path: "shuttle-gantry.jpg" });
+        for (let i = 0; i < 3; i++) {
+          await p.keyboard.press("f");
+          await p.screenshot({ path: `shuttle-mast${i}.jpg` });
+        }
         for (const key of ["m", "p", "h", "d"]) {
           await p.keyboard.press(key);
           await p.screenshot({ path: `shuttle-${key}.jpg` });

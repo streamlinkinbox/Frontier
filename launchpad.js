@@ -1,3 +1,4 @@
+import { communications } from "./communications.js";
 import { tracking } from "./tracking.js";
 import { approach } from "./approach.js";
 import { yard } from "./pad-yard.js";
@@ -374,6 +375,7 @@ export function launchpad(scene, sun) {
   yard(props);
   approach(props);
   tracking(props);
+  communications(props);
   pad.userData.track(sun.position);
   pad.userData.setDusk = (on) => {
     pad.userData.switchLamps(on);

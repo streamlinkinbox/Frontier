@@ -1,3 +1,5 @@
+import { masts } from "./communications.js";
+let towerIndex = -1;
 import { launchpad } from "./launchpad.js";
 import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import * as T from "three";
@@ -572,6 +574,19 @@ for (const side of [-1, 1]) {
 bell(0, 511, 93, 1);
 window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
+  if (e.code === "KeyF") {
+    controls.reset();
+    towerIndex = (towerIndex + 1) % masts.length;
+    const [x, y, z, h] = masts[towerIndex];
+    const height = y + h - (towerIndex === 2 ? 110 : 62);
+    controls.target.set(x, height, z);
+    camera.position.set(x + 18, height - 36, z + 352);
+    camera.zoom = towerIndex === 2 ? 0.68 : 1.04;
+    camera.updateProjectionMatrix();
+    controls.update();
+    draw();
+    return;
+  }
   if (e.code === "KeyM") {
     controls.reset();
     controls.target.set(-2150, -200, 1180);
