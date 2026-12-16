@@ -403,12 +403,17 @@ function bend() {
     p[i + 1] = profile[j + 1] + x * profile[j + 3] + h * profile[j + 2];
   }
   g.attributes.position.needsUpdate = true;
-  const failures = s.nodes.filter((n) => n.free).length;
+  const failures =
+    s.nodes.filter((n) => n.free).length * 1000 +
+    s.nodes.filter((n) => n.damage > 0.65).length +
+    s.broken * 1000000;
   if (failures !== breaks) {
     breaks = failures;
     let k = 0;
     for (let i = 0; i < ranges.length; i++) {
       const station = ranges[i];
+      const X = (xyz[indices[i * 6] * 3] + xyz[indices[i * 6 + 1] * 3]) / 2;
+      if (s.fracture(station + 0.5, X)) continue;
       if (s.gap(station - 2) !== s.gap(station + 2)) continue;
       for (let j = 0; j < 6; j++) g.index.array[k++] = indices[i * 6 + j];
     }
@@ -416,11 +421,100 @@ function bend() {
     g.index.needsUpdate = true;
   }
 }
+const lamp = new T.MeshBasicMaterial({ color: 0xffe4ac }),
+  beacon = new T.MeshBasicMaterial({ color: 0xff9900 });
+const coneForm = new T.CylinderGeometry(0.075, 0.32, 0.92, 12);
+const labels = new Map();
+function sign(group, text, y, w, h) {
+  if (!labels.has(text)) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 192;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ff8919";
+    ctx.fillRect(0, 0, 512, 192);
+    ctx.lineWidth = 9;
+    ctx.strokeRect(9, 9, 494, 174);
+    ctx.fillStyle = "#191818";
+    ctx.font = "bold 72px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText(text, 256, 120, 461);
+    const map = new T.CanvasTexture(canvas);
+    map.colorSpace = T.SRGBColorSpace;
+    labels.set(text, new T.MeshBasicMaterial({ map }));
+  }
+  const m = new T.Mesh(new T.PlaneGeometry(w, h), labels.get(text));
+  m.position.set(0, y, 0.14);
+  group.add(m);
+}
+for (const b of s.works) {
+  const g = (b.group = new T.Group());
+  scene.add(g);
+  const part = (...args) => piece(g, ...args);
+  if (b.kind === "cone") {
+    part(0, 0.055, 0, 0.72, 0.11, 0.72, coal);
+    part(0, 0.54, 0, 1, 1, 1, amber, coneForm);
+    part(0, 0.56, 0, 0.41, 0.14, 0.41, ivory, tube);
+  }
+  if (b.kind === "block") {
+    part(0, 0.5, 0, 3.2, 0.94, 0.71, 0xec511d, round);
+    part(0, 0.15, 0, 3.38, 0.3, 0.92, steel);
+    for (let k = -2; k <= 2; k++)
+      part(k * 0.59, 0.64, 0, 0.27, 0.57, 0.74, ivory, unit, -0.4);
+  }
+  if (b.kind === "compressor") {
+    part(0, 1, 0, 2.2, 1.29, 3.6, amber, round);
+    part(0, 0.49, 0, 2.25, 0.3, 4, steel);
+    for (const a of [-1, 1]) {
+      part(a * 1.11, 0.44, 0, 0.9, 0.31, 0.9, coal, tube, PI / 2);
+      part(a * 1.28, 0.44, 0, 0.49, 0.07, 0.49, steel, tube, PI / 2);
+    }
+    for (let j = 0; j < 6; j++)
+      part(0, 0.82 + j * 0.11, 1.81, 1.72, 0.055, 0.04, coal);
+    part(0.58, 1.96, -1, 0.17, 0.9, 0.17, steel, tube);
+  }
+  if (b.kind === "board" || b.kind === "mast") {
+    const high = b.kind === "mast";
+    for (const a of [-1, 1]) {
+      part(a * 0.74, 0.09, 0, 0.27, 0.18, 1.45, steel);
+      part(a * 0.74, 0.94, 0, 0.11, 1.84, 0.1, steel);
+    }
+    part(0, 0.31, 0, 1.65, 0.18, 0.26, steel);
+    if (high) {
+      part(0, 2.5, 0, 0.17, 4.8, 0.17, steel);
+      part(0, 4.7, 0, 2, 0.12, 0.2, steel);
+      for (const a of [-1, 1])
+        part(a * 0.65, 4.9, 0, 0.89, 0.59, 0.38, ivory).material = lamp;
+    } else {
+      part(0, 1.82, 0, 3.5, 1.38, 0.22, coal);
+      sign(g, "ROAD WORK", 1.82, 3.43, 1.29);
+      part(0, 2.66, 0, 0.31, 0.31, 0.31, amber, tube).material = beacon;
+    }
+  }
+}
+function repairs() {
+  beacon.color.setHex(sin(s.time * 8) > 0 ? 0xffbf16 : 0x954118);
+  for (const b of s.works) {
+    const g = b.group;
+    g.visible = b.drop < 4;
+    if (!g.visible) continue;
+    if (!b.drop) g.position.set(...s.point(b.s, b.x, b.h));
+    else
+      g.position.set(
+        b.origin[0] + b.vx * b.drop,
+        b.origin[1] - 4.905 * b.drop * b.drop,
+        b.origin[2] - b.vs * b.drop,
+      );
+    g.rotation.set(-b.tip - b.drop, b.yaw, s.sample(b.s, "roll"), "ZXY");
+  }
+}
+const lights = new T.InstancedMesh(unit, lamp, 300),
+  cracks = new T.InstancedMesh(unit, material(coal), 6200);
 const ropes = new T.InstancedMesh(tube, material(red), 6500),
-  plates = new T.InstancedMesh(unit, material(dark), 4000),
+  plates = new T.InstancedMesh(unit, material(dark), 6200),
   pins = new T.InstancedMesh(tube, material(0x99351f), 6500),
-  frames = new T.InstancedMesh(unit, material(red), 6400);
-for (const m of [ropes, frames, plates, pins]) {
+  frames = new T.InstancedMesh(unit, material(red), 9500);
+for (const m of [ropes, frames, plates, pins, lights, cracks]) {
   scene.add(m);
   m.castShadow = true;
   m.frustumCulled = false;
@@ -433,6 +527,7 @@ function spanBar(m, a, b, w, d = w) {
   m.setMatrixAt(m.count++, dummy.matrix);
 }
 function cables() {
+  lights.count = cracks.count = 0;
   ropes.count = frames.count = pins.count = plates.count = 0;
   for (const side of [-1, 1]) {
     const main = [];
@@ -447,6 +542,24 @@ function cables() {
       main.push(top);
       if (n.fixed) continue;
       const base = v(...s.point(i * ds, side * 17.84, 1.1));
+      if (c.cut && !n.free) {
+        // Fractures radiate from the hanger socket into each deck.
+        for (const h of [-4.2, 4.2]) {
+          let last = v(...s.point(i * ds, side * 17.98, h + 0.049));
+          for (let j = 1; j <= 10; j++) {
+            const reach = j * min(0.58, 0.19 + n.damage * 0.59),
+              next = v(
+                ...s.point(
+                  i * ds + sin(i + j * 12.1) * 0.52 + sin(j * 7) * 0.29,
+                  side * (18 - reach),
+                  h + 0.049,
+                ),
+              );
+            spanBar(cracks, last, next, 0.08 + n.damage * 0.18);
+            last = next;
+          }
+        }
+      }
       if (c.cut) {
         const swing = Math.exp(-c.age * 0.34);
         base.copy(top);
@@ -539,6 +652,24 @@ function cables() {
       if (i % 32 === 0)
         spanBar(frames, pt(a * 17.89, 5), pt(a * 17.89, 8), 0.16);
     }
+    // Floor beams and lateral bracing below the upper slab. Keep ramp slots clear.
+    const slot = s.sections.some((r) => i + 8 >= r.start && i <= r.end);
+    for (const a of [-1, 1]) {
+      const inner = slot ? 6.22 : 0;
+      spanBar(frames, pt(a * inner, 2.95), pt(a * 17.85, 2.95), 0.65, 0.39);
+      spanBar(plates, pt(a * inner, 2.61), pt(a * 17.85, 2.61), 0.13, 0.61);
+      if (i < length && s.gap(i) === s.gap(i + 8)) {
+        const end = (x, y) => v(...s.point(i + 8, x, y));
+        spanBar(frames, pt(a * inner, 2.43), end(a * 17.8, 2.43), 0.19, 0.19);
+        spanBar(frames, pt(a * 17.8, 2.43), end(a * inner, 2.43), 0.19, 0.19);
+      }
+      if (i % 40 === 0) {
+        spanBar(lights, pt(a * 11, 2.46), pt(a * 14, 2.46), 0.11, 0.33);
+        spanBar(plates, pt(a * 17.6, 5), pt(a * 17.6, 13), 0.2);
+        spanBar(plates, pt(a * 17.6, 13), pt(a * 14, 13.65), 0.17);
+        spanBar(lights, pt(a * 14, 13.56), pt(a * 12.45, 13.56), 0.2, 0.56);
+      }
+    }
     for (let l = 1; l <= 4; l++) {
       const h = s.route(i, l);
       if (abs(h) >= 4.2) continue;
@@ -553,6 +684,7 @@ function cables() {
         );
     }
   }
+  lights.instanceMatrix.needsUpdate = cracks.instanceMatrix.needsUpdate = true;
   pins.instanceMatrix.needsUpdate = plates.instanceMatrix.needsUpdate = true;
   ropes.instanceMatrix.needsUpdate = frames.instanceMatrix.needsUpdate = true;
 }
@@ -663,6 +795,11 @@ onkeydown = (e) => {
   if (e.code === "Space") run = !run;
   if (e.code === "KeyL") weather.strike(s.time);
   if (e.code === "KeyM") weather.mute();
+  if (e.code === "KeyB") {
+    follow = -1;
+    cam.position.set(-4, -1, 943);
+    cam.lookAt(-9, -2, 912);
+  }
   if (e.code === "KeyG") s.gust();
   if (e.code === "KeyT") slow = !slow;
   if (/^[1-5]$/.test(e.key)) follow = +e.key - 1;
@@ -686,6 +823,7 @@ function render(now) {
     carry -= dt;
   }
   bend();
+  repairs();
   cables();
   for (const o of s.all) {
     if (!o.pos) continue;

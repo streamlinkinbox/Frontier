@@ -44,3 +44,14 @@ for (const seed of [74, 102, 17]) {
   for (let k = 0; k < 120; k++) s.step();
   assert.deepEqual([n.x, n.y, n.roll], pose);
 }
+{
+  const s = span(74),
+    node = s.nodes[65];
+  node.damage = 0.72;
+  node.cables[0].cut = true;
+  assert(s.fracture(1040, -15));
+  assert(!s.fracture(1040, 15));
+  assert(!s.fracture(1040, -9));
+  for (let i = 0; i < 600; i++) s.step();
+  assert(s.works.some((b) => b.hit));
+}

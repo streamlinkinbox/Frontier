@@ -254,6 +254,67 @@ export function span(seed) {
       if (b.y <= -79) b.vx = b.vy = b.vr = 0;
     }
   }
+  const works = [];
+  for (let j = 0; j < 9; j++) {
+    const at = 126 + j * 224,
+      side = j % 2 ? 1 : -1,
+      h = j % 2 ? 4.2 : -4.2;
+    function place(kind, x, d, radius, mass) {
+      works.push({
+        kind,
+        x: x * side,
+        s: at + d,
+        h,
+        side,
+        radius,
+        mass,
+        vx: 0,
+        vs: 0,
+        yaw: 0,
+        spin: 0,
+        tip: 0,
+        drop: 0,
+      });
+    }
+    place("board", 10, -12, 1.25, 85);
+    for (let k = 0; k < 6; k++)
+      place("cone", 11 - k * 0.7, -9 + 2.8 * k, 0.32, 7);
+    for (let k = 0; k < 3; k++) place("block", 8.7, 10 + k * 5, 1.55, 330);
+    place("compressor", 10.4, 28, 1.42, 720);
+    place("mast", 7.8, 26, 0.54, 126);
+  }
+  function fracture(station, x) {
+    const i = Math.round(station / ds),
+      n = nodes[i];
+    return (
+      !!n &&
+      !n.free &&
+      abs(x) > 12 &&
+      abs(station - i * ds) < 1 &&
+      n.damage > 0.65 &&
+      n.cables[x < 0 ? 0 : 1].cut
+    );
+  }
+  function moveWorks() {
+    for (const b of works) {
+      if (b.drop > 0 || gap(b.s) || fracture(b.s, b.x) || abs(b.x) > 18) {
+        if (!b.drop) b.origin = point(b.s, b.x, b.h);
+        b.drop += dt;
+        continue;
+      }
+      const tilt = sample(b.s, "roll");
+      if (b.hit || abs(tilt) > 0.22) {
+        b.vx -= dt * 9.81 * sin(tilt);
+        b.vx *= 0.977;
+        b.vs *= 0.976;
+        b.spin *= 0.983;
+        b.x += b.vx * dt;
+        b.s += b.vs * dt;
+        b.yaw += dt * b.spin;
+        if (b.hit && b.mass < 150) b.tip = min(1.52, b.tip + dt * 4);
+      }
+    }
+  }
   function drive(o) {
     if (o.finish) return;
     if (o.out) {
@@ -310,6 +371,25 @@ export function span(seed) {
       o.vx *= -0.33;
       o.speed *= 0.95;
     }
+    for (const b of works) {
+      if (
+        b.drop ||
+        abs(b.h - h) > 1 ||
+        abs(b.s - o.s) > b.radius + 2 ||
+        abs(b.x - o.x) > b.radius + 1
+      )
+        continue;
+      const closing = o.speed - o.dir * b.vs;
+      if (closing < 1 || o.dir * (b.s - o.s) < 0) continue;
+      const impulse = (closing * 1.14) / (1 / 1450 + 1 / b.mass),
+        side = Math.sign(b.x - o.x) || 1;
+      b.hit = true;
+      b.vs += (o.dir * impulse) / b.mass;
+      b.vx += ((side * impulse) / b.mass) * 0.31;
+      b.spin = side * min(6, (impulse / b.mass) * 0.4);
+      o.speed -= impulse / 1450;
+      o.vx -= (side * impulse) / 3600;
+    }
     o.s += dt * o.speed * o.dir;
     const n = nodes[clamp(Math.round(o.s / ds), 0, count)];
     n.load += 0.095;
@@ -323,7 +403,7 @@ export function span(seed) {
     o.yaw =
       Math.atan2(b[0] - f[0] - ((2 * o.vx) / max(3, o.speed)) * o.dir, 2) +
       (o.dir < 0 ? PI : 0);
-    if (gap(o.s) || abs(o.x) > 18 || o.pos[1] < -25) {
+    if (gap(o.s) || fracture(o.s, o.x) || abs(o.x) > 18 || o.pos[1] < -25) {
       o.out = true;
       o.fall = 0;
     }
@@ -333,10 +413,12 @@ export function span(seed) {
   function step() {
     time += dt;
     physics();
+    moveWorks();
     for (const o of all) drive(o);
   }
   return {
     step,
+    works,
     point,
     nodes,
     cars,
@@ -346,6 +428,7 @@ export function span(seed) {
     sections,
     route,
     gap,
+    fracture,
     events,
     gust() {
       force = 1.8;
