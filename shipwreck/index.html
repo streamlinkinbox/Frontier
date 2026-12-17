@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shipwreck Scenes — Desert &amp; Ocean</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="app"></div>
+
+  <div id="ui">
+    <h1>Shipwreck Scenes</h1>
+    <div class="sub">DESERT &amp; OCEAN · FLAT MATERIALS · GAME-READY GEOMETRY</div>
+
+    <div class="scene-btns">
+      <button id="btn-desert" class="active" data-scene="desert">Desert Wreck</button>
+      <button id="btn-ocean" data-scene="ocean">Ocean Wreck</button>
+    </div>
+
+    <div class="row">
+      <span>Auto-rotate</span>
+      <div id="tgl-rotate" class="toggle on"></div>
+    </div>
+    <div class="row">
+      <span>Flat shading</span>
+      <div id="tgl-flat" class="toggle on"></div>
+    </div>
+    <div class="row">
+      <span>Wireframe</span>
+      <div id="tgl-wire" class="toggle"></div>
+    </div>
+
+    <div id="stats">
+      <div>TRIS: <span id="stat-tris">—</span></div>
+      <div>DRAWS: <span id="stat-draws">—</span></div>
+      <div>FPS: <span id="stat-fps">—</span></div>
+    </div>
+
+    <button id="btn-export" class="btn-export">Export current scene as .GLB</button>
+
+    <div class="hint">
+      Drag = orbit · Scroll = zoom · Right-drag = pan.<br/>
+      GLB files also live in <b>shipwreck/exports/</b> — drag into Unity / Unreal / Blender.
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "shipwreck-scenes",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "AAA-style procedural shipwreck scenes (desert + ocean) with flat materials, built with Three.js. Exports GLB game assets.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "export": "node scripts/export.mjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0",
+    "vite": "^8.4.4"
+  }
+}
