@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FRONTIER — Procedural City Generator</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+
+    <!-- ============ LEFT CONTROL PANEL ============ -->
+    <aside id="hudLeft" class="panel">
+      <h1>FRONTIER<span>procedural city generator</span></h1>
+
+      <div class="modes" role="tablist">
+        <button data-mode="finished" class="active" title="Clean, completed city">Finished</button>
+        <button data-mode="construction" title="Simulate the construction sequence">Construction</button>
+        <button data-mode="apocalypse" title="Post-nuclear, exposed structure">Apocalypse</button>
+      </div>
+
+      <div class="group">
+        <label for="seed">Seed</label>
+        <div class="row">
+          <input id="seed" type="text" value="NEO-2077" spellcheck="false" />
+          <button id="roll" class="icon" title="Random seed">⟳</button>
+          <button id="gen" class="primary">Generate</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <label>City size</label>
+        <div class="row seg" id="sizeSeg">
+          <button data-size="small">Small</button>
+          <button data-size="medium" class="active">Medium</button>
+          <button data-size="large">Large</button>
+        </div>
+      </div>
+
+      <!-- construction controls -->
+      <div class="group" id="grpConstruction">
+        <label for="progress">Construction wave <b id="progressVal">0%</b></label>
+        <input id="progress" type="range" min="0" max="8.5" step="0.01" value="0" />
+        <div class="row">
+          <button id="play" class="primary">▶&nbsp; Run sequence</button>
+          <button id="restart" title="Back to site clearing">↺</button>
+        </div>
+        <p class="note">Drag the wave to scrub the build-up: excavation → foundations → columns &amp; slabs → facade → MEP → handover.</p>
+      </div>
+
+      <!-- apocalypse controls -->
+      <div class="group" id="grpDamage">
+        <label for="damage">Blast intensity <b id="damageVal">70%</b></label>
+        <input id="damage" type="range" min="0" max="1" step="0.01" value="0.7" />
+        <p class="note">Damage radiates from the epicentre: blown facades, sheared floors, rubble, exposed rebar.</p>
+      </div>
+
+      <div class="group checks">
+        <label class="chk"><input type="checkbox" id="xray" /> <span>X-ray — expose rebar &amp; MEP</span></label>
+        <label class="chk"><input type="checkbox" id="autorotate" /> <span>Auto-orbit camera</span></label>
+        <label class="chk"><input type="checkbox" id="shadows" checked /> <span>Shadows</span></label>
+      </div>
+
+      <div class="group row">
+        <button id="export" class="ghost">⬇ Export city (.glb)</button>
+      </div>
+
+      <div class="legend">
+        <span><i class="sw concrete"></i>structure</span>
+        <span><i class="sw rebar"></i>rebar</span>
+        <span><i class="sw pipe"></i>piping</span>
+        <span><i class="sw glass"></i>glazing</span>
+        <span><i class="sw rubble"></i>debris</span>
+      </div>
+    </aside>
+
+    <!-- ============ BUILDING INFO CARD ============ -->
+    <div id="infoCard" class="panel hidden">
+      <button id="infoClose" class="icon" title="Close">✕</button>
+      <h2 id="ibName">—</h2>
+      <div class="rows">
+        <div><span>Typology</span><b id="ibType">—</b></div>
+        <div><span>Levels</span><b id="ibFloors">—</b></div>
+        <div><span>Height</span><b id="ibHeight">—</b></div>
+        <div><span>Status</span><b id="ibStage">—</b></div>
+        <div id="ibDamageRow"><span>Damage</span><b id="ibDamage">—</b></div>
+        <div><span>Systems</span><b id="ibSystems">—</b></div>
+      </div>
+      <p class="note" id="ibNote"></p>
+    </div>
+
+    <!-- ============ TIMELINE ============ -->
+    <div id="timeline" class="panel">
+      <div class="chip" data-at="0.4">Site</div>
+      <div class="chip" data-at="1.1">Foundations</div>
+      <div class="chip" data-at="3.0">Structure</div>
+      <div class="chip" data-at="4.6">Envelope</div>
+      <div class="chip" data-at="5.7">Services</div>
+      <div class="chip" data-at="8.5">Complete</div>
+    </div>
+
+    <div id="perf">– fps</div>
+    <div id="hint">click a building for details · drag to orbit · scroll to zoom</div>
+
+    <!-- ============ LOADING ============ -->
+    <div id="loading" class="hidden"><div class="spinner"></div><span>generating city…</span></div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
