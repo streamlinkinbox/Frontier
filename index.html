@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Shipwreck Atlas — Procedural Wreck Studies</title>
+    <meta name="description" content="High-detail procedural shipwreck scenes: a broken galleon in the desert and a snapped bulk carrier on the abyss floor. Flat materials, no textures, no AI imagery." />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="viewport"></canvas>
+
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="26" height="26">
+              <path d="M5 22c4 2 7 2 11 0s7-2 11 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              <path d="M9 19l3-11 5 8 4-5 2 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1>Shipwreck Atlas</h1>
+            <p>Procedural wreck studies · desert &amp; abyss</p>
+          </div>
+        </div>
+        <div class="badges">
+          <span class="badge">flat materials</span>
+          <span class="badge">no textures</span>
+          <span class="badge">real-time</span>
+        </div>
+      </header>
+
+      <aside class="panel">
+        <div class="panel-section">
+          <p class="eyebrow">Scene</p>
+          <div class="scene-tabs" role="tablist">
+            <button class="scene-tab is-active" data-env="desert" role="tab">
+              <span class="tick">01</span>
+              <span class="tab-copy">
+                <strong>Desert Galleon</strong>
+                <em>46 m wooden wreck · dune field</em>
+              </span>
+            </button>
+            <button class="scene-tab" data-env="underwater" role="tab">
+              <span class="tick">02</span>
+              <span class="tab-copy">
+                <strong>Abyss Freighter</strong>
+                <em>128 m bulk carrier · 84 m depth</em>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <p class="eyebrow">Camera</p>
+          <div class="presets" id="presets"></div>
+        </div>
+
+        <div class="panel-section">
+          <p class="eyebrow">View</p>
+          <div class="toggles">
+            <label class="toggle"><input type="checkbox" id="toggle-post" checked /><span></span>Post FX</label>
+            <label class="toggle"><input type="checkbox" id="toggle-dust" checked /><span></span>Atmosphere</label>
+            <label class="toggle"><input type="checkbox" id="toggle-wire" /><span></span>Wireframe</label>
+            <label class="toggle"><input type="checkbox" id="toggle-orbit" checked /><span></span>Orbit</label>
+          </div>
+        </div>
+
+        <div class="panel-section actions">
+          <button class="btn primary" id="export-glb">Export wreck · GLB</button>
+          <button class="btn" id="capture">Capture frame · PNG</button>
+        </div>
+
+        <div class="panel-section stats" id="stats">
+          <div><span>triangles</span><strong id="stat-tris">—</strong></div>
+          <div><span>meshes</span><strong id="stat-meshes">—</strong></div>
+          <div><span>scale</span><strong>1 unit = 1 m</strong></div>
+        </div>
+      </aside>
+
+      <div class="caption" id="caption">
+        <span class="caption-index" id="caption-index">01</span>
+        <div>
+          <h2 id="caption-title">Desert Galleon</h2>
+          <p id="caption-body">Forty-six metres of salt-bleached oak, snapped at the main mast and left to the dunes. Exposed frames, torn planking and a stern castle still carrying its stern lights.</p>
+        </div>
+      </div>
+
+      <div class="hint">drag · orbit &nbsp;—&nbsp; scroll · dolly &nbsp;—&nbsp; <kbd>1</kbd>–<kbd>6</kbd> presets &nbsp;—&nbsp; <kbd>D</kbd>/<kbd>U</kbd> scene</div>
+
+      <div class="loader" id="loader">
+        <div class="loader-inner">
+          <div class="loader-mark">
+            <svg viewBox="0 0 64 64" width="54" height="54">
+              <path d="M8 44c8 4 14 4 24 0s16-4 24 0" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+              <path d="M18 38l6-22 10 16 8-10 4 16" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <h2>Building hulls</h2>
+          <p id="loader-step">lofting stations…</p>
+          <div class="loader-bar"><span id="loader-fill"></span></div>
+        </div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

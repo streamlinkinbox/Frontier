@@ -1,0 +1,16 @@
+import * as THREE from 'three';
+import { createMaterials } from '../src/core/materials.js';
+import { buildFreighter } from '../src/ships/freighter.js';
+import { renderObject } from './raster.mjs';
+const f = buildFreighter(createMaterials());
+f.bowGroup.position.set(4, 0, 0);
+f.bowGroup.rotation.z = 0.13;
+f.bowGroup.rotation.x = 0.05;
+f.sternGroup.rotation.x = 2.7;
+f.sternGroup.position.set(-6, 1.5, 0);
+const az = parseFloat(process.argv[2] ?? '40');
+const el = parseFloat(process.argv[3] ?? '24');
+const out = process.argv[4] ?? 'previews/freighter.png';
+console.log('stats', f.stats);
+const r = renderObject(f.group, { azimuth: az, elevation: el, out, width: 1100, height: 720, target: [0, 6, 0], distance: 175 });
+console.log('drawn', r.drawn, 'radius', r.radius.toFixed(1));

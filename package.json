@@ -1,0 +1,31 @@
+{
+  "name": "shipwreck-atlas",
+  "version": "1.0.0",
+  "description": "Procedural high-detail shipwreck scenes: desert galleon + abyss freighter. Flat materials, no textures.",
+  "main": "index.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/streamlinkinbox/Frontier.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/streamlinkinbox/Frontier/issues"
+  },
+  "homepage": "https://github.com/streamlinkinbox/Frontier#readme",
+  "dependencies": {
+    "three": "^0.169.0"
+  },
+  "devDependencies": {
+    "@shaderfrog/glsl-parser": "^7.0.1",
+    "pngjs": "^7.0.0",
+    "vite": "^5.4.10"
+  },
+  "type": "module"
+}
