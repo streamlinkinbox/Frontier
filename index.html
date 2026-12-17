@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FRONTIER — City Generator · Construction & Apocalypse</title>
+<link rel="stylesheet" href="css/style.css" />
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.js",
+    "three/addons/": "./vendor/addons/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="app">
+  <!-- TOP BAR -->
+  <header id="topbar">
+    <div class="brand">
+      <div class="logo">⬢</div>
+      <div>
+        <h1>FRONTIER <span>City Generator</span></h1>
+        <p>Construction sequence · Modern facades · Rebar &amp; MEP · Post-blast ruins</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="btn-random" class="btn btn-ghost" title="New random seed">⟳ Random seed</button>
+      <button id="btn-export-json" class="btn btn-ghost">↓ City JSON</button>
+      <button id="btn-export-glb" class="btn btn-primary">↓ Export .GLB</button>
+    </div>
+  </header>
+
+  <!-- LEFT PANEL -->
+  <aside id="panel">
+    <section class="card">
+      <h2>🏙️ City</h2>
+      <label class="row"><span>Seed</span><input id="seed" type="number" value="42" /></label>
+      <label class="row"><span>Grid</span>
+        <select id="grid"><option value="3">3 × 3 blocks</option><option value="4" selected>4 × 4 blocks</option><option value="5">5 × 5 blocks</option></select>
+      </label>
+      <label class="row"><span>Height</span><input id="height" type="range" min="4" max="40" value="18" /><b id="height-val">18</b></label>
+      <label class="row"><span>Density</span><input id="density" type="range" min="30" max="100" value="85" /><b id="density-val">85%</b></label>
+      <label class="row"><span>Facade style</span>
+        <select id="style">
+          <option value="glass" selected>Modern glass curtain wall</option>
+          <option value="concrete">Precast concrete panels</option>
+          <option value="mixed">Mixed glass + concrete</option>
+          <option value="brutalist">Brutalist concrete</option>
+        </select>
+      </label>
+      <button id="btn-regen" class="btn btn-primary wide">↻ Regenerate city</button>
+    </section>
+
+    <section class="card">
+      <h2>🧱 Building essentials</h2>
+      <p class="hint">Every building is built from layered, tagged parts — toggle any system on/off.</p>
+      <label class="chk"><input type="checkbox" id="tgl-foundation" checked /><span>Foundation &amp; piles</span></label>
+      <label class="chk"><input type="checkbox" id="tgl-rebar" checked /><span>Rebar cages <em>columns · beams · slabs</em></span></label>
+      <label class="chk"><input type="checkbox" id="tgl-structure" checked /><span>Concrete structure <em>columns · beams · slabs · core</em></span></label>
+      <label class="chk"><input type="checkbox" id="tgl-facade" checked /><span>Modern facade <em>curtain wall · mullions · louvers</em></span></label>
+      <label class="chk"><input type="checkbox" id="tgl-mep" checked /><span>MEP piping <em>plumbing · electrical · HVAC ducts</em></span></label>
+      <label class="chk"><input type="checkbox" id="tgl-lobby" checked /><span>Ground floor &amp; lobby <em>double-height glazing · canopy</em></span></label>
+      <label class="chk"><input type="checkbox" id="tgl-top" checked /><span>Top floor &amp; roof plant <em>penthouse · parapet · tank · HVAC</em></span></label>
+      <label class="chk"><input type="checkbox" id="tgl-interior" checked /><span>Interior floors <em>ceilings · partitions</em></span></label>
+    </section>
+
+    <section class="card">
+      <h2>👁️ View</h2>
+      <label class="chk"><input type="checkbox" id="tgl-xray" /><span>X-Ray <em>see rebar + piping inside concrete</em></span></label>
+      <label class="chk"><input type="checkbox" id="tgl-explode" /><span>Exploded view <em>separate the layers</em></span></label>
+      <label class="chk"><input type="checkbox" id="tgl-wire" /><span>Wireframe</span></label>
+      <div class="btn-row">
+        <button class="btn btn-ghost" data-view="orbit">Orbit</button>
+        <button class="btn btn-ghost" data-view="top">Top</button>
+        <button class="btn btn-ghost" data-view="street">Street</button>
+        <button class="btn btn-ghost" data-view="blast">Blast centre</button>
+      </div>
+      <label class="row"><span>Time of day</span><input id="tod" type="range" min="0" max="24" step="0.5" value="14" /><b id="tod-val">14:00</b></label>
+    </section>
+
+    <section class="card danger">
+      <h2>☢️ Apocalypse / blast damage</h2>
+      <label class="row"><span>Damage</span><input id="damage" type="range" min="0" max="100" value="0" /><b id="damage-val">0%</b></label>
+      <label class="chk"><input type="checkbox" id="tgl-blast" checked /><span>Blast centre <em>crater + scorch radius</em></span></label>
+      <label class="chk"><input type="checkbox" id="tgl-exposed" checked /><span>Expose rebar <em>spall concrete, bend bars</em></span></label>
+      <label class="chk"><input type="checkbox" id="tgl-rubble" checked /><span>Rubble &amp; debris</span></label>
+      <label class="chk"><input type="checkbox" id="tgl-broken" checked /><span>Broken glass &amp; facade</span></label>
+      <label class="chk"><input type="checkbox" id="tgl-lean" checked /><span>Leaning / collapsed floors</span></label>
+      <p class="hint">Damage falls off with distance from the blast centre. Crank it up and turn on X-Ray to see the skeleton.</p>
+    </section>
+  </aside>
+
+  <!-- VIEWPORT -->
+  <main id="viewport">
+    <canvas id="scene"></canvas>
+    <div id="hud">
+      <div class="hud-chip" id="hud-stats">— buildings</div>
+      <div class="hud-chip" id="hud-phase">Phase: Complete</div>
+      <div class="hud-chip" id="hud-damage">Damage: 0%</div>
+      <div class="hud-chip dim">Drag to orbit · Scroll to zoom · Right-drag to pan</div>
+    </div>
+    <div id="tooltip" hidden></div>
+  </main>
+
+  <!-- BOTTOM TIMELINE -->
+  <footer id="timeline">
+    <div class="tl-head">
+      <h2>🏗️ Construction sequence</h2>
+      <div class="tl-controls">
+        <button id="btn-play" class="btn btn-primary">▶ Play sequence</button>
+        <button id="btn-phase-reset" class="btn btn-ghost">↺ Reset</button>
+        <label class="row inline"><span>Speed</span><input id="speed" type="range" min="1" max="10" value="3" /><b id="speed-val">3×</b></label>
+        <label class="chk inline"><input type="checkbox" id="tgl-ghost" checked /><span>Ghost unfinished</span></label>
+      </div>
+    </div>
+    <input id="phase-slider" type="range" min="0" max="100" value="100" />
+    <div id="phases" class="phases"></div>
+    <p id="phase-desc" class="phase-desc"></p>
+  </footer>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
